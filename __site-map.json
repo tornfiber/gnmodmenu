@@ -1,0 +1,3455 @@
+{
+  "rootUrl": "https://www.gangsternation.net/app/",
+  "createdAt": "2026-07-21T20:04:25.260Z",
+  "pageLimit": 1000,
+  "pagesDownloaded": 1,
+  "filesArchived": 690,
+  "pages": [
+    {
+      "url": "https://www.gangsternation.net/app/",
+      "file": "app/index.html"
+    }
+  ],
+  "resources": [
+    {
+      "url": "https://www.gangsternation.net/app/favicon.ico",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/favicon.ico"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/index-Ap225NK_.css",
+      "type": "css",
+      "file": "resources/www.gangsternation.net/app/assets/index-Ap225NK_.css"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/index-BMFH_Cjp.js",
+      "type": "js",
+      "file": "resources/www.gangsternation.net/app/assets/index-BMFH_Cjp.js"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/silkscreen-C0MKZy01.ttf",
+      "type": "font",
+      "file": "resources/www.gangsternation.net/app/assets/silkscreen-C0MKZy01.ttf"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/select_arrow@1x-Y8cT0uvS.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/select_arrow@1x-Y8cT0uvS.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/select_arrow@2x-zMJno6IO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/select_arrow@2x-zMJno6IO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/arsonist-Dw4X2keJ.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/arsonist-Dw4X2keJ.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/assassinator@1x-SftcBPhB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/assassinator@1x-SftcBPhB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/assassinator@2x-ClM6JAJ2.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/assassinator@2x-ClM6JAJ2.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bank_job@1x-CXtYcDBl.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bank_job@1x-CXtYcDBl.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bank_job@2x-BGEekQ79.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bank_job@2x-BGEekQ79.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bomb_defuser@1x-KzqaUuC5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bomb_defuser@1x-KzqaUuC5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bomb_defuser@2x-JAgzNee_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bomb_defuser@2x-JAgzNee_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cut_throat@1x-DLBg-mzZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cut_throat@1x-DLBg-mzZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cut_throat@2x-BmnU_mGh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cut_throat@2x-BmnU_mGh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/con_artist@1x-DFSzpi2q.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/con_artist@1x-DFSzpi2q.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/con_artist@2x-DtyWEt_5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/con_artist@2x-DtyWEt_5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/contest_winner@1x-C599Y_Li.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/contest_winner@1x-C599Y_Li.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/contest_winner@2x-CbJ9ftsW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/contest_winner@2x-CbJ9ftsW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/drug_runner@1x-C0UBpjJC.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/drug_runner@1x-C0UBpjJC.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/drug_runner@2x-D7L3RIwZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/drug_runner@2x-D7L3RIwZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/diamond_dez@1x-BOrO16u6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/diamond_dez@1x-BOrO16u6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/diamond_dez@2x-CtZxqPlU.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/diamond_dez@2x-CtZxqPlU.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/expert@1x-DyNSEra0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/expert@1x-DyNSEra0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/expert@2x-D8QzAEKk.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/expert@2x-D8QzAEKk.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/extorter@1x-CV_LPBYT.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/extorter@1x-CV_LPBYT.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/extorter@2x-BndAyhzO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/extorter@2x-BndAyhzO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family_guy@1x-FnaLsZHh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family_guy@1x-FnaLsZHh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family_guy@2x-BIKfHeqB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family_guy@2x-BIKfHeqB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/flash_wheels@1x-BIzWF4Ew.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/flash_wheels@1x-BIzWF4Ew.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/flash_wheels@2x-CnQoPZlX.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/flash_wheels@2x-CnQoPZlX.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/heist_master@1x-CAkHlFo_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/heist_master@1x-CAkHlFo_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/heist_master@2x-Ckl6lboU.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/heist_master@2x-Ckl6lboU.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/hold_up_hero@1x-BWu355sk.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/hold_up_hero@1x-BWu355sk.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/hold_up_hero@2x-C0iLhDBl.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/hold_up_hero@2x-C0iLhDBl.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/jet_setter@1x-DCrJI711.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/jet_setter@1x-DCrJI711.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/jet_setter@2x-kfcNYehY.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/jet_setter@2x-kfcNYehY.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/looting_legend-S9vZSy_w.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/looting_legend-S9vZSy_w.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/lotto_winner@1x-s6vwAFYB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/lotto_winner@1x-s6vwAFYB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/lotto_winner@2x-Cpb6UsNB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/lotto_winner@2x-Cpb6UsNB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/master_buster@1x-BpMHsBQM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/master_buster@1x-BpMHsBQM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/master_buster@2x-CxFKT3pW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/master_buster@2x-CxFKT3pW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/mechanic-lEYDT8-3.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/mechanic-lEYDT8-3.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/motor_maniac@1x-lFAwqmwJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/motor_maniac@1x-lFAwqmwJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/motor_maniac@2x-JvOkxVt1.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/motor_maniac@2x-JvOkxVt1.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/no_fear@1x-BF5qbJVm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/no_fear@1x-BF5qbJVm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/no_fear@2x-BvZf6s2Z.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/no_fear@2x-BvZf6s2Z.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/precision_buster@1x-CaWmuDTR.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/precision_buster@1x-CaWmuDTR.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/precision_buster@2x-DhebtkL5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/precision_buster@2x-DhebtkL5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/respected@1x-CxYyHAWG.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/respected@1x-CxYyHAWG.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/respected@2x-CXOGUQzJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/respected@2x-CXOGUQzJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/right_hand_man@1x-D6ooutkI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/right_hand_man@1x-D6ooutkI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/right_hand_man@2x-BRBra3xi.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/right_hand_man@2x-BRBra3xi.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/safe_cracker@1x-CmGNFCPw.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/safe_cracker@1x-CmGNFCPw.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/safe_cracker@2x-B5Tex5Kc.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/safe_cracker@2x-B5Tex5Kc.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/small_time@1x-B7t-vhKm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/small_time@1x-B7t-vhKm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/small_time@2x-DALGH9S9.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/small_time@2x-DALGH9S9.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/survivor@1x-ywcPmSSz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/survivor@1x-ywcPmSSz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/survivor@2x-BGe8z4_o.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/survivor@2x-BGe8z4_o.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/top_dog@1x-C_fdJl6j.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/top_dog@1x-C_fdJl6j.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/top_dog@2x-Dj5Eub04.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/top_dog@2x-Dj5Eub04.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/butchie@2x-CalARtO-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/butchie@2x-CalARtO-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/checkbox-Cx2IOxPs.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/checkbox-Cx2IOxPs.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bullets-DlhB9T9L.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bullets-DlhB9T9L.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credits-dsEivElE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credits-dsEivElE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/money-luVElL6j.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/money-luVElL6j.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prison_bribes-EojQIoJp.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prison_bribes-EojQIoJp.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/perk-7Yz6jRG7.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/perk-7Yz6jRG7.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/hustle_coin-CvP0XAtD.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/hustle_coin-CvP0XAtD.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prestige_coin-ujArf3c7.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prestige_coin-ujArf3c7.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/herb-CZKUivDS.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/herb-CZKUivDS.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle-B98yQWjO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle-B98yQWjO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insurance_small_crimes-CBSiJUgo.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insurance_small_crimes-CBSiJUgo.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insurance_vehicle_theft-DMnCOt0t.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insurance_vehicle_theft-DMnCOt0t.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/blue_magic-BZtB-hZA.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/blue_magic-BZtB-hZA.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/brain_funk-BDr6BBmK.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/brain_funk-BDr6BBmK.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/coco_fuzz-BL4Nrq2o.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/coco_fuzz-BL4Nrq2o.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/dzp-BeEcWkq4.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/dzp-BeEcWkq4.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/crystal-D5mAnhTW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/crystal-D5mAnhTW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/flash-R-Qp1iB0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/flash-R-Qp1iB0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/nos-C2spXITu.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/nos-C2spXITu.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/slurp-CEzmnvrN.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/slurp-CEzmnvrN.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/special_k-evKE1jvK.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/special_k-evKE1jvK.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/birthday-B2t7ZXrc.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/birthday-B2t7ZXrc.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/scratch_cards-CEfosT-K.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/scratch_cards-CEfosT-K.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/shooting-Cdg_yYJb.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/shooting-Cdg_yYJb.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/questionmark-DmxpzRLZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/questionmark-DmxpzRLZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/calendar-Dan_cu_s.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/calendar-Dan_cu_s.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/city-CkcrAqjP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/city-CkcrAqjP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family-DlXuUBLO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family-DlXuUBLO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/gangster_female-Dr2SOVqI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/gangster_female-Dr2SOVqI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/gangster_male-DDUZ2yvP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/gangster_male-DDUZ2yvP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/graph-DapHwdnT.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/graph-DapHwdnT.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/kill_points-BN8OWHxw.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/kill_points-BN8OWHxw.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/health-ChUcGgRX.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/health-ChUcGgRX.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/level_percent-XqATfWMV.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/level_percent-XqATfWMV.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/level-BdBwNg7Y.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/level-BdBwNg7Y.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/money_bag-BNR2luT8.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/money_bag-BNR2luT8.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/shots-DM31xTZg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/shots-DM31xTZg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stopwatch-D4NoIVaQ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stopwatch-D4NoIVaQ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stamina-DJd-C2dg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stamina-DJd-C2dg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/speedrun-CnJ0IwjP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/speedrun-CnJ0IwjP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/profile_views-BlTKNqrk.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/profile_views-BlTKNqrk.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/level_point_multiplier-BQGt3Shq.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/level_point_multiplier-BQGt3Shq.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/binoculars-dTCKFi_b.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/binoculars-dTCKFi_b.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_login-DnT3sdYH.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_login-DnT3sdYH.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/back-BRAAjsAV.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/back-BRAAjsAV.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg-CYX2jA4L.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg-CYX2jA4L.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/gangster@1x-DSriSPCm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/gangster@1x-DSriSPCm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/gangster@2x-CSYfLSB6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/gangster@2x-CSYfLSB6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@1x-KV20r4ed.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@1x-KV20r4ed.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-BZ10DM19.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-BZ10DM19.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg-DVYQjkkh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg-DVYQjkkh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/back-BZqjbnK5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/back-BZqjbnK5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/dead-CB2PxNuA.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/dead-CB2PxNuA.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_top@1x-B1Hi9JXZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_top@1x-B1Hi9JXZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_bottom@1x-BGONLW9d.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_bottom@1x-BGONLW9d.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_top@2x-CFR8JXH7.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_top@2x-CFR8JXH7.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_bottom@2x-Ati0KQAj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_bottom@2x-Ati0KQAj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_middle@1x-DxQOkUbc.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_middle@1x-DxQOkUbc.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg_middle@2x-Bq5Hdw_e.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg_middle@2x-Bq5Hdw_e.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/star_active-CWYrVZzX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/star_active-CWYrVZzX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/star-GnY4tWSQ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/star-GnY4tWSQ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades_glow@1x-pP-E-1dz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades_glow@1x-pP-E-1dz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades_glow@2x-DtW8llx7.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades_glow@2x-DtW8llx7.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades_title@1x-B7lrCIqK.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades_title@1x-B7lrCIqK.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades_title@2x-CN9ftb5A.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades_title@2x-CN9ftb5A.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/report-By7hpYzT.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/report-By7hpYzT.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/delete-DI_pz4N5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/delete-DI_pz4N5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/pin_light-CIkj6RJu.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/pin_light-CIkj6RJu.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/report_red-Dd2ME0g2.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/report_red-Dd2ME0g2.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/delete_red-zdFOt9YH.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/delete_red-zdFOt9YH.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/pin_hover-BBI0zWL3.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/pin_hover-BBI0zWL3.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_settings-DIk3NwyP.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_settings-DIk3NwyP.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_favourite_off-D4LMD3Rv.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_favourite_off-D4LMD3Rv.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_favourite_on-DhpR2GMY.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_favourite_on-DhpR2GMY.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_mute_off-Dfs_PSFn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_mute_off-Dfs_PSFn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_mute_on-C4ankzZH.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_mute_on-C4ankzZH.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_leave-DvXUOp0W.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_leave-DvXUOp0W.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_delete-DLePPeGG.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_delete-DLePPeGG.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/conversation_back-D6PJLhZt.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/conversation_back-D6PJLhZt.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/image_upload-BNz-krCJ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/image_upload-BNz-krCJ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/report_dark-Bs2lZLxI.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/report_dark-Bs2lZLxI.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/delete_dark-DULrHsF9.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/delete_dark-DULrHsF9.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/pin_dark-BBGxx4cD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/pin_dark-BBGxx4cD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cross-DHwk_Z_o.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cross-DHwk_Z_o.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_message-CYBh92KC.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_message-CYBh92KC.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_friend-C-IoPQCU.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_friend-C-IoPQCU.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_friend_active-Bq7OEj-j.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_friend_active-Bq7OEj-j.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_block-DC2ya4TV.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_block-DC2ya4TV.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_block_active-CjO6T-IV.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_block_active-CjO6T-IV.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_avatar-C7zV3pKQ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_avatar-C7zV3pKQ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action_trade-B-eFN7AF.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action_trade-B-eFN7AF.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stat_icons@1x-C_K1yOD2.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stat_icons@1x-C_K1yOD2.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stat_icons@2x-BiDQYDSg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stat_icons@2x-BiDQYDSg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cross_AAAAAA-9SxHfQqY.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cross_AAAAAA-9SxHfQqY.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/general@1x-D_6iIBsg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/general@1x-D_6iIBsg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/general@2x-CjzpCf7Y.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/general@2x-CjzpCf7Y.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades@1x-CbEiD7_o.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades@1x-CbEiD7_o.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades@2x-CZxaGDQj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades@2x-CZxaGDQj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/auctions@1x-CUZbzDKr.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/auctions@1x-CUZbzDKr.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/auctions@2x-BGsogsvh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/auctions@2x-BGsogsvh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bank@1x-AUEpMcav.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bank@1x-AUEpMcav.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bank@2x-DVgBWgLj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bank@2x-DVgBWgLj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bankrobbery@1x-D5MPnk6R.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bankrobbery@1x-D5MPnk6R.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bankrobbery@2x-BtoQ5h3G.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bankrobbery@2x-BtoQ5h3G.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bounties@1x-Ba0rA_Na.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bounties@1x-Ba0rA_Na.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bounties@2x-CP4jSDzf.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bounties@2x-CP4jSDzf.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credits@1x-D6XB3jIZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credits@1x-D6XB3jIZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credits@2x-BxDIEPxh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credits@2x-BxDIEPxh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/detectives@1x-BA8CxxWM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/detectives@1x-BA8CxxWM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/detectives@2x-Bcm4RdyX.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/detectives@2x-Bcm4RdyX.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/extortion@1x-Bcd84Wci.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/extortion@1x-Bcd84Wci.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/extortion@2x-BzBRJRbO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/extortion@2x-BzBRJRbO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family@1x-CPXxLKCj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family@1x-CPXxLKCj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family@2x-BNLUx0X6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family@2x-BNLUx0X6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/friends@1x-DYC-6joR.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/friends@1x-DYC-6joR.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/friends@2x-bd5B03I5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/friends@2x-bd5B03I5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/garage@1x-F9CDtl-C.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/garage@1x-F9CDtl-C.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/garage@2x-BLcMBpgf.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/garage@2x-BLcMBpgf.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/heist@1x-C9vFPH3z.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/heist@1x-C9vFPH3z.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/heist@2x-jJ1idA-X.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/heist@2x-jJ1idA-X.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/killing@1x-Drc4dhiJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/killing@1x-Drc4dhiJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/killing@2x-CIZJyEf1.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/killing@2x-CIZJyEf1.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/lotto@1x-VSORkPjl.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/lotto@1x-VSORkPjl.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/lotto@2x-Dh1usRi0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/lotto@2x-Dh1usRi0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/mentoring@1x-BAueZhRd.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/mentoring@1x-BAueZhRd.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/mentoring@2x-CDpJhy0t.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/mentoring@2x-CDpJhy0t.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/respect@1x-3gctY1rE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/respect@1x-3gctY1rE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/respect@2x-pHEQfOqL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/respect@2x-pHEQfOqL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/rps@1x-x_aKH6Fw.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/rps@1x-x_aKH6Fw.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/rps@2x-B88g00Q5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/rps@2x-B88g00Q5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle@1x-QFxCxO46.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle@1x-QFxCxO46.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle@2x-BhEGi12G.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle@2x-BhEGi12G.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prison@1x-CF4NRCpB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prison@1x-CF4NRCpB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prison@2x-Pl_r2_6E.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prison@2x-Pl_r2_6E.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@1x-Dqu0VJAB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@1x-Dqu0VJAB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-4uk0YGsp.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-4uk0YGsp.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bar@1x-wUOC7IPz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bar@1x-wUOC7IPz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bar@2x-BgKKHKHM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bar@2x-BgKKHKHM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bar_prison_heat@1x-DpxYpFo2.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bar_prison_heat@1x-DpxYpFo2.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bar_prison_heat@2x-BA7DKW1D.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bar_prison_heat@2x-BA7DKW1D.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/drop@1x-Dqb0nrKI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/drop@1x-Dqb0nrKI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/drop@2x-Bh31Old1.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/drop@2x-Bh31Old1.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_credits-t0aegqsd.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_credits-t0aegqsd.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_online-Bfo0xtG0.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_online-Bfo0xtG0.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_alerts-BDQu4x_u.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_alerts-BDQu4x_u.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_christmas-CsNYA6v1.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_christmas-CsNYA6v1.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_find-CwDAeidZ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_find-CwDAeidZ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_respect-B8wvi3b_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_respect-B8wvi3b_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_insurance-BDj-DySA.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_insurance-BDj-DySA.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_career-DVpjSST8.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_career-DVpjSST8.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_inventory-Dhu4PPuK.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_inventory-Dhu4PPuK.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_perks-BIZPcHQo.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_perks-BIZPcHQo.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_small-C70MjiSF.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_small-C70MjiSF.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_vehicle_theft-BMk8yzut.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_vehicle_theft-BMk8yzut.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_extortion-Cb0BfAD8.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_extortion-Cb0BfAD8.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_chase-DHNdv70I.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_chase-DHNdv70I.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_fraud-3QrYVkYK.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_fraud-3QrYVkYK.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bomb-CunsK8GX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bomb-CunsK8GX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_safe-iXVJ9k6Q.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_safe-iXVJ9k6Q.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_armed-Bx-jGOxm.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_armed-Bx-jGOxm.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_looting-nOiYM0oE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_looting-nOiYM0oE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_missions-B-zTEUAn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_missions-B-zTEUAn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_missions_pending-CzDIkvfD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_missions_pending-CzDIkvfD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_missions_highlight-Bt8f4Jvi.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_missions_highlight-Bt8f4Jvi.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_drugs-_dP7a6G5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_drugs-_dP7a6G5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_overview-BuooS_8x.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_overview-BuooS_8x.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_heist-C-SuttTM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_heist-C-SuttTM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_heist_pending-CZgH2W-K.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_heist_pending-CZgH2W-K.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_heist_highlight-DnTp-aX6.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_heist_highlight-DnTp-aX6.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_openfire-oYaTgsH9.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_openfire-oYaTgsH9.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_detectives-o1k7rMhr.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_detectives-o1k7rMhr.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bounties-CeWe2R1E.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bounties-CeWe2R1E.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_verifykill-Xz4txZXn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_verifykill-Xz4txZXn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_airport-BoI5q7NM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_airport-BoI5q7NM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_garage-DkrZ-5rn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_garage-DkrZ-5rn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_mentoring-D7ZSROk1.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_mentoring-D7ZSROk1.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bullets-CeZ7UcLR.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bullets-CeZ7UcLR.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_business-BotOcg0A.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_business-BotOcg0A.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_pawnshop-Cz7xVDvI.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_pawnshop-Cz7xVDvI.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_prison-De_ESFyM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_prison-De_ESFyM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_boxing-DI55AoZN.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_boxing-DI55AoZN.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bank-DR4n78hr.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bank-DR4n78hr.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_auctions-Cf4hYdNF.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_auctions-Cf4hYdNF.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_stocks-JDIZ1gnD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_stocks-JDIZ1gnD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_scratch-C5f0H21h.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_scratch-C5f0H21h.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_lotto-DMcdjakW.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_lotto-DMcdjakW.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_blackjack-BG_wq2im.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_blackjack-BG_wq2im.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_blackmarket-sVionsAT.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_blackmarket-sVionsAT.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_slots-Cr2THVf5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_slots-Cr2THVf5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_rps-DN30ysuq.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_rps-DN30ysuq.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_families-DSEgWs-O.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_families-DSEgWs-O.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_dashboard-CwayoHWm.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_dashboard-CwayoHWm.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_bank-CyOVXpcp.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_bank-CyOVXpcp.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_members-D5b2W8RT.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_members-D5b2W8RT.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_family_settings-CYX3d8O5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_family_settings-CYX3d8O5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_friends-DegJSU9M.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_friends-DegJSU9M.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_times-B--VWWms.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_times-B--VWWms.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_trade-C6EQTCez.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_trade-C6EQTCez.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_statistics-3B_lUacq.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_statistics-3B_lUacq.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_vote-7Ju5bKd5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_vote-7Ju5bKd5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_suicide-BNZotAwS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_suicide-BNZotAwS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_notepad-CGJcz6gh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_notepad-CGJcz6gh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_updates-BF3t1HbM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_updates-BF3t1HbM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_roulette-CvmWS-Qd.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_roulette-CvmWS-Qd.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_video_poker-B-5T4Yas.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_video_poker-B-5T4Yas.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_settings-BxpTFvUI.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_settings-BxpTFvUI.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_help-nDz4rgS7.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_help-nDz4rgS7.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_horse_racing-DILfq-Y-.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_horse_racing-DILfq-Y-.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_watchlist-BLBwxI4p.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_watchlist-BLBwxI4p.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_poker-DyRZ8wDS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_poker-DyRZ8wDS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_rules-Cg3W2cy_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_rules-Cg3W2cy_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_blackmarket_pending-nkFEik5G.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_blackmarket_pending-nkFEik5G.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_small_pending-BR_SaTKc.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_small_pending-BR_SaTKc.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_vehicle_theft_pending-mJs1-qxk.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_vehicle_theft_pending-mJs1-qxk.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_extortion_pending-CIfACsO2.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_extortion_pending-CIfACsO2.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_respect_pending-C7CC_x47.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_respect_pending-C7CC_x47.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_chase_pending-BaGlYizM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_chase_pending-BaGlYizM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_fraud_pending-CkEfgOC1.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_fraud_pending-CkEfgOC1.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bomb_pending-D6BzoZvr.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bomb_pending-D6BzoZvr.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_safe_pending-asVDJOVn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_safe_pending-asVDJOVn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_armed_pending-CQIASq5d.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_armed_pending-CQIASq5d.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_looting_pending-DHqIvnWE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_looting_pending-DHqIvnWE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_airport_pending-DbrBUVuh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_airport_pending-DbrBUVuh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_mentoring_pending-CNLMKjrk.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_mentoring_pending-CNLMKjrk.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bullets_pending-cCUHAgFv.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bullets_pending-cCUHAgFv.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_prison_pending-C8lZAq9u.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_prison_pending-C8lZAq9u.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_scratch_pending-B5QDp7CY.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_scratch_pending-B5QDp7CY.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_blackmarket_highlight-CrqXOIxR.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_blackmarket_highlight-CrqXOIxR.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_small_highlight-B8bnDrGs.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_small_highlight-B8bnDrGs.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_vehicle_theft_highlight-BmqAnRvu.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_vehicle_theft_highlight-BmqAnRvu.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_extortion_highlight-D5o5fSDO.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_extortion_highlight-D5o5fSDO.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_respect_highlight-1nyWiY31.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_respect_highlight-1nyWiY31.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_chase_highlight-C4FkfwxD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_chase_highlight-C4FkfwxD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_fraud_highlight-4P-AECdJ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_fraud_highlight-4P-AECdJ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bomb_highlight-C2sZpKi7.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bomb_highlight-C2sZpKi7.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_safe_highlight-CZnbw5J0.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_safe_highlight-CZnbw5J0.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_armed_highlight-0mKrOwu6.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_armed_highlight-0mKrOwu6.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_looting_highlight-aOXT3QCS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_looting_highlight-aOXT3QCS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_airport_highlight-DfcGhTGL.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_airport_highlight-DfcGhTGL.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_mentoring_highlight-MTzujWE5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_mentoring_highlight-MTzujWE5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_bullets_highlight-DYFa0jeo.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_bullets_highlight-DYFa0jeo.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_prison_highlight-CVCOLhkb.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_prison_highlight-CVCOLhkb.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_scratch_highlight-C56AKTRp.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_scratch_highlight-C56AKTRp.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/menu_bg-cmVQnzIN.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/menu_bg-cmVQnzIN.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/logo-Bvo638q-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/logo-Bvo638q-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/logo_christmas-CQgXLyAt.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/logo_christmas-CQgXLyAt.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/logo_halloween-Cp0pky6C.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/logo_halloween-Cp0pky6C.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_logout-NvaXOR-c.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_logout-NvaXOR-c.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/room_global-BIPiPuTN.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/room_global-BIPiPuTN.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/room_family-D9jiNud4.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/room_family-D9jiNud4.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/room_trade-DXNdzi7X.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/room_trade-DXNdzi7X.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/room_local-CdyVm2UA.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/room_local-CdyVm2UA.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/pin-BUsDwFUV.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/pin-BUsDwFUV.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-cxitlaXT.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-cxitlaXT.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/history-Dg9KU9hN.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/history-Dg9KU9hN.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/chart-BFhjQoFP.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/chart-BFhjQoFP.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/swap-CUruhHbk.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/swap-CUruhHbk.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/actionbar_bg-CKG7sk5g.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/actionbar_bg-CKG7sk5g.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/actionbar_logo-ViVUYADj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/actionbar_logo-ViVUYADj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/logo_christmas-DsSnIkM3.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/logo_christmas-DsSnIkM3.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/logo_halloween-BNzCagop.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/logo_halloween-BNzCagop.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/actionbar_more-u2pLSKQs.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/actionbar_more-u2pLSKQs.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/menu-CCSKt2l4.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/menu-CCSKt2l4.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/overview-C5Q1ezjP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/overview-C5Q1ezjP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/chat-CLGrXn2R.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/chat-CLGrXn2R.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/inbox-_AYEgh-d.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/inbox-_AYEgh-d.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/alerts-_I8J335e.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/alerts-_I8J335e.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/menu_active-nBG-T0GM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/menu_active-nBG-T0GM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/overview_active-CBj5v4ER.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/overview_active-CBj5v4ER.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/chat_active-D7vA2Wmh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/chat_active-D7vA2Wmh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/inbox_active-nqaF1SXl.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/inbox_active-nqaF1SXl.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/alerts_active-D_x7NmHs.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/alerts_active-D_x7NmHs.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/timer_bg_mobile-vPlpKZXn.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/timer_bg_mobile-vPlpKZXn.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credit_blank-CDdJcYfJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credit_blank-CDdJcYfJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/timer_bg_desktop@1x-do8x1AFr.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/timer_bg_desktop@1x-do8x1AFr.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/timer_bg_desktop@2x-DiQ4L6hL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/timer_bg_desktop@2x-DiQ4L6hL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prisoner-DrbBLOVq.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prisoner-DrbBLOVq.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/background-CI3Oz1u7.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/background-CI3Oz1u7.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/text_1-BTR6IWcR.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/text_1-BTR6IWcR.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/text_2-7YSMOiMh.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/text_2-7YSMOiMh.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bribes-CqIEPD_d.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bribes-CqIEPD_d.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cross_white-BKORUkdj.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cross_white-BKORUkdj.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/tip--wJVOKj7.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/tip--wJVOKj7.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon@2x-C7UWD5Pg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon@2x-C7UWD5Pg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/heist-R0ZMX5tg.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/heist-R0ZMX5tg.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/types@2x-x8g4bU9u.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/types@2x-x8g4bU9u.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/selector-CHzh35on.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/selector-CHzh35on.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family-Sm75CTkd.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family-Sm75CTkd.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/watchlist-xyAH6FDD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/watchlist-xyAH6FDD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/friend-SRbyt2SE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/friend-SRbyt2SE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/blocked-mtK3-Gk5.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/blocked-mtK3-Gk5.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_first-BTIOy4T_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_first-BTIOy4T_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_prev-DSUKZjfN.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_prev-DSUKZjfN.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_next-Cuzn_RNx.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_next-Cuzn_RNx.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_last-BulyTWIB.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_last-BulyTWIB.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_fail-B9uywk_2.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_fail-B9uywk_2.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_success-CHYUdQD-.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_success-CHYUdQD-.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_draw-BvcjMV2X.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_draw-BvcjMV2X.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_incoming-Bmf7C8k0.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_incoming-Bmf7C8k0.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_outgoing-f9KNQIuh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_outgoing-f9KNQIuh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/selector_dark-bSj5OEfM.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/selector_dark-bSj5OEfM.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-sUxsANNs.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-sUxsANNs.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-BXEJ0WKV.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-BXEJ0WKV.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insured_false-DNeDjK_R.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insured_false-DNeDjK_R.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insured_true-C9vpIHcw.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insured_true-C9vpIHcw.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transferable_false-BpqhVWeh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transferable_false-BpqhVWeh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transferable_true-mhAT_JBA.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transferable_true-mhAT_JBA.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/star_empty-BRDnqJ-S.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/star_empty-BRDnqJ-S.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/star_filled-CRSdiw6s.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/star_filled-CRSdiw6s.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon-DKknBYXA.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon-DKknBYXA.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transfer-C8b7-AQY.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transfer-C8b7-AQY.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/balance_money-DWprHcZG.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/balance_money-DWprHcZG.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/balance_bank-D8sK7w-O.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/balance_bank-D8sK7w-O.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/balance_savings-CabrFg-Z.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/balance_savings-CabrFg-Z.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/savings@2x-R8RONr3N.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/savings@2x-R8RONr3N.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/table@1x-C3K0aZ-o.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/table@1x-C3K0aZ-o.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/table@2x-CgBDtptW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/table@2x-CgBDtptW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cards@1x-C7P-PWrX.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cards@1x-C7P-PWrX.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cards@2x-CqRFKAIu.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cards@2x-CqRFKAIu.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons@1x-BbM8gyCB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons@1x-BbM8gyCB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons@2x-u15Xpqbu.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons@2x-u15Xpqbu.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/dealer@1x-C-EqsecP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/dealer@1x-C-EqsecP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/dealer@2x-C0NVzKJY.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/dealer@2x-C0NVzKJY.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/scene-CW2CJzAf.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/scene-CW2CJzAf.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/character-DlmxOJ7L.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/character-DlmxOJ7L.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg-B8OoCiJe.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg-B8OoCiJe.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bomb@1x-BzqSDj9L.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bomb@1x-BzqSDj9L.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bomb@2x-B4NEZX6w.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bomb@2x-B4NEZX6w.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wire_blue-D1gU7I8s.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wire_blue-D1gU7I8s.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wire_red-DWaG-Crm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wire_red-DWaG-Crm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wire_yellow-DhF9Se1Q.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wire_yellow-DhF9Se1Q.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wire_green-BDfEOfaj.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wire_green-BDfEOfaj.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/boom@1x-BRzTwsBn.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/boom@1x-BRzTwsBn.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/boom@2x-SQcAQPJY.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/boom@2x-SQcAQPJY.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-DirqgSXB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-DirqgSXB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-E0bO-7LO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-E0bO-7LO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/numbers@2x-CiOsfRbd.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/numbers@2x-CiOsfRbd.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credit@2x-BHdfJWVa.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credit@2x-BHdfJWVa.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/dealer-DmcvnwAP.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/dealer-DmcvnwAP.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_drive-CTw2Qc4r.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_drive-CTw2Qc4r.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_complete-CdmM1qgL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_complete-CdmM1qgL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/1-ZGrI1KN7.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/1-ZGrI1KN7.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/2-Cy9Rm6S3.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/2-Cy9Rm6S3.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/3-C0kVBdQ3.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/3-C0kVBdQ3.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/4-MMOQ0KEO.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/4-MMOQ0KEO.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/5-BgkTfIGD.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/5-BgkTfIGD.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/6-DTmXLJK0.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/6-DTmXLJK0.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/7-vLZEEiSA.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/7-vLZEEiSA.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/8-DeH6KHpT.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/8-DeH6KHpT.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-DGjqmtQL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-DGjqmtQL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-C8V--yPJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-C8V--yPJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/trend_up-aOi9KFte.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/trend_up-aOi9KFte.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/trend_down-C3YOf7om.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/trend_down-C3YOf7om.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/trend_surge-8gQ4nOzw.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/trend_surge-8gQ4nOzw.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-Cyc9QiGz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-Cyc9QiGz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-CcOW8z1L.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-CcOW8z1L.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-CaMMqFLh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-CaMMqFLh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-LZPxipoI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-LZPxipoI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@1x-Bl9ISWR6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@1x-Bl9ISWR6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-mdjAhyLW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-mdjAhyLW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/app-DTRmeo0p.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/app-DTRmeo0p.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle_stats@1x-BZR3tQNy.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle_stats@1x-BZR3tQNy.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle_stats@2x-CviJ9q-i.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle_stats@2x-CviJ9q-i.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-D3kn0SFI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-D3kn0SFI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-Bx0IA_qN.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-Bx0IA_qN.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-BYfAOVW0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-BYfAOVW0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-XS2EpSkE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-XS2EpSkE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-DnnIhtc4.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-DnnIhtc4.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-Bi-Bx2RV.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-Bi-Bx2RV.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/sell-7UqfRSFW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/sell-7UqfRSFW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/crush-YBfdiQBP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/crush-YBfdiQBP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/scrap-PQc-vg-Y.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/scrap-PQc-vg-Y.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/repair-gg0Vvi2e.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/repair-gg0Vvi2e.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insure-D92IRSnx.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insure-D92IRSnx.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/auction-DU6vTB2a.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/auction-DU6vTB2a.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transfer-DvdyxfmL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transfer-DvdyxfmL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/group-B586AhM_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/group-B586AhM_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/trash_BBBBBB-C39gIic2.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/trash_BBBBBB-C39gIic2.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/edit_BBBBBB-Dy6_xHb_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/edit_BBBBBB-Dy6_xHb_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action-lock-active-OmgXGKXW.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action-lock-active-OmgXGKXW.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action-select-Bzj0ho5G.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action-select-Bzj0ho5G.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action-lock-DbGEYmQu.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action-lock-DbGEYmQu.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/action-group-B5GbEMnE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/action-group-B5GbEMnE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-CjBxrArO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-CjBxrArO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-Y903uXhE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-Y903uXhE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/error-BjWXwd3C.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/error-BjWXwd3C.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg@1x-BJMaDH2l.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg@1x-BJMaDH2l.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg@2x-x62M8HVG.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg@2x-x62M8HVG.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-CjedrgWk.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-CjedrgWk.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-B6bou58u.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-B6bou58u.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/graphic-VQ52W_U7.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/graphic-VQ52W_U7.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-CgfaHbN0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-CgfaHbN0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-OZRKe3rh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-OZRKe3rh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stage_incomplete-Cmx02Ucz.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stage_incomplete-Cmx02Ucz.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/stage_complete--xZaL0GU.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/stage_complete--xZaL0GU.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-Dm-7kq9D.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-Dm-7kq9D.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-BvRXMbHu.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-BvRXMbHu.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-Hufqgysd.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-Hufqgysd.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_reorder-BF2oE0KD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_reorder-BF2oE0KD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_toggle-lktP1G70.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_toggle-lktP1G70.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_login-Dotkkhqt.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_login-Dotkkhqt.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_interface-C3UlWNJ3.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_interface-C3UlWNJ3.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_game-DSdjN1Mj.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_game-DSdjN1Mj.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_alerts-CObkhGrJ.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_alerts-CObkhGrJ.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_notifications-CpHToLf1.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_notifications-CpHToLf1.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_feature_blocks-D_mRkEE0.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_feature_blocks-D_mRkEE0.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_blocks-DowuIW5F.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_blocks-DowuIW5F.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_dialogue-fW22vwmI.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_dialogue-fW22vwmI.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_car_spotter-C4yMrz4j.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_car_spotter-C4yMrz4j.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_hideout-DcEyDU1U.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_hideout-DcEyDU1U.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_hidden-93XVBx9N.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_hidden-93XVBx9N.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_reserved_usernames-D9gczxxi.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_reserved_usernames-D9gczxxi.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/setting_close-Chb_8zhl.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/setting_close-Chb_8zhl.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-CAl03BA-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-CAl03BA-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-B0YOFH10.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-B0YOFH10.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/reload-DU3Ukm43.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/reload-DU3Ukm43.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/npc@1x-BG4rgLVJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/npc@1x-BG4rgLVJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/npc@2x-d1F9_qn4.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/npc@2x-d1F9_qn4.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-BS4HdLL6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-BS4HdLL6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-2FwdKzuy.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-2FwdKzuy.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/moves@2x-wxa4hZ-z.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/moves@2x-wxa4hZ-z.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wagers@1x-4QjWPPe_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wagers@1x-4QjWPPe_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wagers@2x-CjYe6EoA.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wagers@2x-CjYe6EoA.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/keypad@2x-m9pDsOtf.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/keypad@2x-m9pDsOtf.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/city-BuyhkNnz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/city-BuyhkNnz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-Zzjumh4l.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-Zzjumh4l.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/main-BljT8gnX.jpg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/main-BljT8gnX.jpg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/unavailable-DG6q3bAn.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/unavailable-DG6q3bAn.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prizes-Dp4XFjc-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prizes-Dp4XFjc-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/money-Lx434yaO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/money-Lx434yaO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bullets-B-H2xIhR.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bullets-B-H2xIhR.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/prison_bribes-C3AZPeIE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/prison_bribes-C3AZPeIE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/vehicle-CkOvPSdm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/vehicle-CkOvPSdm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/credits-GZawTgvZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/credits-GZawTgvZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@1x-CKDShG1M.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@1x-CKDShG1M.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-CgkfjOhI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-CgkfjOhI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg-small@1x-lqPiImc-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg-small@1x-lqPiImc-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg-small@2x-C1hyrYVk.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg-small@2x-C1hyrYVk.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-Bupy0dZI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-Bupy0dZI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-s3g0urq-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-s3g0urq-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons@1x-cWbj1OsW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons@1x-cWbj1OsW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons@2x-DBe-q2I3.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons@2x-DBe-q2I3.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons_active@1x-t5bI6EfO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons_active@1x-t5bI6EfO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buttons_active@2x-BxC6v_Xr.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buttons_active@2x-BxC6v_Xr.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg@1x-ClcRNYMD.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg@1x-ClcRNYMD.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/bg@2x-CARohadh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/bg@2x-CARohadh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-Cj3ze4gi.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-Cj3ze4gi.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-C4Y5UhGm.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-C4Y5UhGm.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/chain@2x-Cn6Vg9PK.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/chain@2x-Cn6Vg9PK.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icn_graph@1x-CVriGLff.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icn_graph@1x-CVriGLff.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icn_graph@2x-DDt6-v_k.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icn_graph@2x-DDt6-v_k.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-i4oVh8Zq.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-i4oVh8Zq.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-DaRta7r7.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-DaRta7r7.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/cross_white-3jc7UwUH.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/cross_white-3jc7UwUH.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-Ct88QS5g.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-Ct88QS5g.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-SWjJkI82.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-SWjJkI82.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/log_seen-BUMc9VBj.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/log_seen-BUMc9VBj.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/log_chance-i7pqLeRT.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/log_chance-i7pqLeRT.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/log_attempts-fBfzsAhf.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/log_attempts-fBfzsAhf.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/log_attempts_success-nRBGxzkW.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/log_attempts_success-nRBGxzkW.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-DMMuBfHs.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-DMMuBfHs.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-6cE5u2gc.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-6cE5u2gc.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/back_1-Dt6ujAEo.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/back_1-Dt6ujAEo.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h1-iccnOowX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h1-iccnOowX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h2-DM2uNnHh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h2-DM2uNnHh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h3-TXgbVxNc.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h3-TXgbVxNc.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h4-Bt-sirOu.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h4-Bt-sirOu.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h5-Ce_nh2v1.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h5-Ce_nh2v1.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h6-qyZZ5aPH.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h6-qyZZ5aPH.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h7-6iqMQXaQ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h7-6iqMQXaQ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h8-CNv8HHEP.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h8-CNv8HHEP.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h9-CMJ0TEjE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h9-CMJ0TEjE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h10-DYKVo7XS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h10-DYKVo7XS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h11-CXxSx-t-.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h11-CXxSx-t-.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h12-DBVLCeBS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h12-DBVLCeBS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/h13-BE1c9IZI.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/h13-BE1c9IZI.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s1-BXiMbNIp.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s1-BXiMbNIp.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s2-DPNyya3r.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s2-DPNyya3r.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s3-mk77iBP-.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s3-mk77iBP-.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s4-CfuaO1UP.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s4-CfuaO1UP.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s5-MiGGjMuv.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s5-MiGGjMuv.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s6-CKmhGs4i.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s6-CKmhGs4i.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s7-DEqXfEbU.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s7-DEqXfEbU.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s8-UOuEr7GY.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s8-UOuEr7GY.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s9-DPm9ilT1.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s9-DPm9ilT1.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s10-CorAWNyX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s10-CorAWNyX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s11-D6iFSnc4.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s11-D6iFSnc4.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s12-CriH79AE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s12-CriH79AE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/s13-DnwTiX72.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/s13-DnwTiX72.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c1-C_wdgk7G.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c1-C_wdgk7G.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c2-Cb0iSt7M.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c2-Cb0iSt7M.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c3-CbQb1o12.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c3-CbQb1o12.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c4-DVvonWAW.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c4-DVvonWAW.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c5-BkMA-eZE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c5-BkMA-eZE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c6-Czhby64U.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c6-Czhby64U.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c7-EWhMZnmo.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c7-EWhMZnmo.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c8-BrYVzHhd.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c8-BrYVzHhd.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c9-3JzgUBnD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c9-3JzgUBnD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c10-Dv62pdDA.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c10-Dv62pdDA.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c11-Cw2pdmsB.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c11-Cw2pdmsB.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c12-veTHTgYn.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c12-veTHTgYn.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/c13-D9Fm3iJp.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/c13-D9Fm3iJp.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d1-C-sH71NC.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d1-C-sH71NC.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d2-f4BDfyAE.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d2-f4BDfyAE.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d3-CcuocdlS.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d3-CcuocdlS.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d4-D5zx5Q4r.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d4-D5zx5Q4r.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d5-BZTfb07-.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d5-BZTfb07-.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d6-CtqZvIi_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d6-CtqZvIi_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d7-C8uK6a9B.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d7-C8uK6a9B.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d8-DdSoAmr3.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d8-DdSoAmr3.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d9-TGq0rQFY.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d9-TGq0rQFY.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d10-Dd0WqUDO.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d10-Dd0WqUDO.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d11-9JZ4LByQ.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d11-9JZ4LByQ.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d12-CsivTdDh.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d12-CsivTdDh.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/d13-DT8Wq3Ht.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/d13-DT8Wq3Ht.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_1-8Rsi3DVq.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_1-8Rsi3DVq.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_1_open-BNwb4UN_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_1_open-BNwb4UN_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_2-D8_C3gz6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_2-D8_C3gz6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_2_open-BxIparU1.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_2_open-BxIparU1.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_3-DrJMypf_.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_3-DrJMypf_.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_3_open-BIoEBU5c.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_3_open-BIoEBU5c.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_4--zRBHYEx.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_4--zRBHYEx.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_4_open-BjTJFIsy.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_4_open-BjTJFIsy.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_5-nsPNst__.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_5-nsPNst__.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_5_open-BvPhQ-8Q.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_5_open-BvPhQ-8Q.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_6-Ccrwq60a.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_6-Ccrwq60a.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_6_open-C-KdtBsr.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_6_open-C-KdtBsr.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_7-DMcvuHOe.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_7-DMcvuHOe.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_7_open-Bhz-VGIL.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_7_open-Bhz-VGIL.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_8-CqFYRhL2.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_8-CqFYRhL2.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_8_open-BkrIRCss.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_8_open-BkrIRCss.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_9-DfllYqUz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_9-DfllYqUz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_9_open-BlvdcCRw.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_9_open-BlvdcCRw.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_10-B5t54nIF.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_10-B5t54nIF.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_10_open-8Yma1Rw6.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_10_open-8Yma1Rw6.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_11-Dw3YurRI.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_11-Dw3YurRI.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_11_open-Di2lfyOe.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_11_open-Di2lfyOe.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_12-B6OairnJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_12-B6OairnJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_12_open-DYKp5FH5.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_12_open-DYKp5FH5.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_13-DkqcNTDY.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_13-DkqcNTDY.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_13_open-D2XHWHNv.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_13_open-D2XHWHNv.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_14-8fl00dU0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_14-8fl00dU0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_14_open-CByVnfnH.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_14_open-CByVnfnH.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_15-B7doqlN-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_15-B7doqlN-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_15_open-QGh8cxrc.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_15_open-QGh8cxrc.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_16-B8GXi6Y9.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_16-B8GXi6Y9.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_16_open-SyMqMRUE.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_16_open-SyMqMRUE.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_17-DNUgImRh.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_17-DNUgImRh.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_17_open-mGjQWORP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_17_open-mGjQWORP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_18-DHZ1Igzg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_18-DHZ1Igzg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_18_open-B4sHVIQM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_18_open-B4sHVIQM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_19-D7OfMRUB.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_19-D7OfMRUB.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_19_open-BX_-ZTdg.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_19_open-BX_-ZTdg.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_20-QBqZ5Aab.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_20-QBqZ5Aab.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_20_open-BkotevqZ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_20_open-BkotevqZ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_21-BoAs9NAG.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_21-BoAs9NAG.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_21_open-BLxZOf49.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_21_open-BLxZOf49.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_22-CeZjcRst.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_22-CeZjcRst.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_22_open-BKlXIXUq.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_22_open-BKlXIXUq.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_23-TNcPkaeu.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_23-TNcPkaeu.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_23_open-e9JcKUUN.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_23_open-e9JcKUUN.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_24-Cvn0pHzU.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_24-Cvn0pHzU.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_24_open-DMRMDDv1.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_24_open-DMRMDDv1.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_25-i98ar7Ba.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_25-i98ar7Ba.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/window_25_open-DWjhod8R.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/window_25_open-DWjhod8R.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-B4OqQBCn.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-B4OqQBCn.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-eYANen60.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-eYANen60.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icons@2x-X2zys_da.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icons@2x-X2zys_da.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@1x-DXiYOAr0.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@1x-DXiYOAr0.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header@2x-piqQRtXt.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header@2x-piqQRtXt.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/question_white-P37aRH-D.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/question_white-P37aRH-D.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-i7ho5XKx.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-i7ho5XKx.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-DjvVwCEU.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-DjvVwCEU.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-P91XkMJB.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-P91XkMJB.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-BK--uXKn.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-BK--uXKn.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-C5FGCpUn.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-C5FGCpUn.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/header-DMXByvo2.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/header-DMXByvo2.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/view-81dAfEJk.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/view-81dAfEJk.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-DmNYqp1L.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-DmNYqp1L.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-BEJemE3R.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-BEJemE3R.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-C3qH0CgO.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-C3qH0CgO.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-D4fI-wnM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-D4fI-wnM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-BRZWSmqM.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-BRZWSmqM.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-B_KHTZTQ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-B_KHTZTQ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-DrpD9hgP.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-DrpD9hgP.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-D1k4RK_u.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-D1k4RK_u.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-BW4KqIlW.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-BW4KqIlW.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/face-Bis2g2jz.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/face-Bis2g2jz.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_bet-F7_ODBXl.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_bet-F7_ODBXl.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_play-Djpg3mCp.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_play-Djpg3mCp.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_pause-CPTkWE2W.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_pause-CPTkWE2W.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/button_reset-CWt9aMiv.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/button_reset-CWt9aMiv.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/equipment_multi_2@1x-C2IRVrc8.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/equipment_multi_2@1x-C2IRVrc8.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/equipment_multi_2@2x-BeOaffmJ.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/equipment_multi_2@2x-BeOaffmJ.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/equipment_multi_3@1x-DecQ57g2.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/equipment_multi_3@1x-DecQ57g2.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/equipment_multi_3@2x-kv2nL_2t.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/equipment_multi_3@2x-kv2nL_2t.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/1-CsBM-c4G.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/1-CsBM-c4G.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/2-5Zv4x1eJ.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/2-5Zv4x1eJ.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/3-BUpi3oDs.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/3-BUpi3oDs.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/4-o9IcIhJ-.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/4-o9IcIhJ-.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/5-D8avHJ3J.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/5-D8avHJ3J.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/category_heist_equipment-CvLiU7Mv.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/category_heist_equipment-CvLiU7Mv.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/category_vehicle_mods-Dz7nw3RU.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/category_vehicle_mods-Dz7nw3RU.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/category_exchange_items-B41cbK13.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/category_exchange_items-B41cbK13.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/category_valuables-JHWMJSnI.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/category_valuables-JHWMJSnI.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/category_weapons-DVNEyt5U.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/category_weapons-DVNEyt5U.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insured_false-N7HZHLXX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insured_false-N7HZHLXX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/insured_true-BZnoYs-L.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/insured_true-BZnoYs-L.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transferable_false-CVJcuUlc.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transferable_false-CVJcuUlc.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/transferable_true-CiFp1wvX.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/transferable_true-CiFp1wvX.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/locked_false-CMYVv78D.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/locked_false-CMYVv78D.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/locked_true-x3dGzpOm.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/locked_true-x3dGzpOm.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/accolades-CYT7IUT_.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/accolades-CYT7IUT_.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/activity-D26ZwfsL.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/activity-D26ZwfsL.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/family-C99076ld.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/family-C99076ld.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/level-1_W6DLTH.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/level-1_W6DLTH.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/wealth-ZVf5_J1i.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/wealth-ZVf5_J1i.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/protection-Dn49Q5Y6.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/protection-Dn49Q5Y6.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/small_blind-swYBSno0.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/small_blind-swYBSno0.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/big_blind-FOn_71Fq.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/big_blind-FOn_71Fq.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/buy_in-BKjr4bOP.webp",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/buy_in-BKjr4bOP.webp"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/multiplier_down-CHdttYBw.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/multiplier_down-CHdttYBw.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/multiplier_up-BY6nm4AD.svg",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/multiplier_up-BY6nm4AD.svg"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_success-DPyzd0QH.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_success-DPyzd0QH.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_warning-BCNGBji-.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_warning-BCNGBji-.png"
+    },
+    {
+      "url": "https://www.gangsternation.net/app/assets/icon_error-Dr-40qcY.png",
+      "type": "image",
+      "file": "resources/www.gangsternation.net/app/assets/icon_error-Dr-40qcY.png"
+    }
+  ]
+}

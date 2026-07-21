@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="56.693" height="56.693">
+    <desc iVinci="yes" version="4.6" gridStep="20" showGrid="no" snapToGrid="no" codePlatform="0"/>
+    <g id="Layer1" name="Layer 1" opacity="1">
+        <g id="Shape1">
+            <desc shapeID="1" type="0" basicInfo-basicType="0" basicInfo-roundedRectRadius="12" basicInfo-polygonSides="6" basicInfo-starPoints="5" bounding="rect(-24.2503,-18.5008,48.5007,37.0016)" text="" font-familyName="" font-pixelSize="20" font-bold="0" font-underline="0" font-alignment="1" strokeStyle="0" markerStart="0" markerEnd="0" shadowEnabled="0" shadowOffsetX="0" shadowOffsetY="2" shadowBlur="4" shadowOpacity="160" blurEnabled="0" blurRadius="4" transform="matrix(1,0,0,1,28.4892,28.6452)" pers-center="0,0" pers-size="0,0" pers-start="0,0" pers-end="0,0" locked="0" mesh="" flag=""/>
+            <path id="shapePath1" d="M51.858,10.72 C51.205,10.571 50.024,10.425 48.242,10.273 C46.415,10.12 45.286,10.105 44.687,10.22 C44.081,10.337 42.986,10.892 41.339,11.919 C39.739,12.921 37.289,14.895 34.057,17.785 C30.825,20.681 27.67,23.847 24.68,27.194 C21.894,30.312 19.163,33.636 16.551,37.084 C15.572,34.167 14.567,32.114 13.481,30.831 C12.259,29.382 11.15,28.561 10.094,28.32 C9.249,28.125 8.16,28.311 6.759,28.887 C5.321,29.477 4.485,30.24 4.277,31.155 C4.12,31.845 4.446,32.842 5.307,34.295 C6.825,36.858 8.095,39.531 9.084,42.244 C9.718,43.936 10.151,44.966 10.408,45.39 C10.624,45.746 11.166,46.222 13.459,46.744 C14.629,47.012 15.592,47.146 16.323,47.146 C17.106,47.146 17.662,46.994 18.013,46.689 C18.588,46.21 19.735,44.743 21.519,42.204 C25.803,36.049 30.751,30.279 36.224,25.051 C41.697,19.824 46.547,15.973 50.634,13.609 C51.885,12.919 52.123,12.73 52.207,12.664 C52.474,12.447 52.645,12.185 52.713,11.889 C52.815,11.442 52.643,10.901 51.858,10.72 Z" style="stroke:none;fill-rule:evenodd;fill:#3b8713;fill-opacity:1;"/>
+        </g>
+    </g>
+</svg>

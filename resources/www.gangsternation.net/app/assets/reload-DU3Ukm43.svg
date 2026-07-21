@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="500" height="500">
+    <desc iVinci="yes" version="4.6" gridStep="20" showGrid="no" snapToGrid="no" codePlatform="0"/>
+    <g id="Layer1" name="Layer 1" opacity="1">
+        <g id="Shape1">
+            <desc shapeID="1" type="0" basicInfo-basicType="0" basicInfo-roundedRectRadius="12" basicInfo-polygonSides="6" basicInfo-starPoints="5" bounding="rect(-190.796,-218.051,381.592,436.102)" text="" font-familyName="" font-pixelSize="20" font-bold="0" font-underline="0" font-alignment="1" strokeStyle="0" markerStart="0" markerEnd="0" shadowEnabled="0" shadowOffsetX="0" shadowOffsetY="2" shadowBlur="4" shadowOpacity="160" blurEnabled="0" blurRadius="4" transform="matrix(1,0,0,1,250.001,250)" pers-center="0,0" pers-size="0,0" pers-start="0,0" pers-end="0,0" locked="0" mesh="" flag=""/>
+            <path id="shapePath1" d="M281.525,228.102 L386.283,150.06 C398.365,137.975 398.365,125.801 386.283,113.718 L281.525,35.674 C278.251,33.315 274.166,31.949 269.802,31.949 C258.81,31.949 249.999,40.485 249.999,51.032 L249.999,86.461 C144.611,86.737 59.205,172.046 59.205,277.258 C59.205,382.654 144.877,468.051 250.453,468.051 C348.483,468.051 429.262,394.553 440.43,299.882 C440.522,299.607 440.797,296.695 440.797,295.427 C440.797,285.435 432.616,277.258 422.536,277.258 L376.743,277.258 C361.75,277.258 350.394,287.613 348.85,296.244 C340.039,342.4 299.331,377.198 250.453,377.198 C195.124,377.198 150.326,332.497 150.326,277.258 C150.326,222.194 194.849,177.591 250,177.317 L250,212.754 C250,223.295 258.811,231.83 269.803,231.83 C274.166,231.83 278.251,230.471 281.525,228.102 Z" style="stroke:none;fill-rule:evenodd;fill:#cccccc;fill-opacity:0.556863;"/>
+        </g>
+    </g>
+</svg>
