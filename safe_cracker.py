@@ -15,14 +15,20 @@ import sys
 API = "https://www.gangsternation.net/api"
 
 
-def headers(key):
-    return {
+def headers(key, include_content_type=False):
+    h = {
         "Authorization": f"Bearer {key}",
-        "Content-Type": "application/json;charset=UTF-8",
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
         "GN-Version": "2",
+        "GN-Interface": "desktop",
+        "GN-Platform": "auto",
         "Origin": "https://www.gangsternation.net",
         "Referer": "https://www.gangsternation.net/app/",
     }
+    if include_content_type:
+        h["Content-Type"] = "application/json;charset=UTF-8"
+    return h
 
 
 def get_safe(key):
@@ -35,7 +41,7 @@ def submit_guess(key, safe_id, guess):
     r = requests.post(
         f"{API}/safe",
         json={"safe_id": safe_id, "guess": str(guess)},
-        headers=headers(key),
+        headers=headers(key, include_content_type=True),
     )
     r.raise_for_status()
     return r.json()
