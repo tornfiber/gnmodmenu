@@ -2,11 +2,12 @@
 """
 Gangster Nation - Safe Cracker Console Script
 
-How to get your session key:
+How to get your credentials:
   1. Log in at https://www.gangsternation.net
   2. Open DevTools (F12) → Application → Local Storage
      → https://www.gangsternation.net
-  3. Copy the value of 'gn-session-key'
+  3. Copy the value of 'gn-session-key'  (session key)
+  4. Copy the value of 'gn-cid'          (client ID)
 """
 
 import requests
@@ -18,33 +19,35 @@ API = "https://www.gangsternation.net/api"
 _session = requests.Session()
 
 
-def headers(key, include_content_type=False):
+def headers(key, cid=None, include_content_type=False):
     h = {
         "Authorization": f"Bearer {key}",
         "Accept": "application/json",
         "Cache-Control": "no-cache",
         "GN-Version": "2",
         "GN-Interface": "desktop",
-        "GN-Platform": "auto",
+        "GN-Platform": "website",
         "Origin": "https://www.gangsternation.net",
         "Referer": "https://www.gangsternation.net/app/",
     }
+    if cid:
+        h["GN-CID"] = cid
     if include_content_type:
         h["Content-Type"] = "application/json;charset=UTF-8"
     return h
 
 
-def get_safe(key):
-    r = _session.get(f"{API}/safe", headers=headers(key))
+def get_safe(key, cid=None):
+    r = _session.get(f"{API}/safe", headers=headers(key, cid=cid))
     r.raise_for_status()
     return r.json()
 
 
-def submit_guess(key, safe_id, guess):
+def submit_guess(key, safe_id, guess, cid=None):
     r = _session.post(
         f"{API}/safe",
         json={"safe_id": safe_id, "guess": str(guess)},
-        headers=headers(key, include_content_type=True),
+        headers=headers(key, cid=cid, include_content_type=True),
     )
     r.raise_for_status()
     return r.json()
@@ -60,9 +63,9 @@ def print_attempts(attempts):
         print(f"    {a.get('guess')}  →  {arrow}")
 
 
-def load_safe(key):
+def load_safe(key, cid=None):
     print("  Fetching safe info...", end=" ", flush=True)
-    data = get_safe(key)
+    data = get_safe(key, cid=cid)
 
     if data.get("type") == "error":
         msg = data.get("context", {}).get("message", "Unknown error")
@@ -89,13 +92,12 @@ def main():
     print("   Gangster Nation — Safe Cracker")
     print("=" * 45)
     print()
-    print("Get your session key:")
-    print("  DevTools → Application → Local Storage")
-    print("  → gangsternation.net → 'gn-session-key'")
+    print("Get your credentials from DevTools → Application → Local Storage")
+    print("  → gangsternation.net")
     print()
 
     try:
-        key = input("Session key: ").strip()
+        key = input("Session key (gn-session-key): ").strip()
     except (KeyboardInterrupt, EOFError):
         sys.exit(0)
 
@@ -103,8 +105,13 @@ def main():
         print("No session key provided.")
         sys.exit(1)
 
+    try:
+        cid = input("Client ID    (gn-cid):          ").strip() or None
+    except (KeyboardInterrupt, EOFError):
+        sys.exit(0)
+
     print()
-    state = load_safe(key)
+    state = load_safe(key, cid=cid)
     if not state:
         sys.exit(1)
 
@@ -125,7 +132,7 @@ def main():
             continue
 
         try:
-            result = submit_guess(key, safe_id, guess)
+            result = submit_guess(key, safe_id, guess, cid=cid)
         except requests.RequestException as e:
             print(f"  ✗ Request failed: {e}")
             continue
@@ -137,7 +144,7 @@ def main():
             if code == "safe_cracked":
                 print("  💀 Too late! Another gangster cracked it.")
                 print()
-                state = load_safe(key)
+                state = load_safe(key, cid=cid)
                 if state:
                     safe_id = state.get("safe_id")
             else:
@@ -152,7 +159,7 @@ def main():
         if attempt.get("success"):
             print(f"\n  🏆  CRACKED with {guess}!\n")
             print()
-            state = load_safe(key)
+            state = load_safe(key, cid=cid)
             if state:
                 safe_id = state.get("safe_id")
         else:
