@@ -14,6 +14,9 @@ import sys
 
 API = "https://www.gangsternation.net/api"
 
+# A single session keeps cookies alive across calls (required for POST /safe)
+_session = requests.Session()
+
 
 def headers(key, include_content_type=False):
     h = {
@@ -32,13 +35,13 @@ def headers(key, include_content_type=False):
 
 
 def get_safe(key):
-    r = requests.get(f"{API}/safe", headers=headers(key))
+    r = _session.get(f"{API}/safe", headers=headers(key))
     r.raise_for_status()
     return r.json()
 
 
 def submit_guess(key, safe_id, guess):
-    r = requests.post(
+    r = _session.post(
         f"{API}/safe",
         json={"safe_id": safe_id, "guess": str(guess)},
         headers=headers(key, include_content_type=True),
