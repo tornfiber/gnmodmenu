@@ -9,6 +9,14 @@ PORT = 5000
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/":
+            self.send_response(302)
+            self.send_header("Location", "/app/")
+            self.end_headers()
+            return
+        super().do_GET()
+
     def end_headers(self):
         # Allow iframe embedding and disable caching for dev
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -19,6 +27,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # Suppress noisy access logs; comment out to re-enable
         pass
 
+socketserver.TCPServer.allow_reuse_address = True
 with socketserver.TCPServer(("0.0.0.0", PORT), Handler) as httpd:
     print(f"Serving on http://0.0.0.0:{PORT}")
     print(f"Open: http://0.0.0.0:{PORT}/app/")
