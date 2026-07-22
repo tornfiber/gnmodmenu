@@ -171,6 +171,17 @@
         </div>
         <div class="feat-desc">Keeps driving until escape chance &gt; 50%, then abandons vehicle. Waits out cooldown automatically.</div>
       </div>
+      <div class="feature">
+        <div class="feat-row">
+          <span class="feat-name">&#127970; Auto-Deposit</span>
+          <div class="feat-right">
+            <span class="timer" id="depo-timer"></span>
+            <span class="status" id="depo-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="depo-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Deposits your full cash balance to the bank every 10 minutes.</div>
+      </div>
       <div id="log-wrap">
         <div id="log-hdr"><span>Activity Log</span><div style="display:flex;gap:8px"><button id="copy-log">copy</button><button id="clear-log">clear</button></div></div>
         <div id="log"></div>
@@ -202,6 +213,9 @@
   const poliTog   = shadow.getElementById('poli-tog');
   const poliStat  = shadow.getElementById('poli-stat');
   const poliTimer = shadow.getElementById('poli-timer');
+  const depoTog   = shadow.getElementById('depo-tog');
+  const depoStat  = shadow.getElementById('depo-stat');
+  const depoTimer = shadow.getElementById('depo-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('copy-log').onclick = () => {
@@ -265,7 +279,64 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false, poli: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false, poli: false, depo: false };
+
+  // Auto-Deposit — deposit full cash balance every 10 minutes
+  async function runDeposit() {
+    log('Auto-Deposit started', 'info');
+    while (!stop.depo) {
+      const info = await GET('bank');
+      if (info.type === 'error') {
+        const msg = info.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(depoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(depoTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(depoStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (msg || 'failed to load bank'), 'err');
+        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
+      }
+
+      const balance = info.payload?.character?.money ?? info.payload?.money ?? 0;
+      if (balance <= 0) {
+        log('No cash to deposit — waiting 10m', 'info');
+      } else {
+        log(`Depositing $${balance.toLocaleString()}...`);
+        const res = await POST('bank/deposit', { amount: balance });
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(depoStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(depoTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(depoStat, 'RUNNING');
+            continue;
+          }
+          log('ERR (deposit): ' + (msg || 'unknown'), 'err');
+          depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
+        }
+        log(`Deposited $${balance.toLocaleString()}`, 'good');
+      }
+
+      setStat(depoStat, 'WAITING');
+      const cancel = startCountdown(depoTimer, 600000);
+      await sleep(600000);
+      cancel();
+      if (!stop.depo) setStat(depoStat, 'RUNNING');
+    }
+    log('Auto-Deposit stopped', 'info');
+    setStat(depoStat, 'OFF');
+  }
 
   // Safe Cracker
   async function runSafe() {
@@ -329,10 +400,10 @@
       if (list.type === 'error') { log('ERR: ' + list.context?.message, 'err'); break; }
       const targets = (list.payload?.races?.items ?? []).filter(r => r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id));
       if (!targets.length) {
-        log('No new 3-horse races - retry in 30s');
+        log('No new 3-horse races - retry in 10m');
         setStat(horsStat, 'WAITING');
-        const cancel = startCountdown(horsTimer, 30000);
-        await sleep(30000);
+        const cancel = startCountdown(horsTimer, 600000);
+        await sleep(600000);
         cancel();
         setStat(horsStat, 'RUNNING'); continue;
       }
@@ -350,6 +421,10 @@
         for (const horse of picks) {
           if (stop.hors) break;
           if (curBets[horse.number]) { log(`  Already bet on ${horse.name}`, 'warn'); continue; }
+          // Withdraw the bet amount from the bank before placing
+          const wRes = await POST('bank/withdraw', { amount: maxBet });
+          if (wRes.type === 'error') { log(`  ERR (withdraw): ${wRes.context?.message ?? 'failed'}`, 'err'); continue; }
+          log(`  Withdrew $${maxBet.toLocaleString()} for ${horse.name}`);
           const res = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
           if (res.success) { log(`  OK: ${horse.name}`, 'good'); }
           else {
@@ -370,7 +445,7 @@
           await sleep(600);
         }
       }
-      if (!stop.hors) await sleep(30000);
+      if (!stop.hors) await sleep(600000);
     }
     log('Horse Auto-Bet stopped', 'info');
     setStat(horsStat, 'OFF');
@@ -452,8 +527,9 @@
         continue;
       }
 
-      const totalCost = stock * price;
-      log(`${stock.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
+      const buyQty   = Math.min(100, stock);
+      const totalCost = buyQty * price;
+      log(`Buying ${buyQty} of ${stock.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
 
       // 3. Withdraw exact amount from bank
       log(`Withdrawing $${totalCost.toLocaleString()} from bank...`);
@@ -465,11 +541,10 @@
       log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
 
       // 4. Purchase bullets
-      log(`Buying ${stock.toLocaleString()} bullets...`);
-      const bRes = await POST('bullets', { amount: stock });
+      log(`Buying ${buyQty} bullets...`);
+      const bRes = await POST('bullets', { amount: buyQty });
       if (bRes.type === 'error' || bRes.success === false) {
         const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
-        // If store ran out between check and buy, note stock is gone
         if (bRes.error?.code === 'bullets_purchase_stock') {
           log('ERR (buy): stock ran out before purchase completed', 'err');
         } else {
@@ -479,7 +554,7 @@
       }
 
       const newStock = bRes.payload?.stock ?? 0;
-      log(`Bought ${stock.toLocaleString()} bullets! Store stock left: ${newStock.toLocaleString()}`, 'good');
+      log(`Bought ${buyQty} bullets! Store stock left: ${newStock.toLocaleString()}`, 'good');
 
       // 5. Wait for next hourly restock
       const now = new Date();
@@ -848,6 +923,10 @@
   extoTog.addEventListener('change', () => {
     if (extoTog.checked) { stop.exto = false; setStat(extoStat, 'RUNNING'); runExtortion().catch(e => { log('ERR: ' + e.message, 'err'); setStat(extoStat, 'ERROR'); extoTog.checked = false; }); }
     else { stop.exto = true; }
+  });
+  depoTog.addEventListener('change', () => {
+    if (depoTog.checked) { stop.depo = false; setStat(depoStat, 'RUNNING'); runDeposit().catch(e => { log('ERR: ' + e.message, 'err'); setStat(depoStat, 'ERROR'); depoTog.checked = false; }); }
+    else { stop.depo = true; }
   });
   poliTog.addEventListener('change', () => {
     if (poliTog.checked) { stop.poli = false; setStat(poliStat, 'RUNNING'); runPoliceChase().catch(e => { log('ERR: ' + e.message, 'err'); setStat(poliStat, 'ERROR'); poliTog.checked = false; }); }
