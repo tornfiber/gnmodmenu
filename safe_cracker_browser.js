@@ -173,6 +173,17 @@
       </div>
       <div class="feature">
         <div class="feat-row">
+          <span class="feat-name">&#127921; Scratch &amp; Win</span>
+          <div class="feat-right">
+            <span class="timer" id="scra-timer"></span>
+            <span class="status" id="scra-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="scra-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Claims all free &amp; bonus scratch cards, then waits for midnight refill.</div>
+      </div>
+      <div class="feature">
+        <div class="feat-row">
           <span class="feat-name">&#127970; Auto-Deposit</span>
           <div class="feat-right">
             <span class="timer" id="depo-timer"></span>
@@ -216,6 +227,9 @@
   const depoTog   = shadow.getElementById('depo-tog');
   const depoStat  = shadow.getElementById('depo-stat');
   const depoTimer = shadow.getElementById('depo-timer');
+  const scraTog   = shadow.getElementById('scra-tog');
+  const scraStat  = shadow.getElementById('scra-stat');
+  const scraTimer = shadow.getElementById('scra-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('copy-log').onclick = () => {
@@ -279,18 +293,20 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false, poli: false, depo: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false, poli: false, depo: false, scra: false };
 
-  // Auto-Deposit — deposit full cash balance every 10 minutes
+  // Auto-Deposit — deposit full cash balance every 10 minutes.
+  // The game stores the cash balance in its Vue store, not in GET /bank, so we
+  // deposit a very large amount and let the server clamp it to whatever is on hand.
   async function runDeposit() {
     log('Auto-Deposit started', 'info');
     while (!stop.depo) {
-      const info = await GET('bank');
-      if (info.type === 'error') {
-        const msg = info.context?.message ?? '';
+      const res = await POST('bank/deposit', { amount: 1_000_000_000 });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
         const wait = parseWait(msg);
         if (wait !== null) {
-          const ms = Math.max(wait, 2000);
+          const ms = Math.max(wait * 1000, 2000);
           setStat(depoStat, 'WAITING');
           log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
           const cancel = startCountdown(depoTimer, ms);
@@ -299,33 +315,11 @@
           setStat(depoStat, 'RUNNING');
           continue;
         }
-        log('ERR: ' + (msg || 'failed to load bank'), 'err');
-        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
-      }
-
-      const balance = info.payload?.character?.money ?? info.payload?.money ?? 0;
-      if (balance <= 0) {
-        log('No cash to deposit — waiting 10m', 'info');
+        // "nothing to deposit" or similar — not an error, just no cash right now
+        log('Nothing to deposit — waiting 10m', 'info');
       } else {
-        log(`Depositing $${balance.toLocaleString()}...`);
-        const res = await POST('bank/deposit', { amount: balance });
-        if (res.type === 'error') {
-          const msg = res.context?.message ?? '';
-          const wait = parseWait(msg);
-          if (wait !== null) {
-            const ms = Math.max(wait, 2000);
-            setStat(depoStat, 'WAITING');
-            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-            const cancel = startCountdown(depoTimer, ms);
-            await sleep(ms);
-            cancel();
-            setStat(depoStat, 'RUNNING');
-            continue;
-          }
-          log('ERR (deposit): ' + (msg || 'unknown'), 'err');
-          depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
-        }
-        log(`Deposited $${balance.toLocaleString()}`, 'good');
+        const deposited = res.payload?.amount;
+        log(deposited ? `Deposited $${Number(deposited).toLocaleString()}` : 'Deposited cash', 'good');
       }
 
       setStat(depoStat, 'WAITING');
@@ -731,7 +725,7 @@
       const step      = chosen ? chosen.i : chances.length - 1;
       const unitsLeft = Math.max(1, unitsStart - step);
 
-      log(`Chase: steps [${chances.map(c => isNaN(c) ? 'NaN' : c).join('%, ')}%] — completing at step ${step} (chance ${chances[step]}%, units left ${unitsLeft})`);
+      log(`Chase: steps [${chances.map(c => isNaN(c) ? '-' : c + '%').join(', ')}] — completing at step ${step} (chance ${chances[step]}%, units left ${unitsLeft})`);
 
       const res = await POST('chase/complete', { units: unitsLeft });
       if (res.type === 'error') {
@@ -960,6 +954,115 @@
     setStat(bombStat, 'OFF');
   }
 
+  // Scratch & Win — claim all free + bonus cards, then wait for midnight refill
+  async function runScratch() {
+    log('Scratch & Win started', 'info');
+    while (!stop.scra) {
+      // 1. Fetch current state
+      const info = await GET('scratch/create');
+      if (info.type === 'error') {
+        const msg = info.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait * 1000, 2000);
+          setStat(scraStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(scraTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(scraStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (msg || 'failed to load scratch'), 'err');
+        scraTog.checked = false; setStat(scraStat, 'ERROR'); return;
+      }
+
+      let { available = 0, available_bonus = 0, card } = info.payload ?? {};
+      log(`Cards: ${available} free, ${available_bonus} bonus`, 'info');
+
+      // Helper: claim a card that was just returned by POST scratch / scratch/bonus
+      async function claimCard(c) {
+        if (!c?.id) { log('No card id to claim', 'warn'); return; }
+        const cr = await POST(`scratch/${c.id}/claim`);
+        if (cr.type === 'error') {
+          log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
+        } else {
+          const won = cr.payload?.money ?? cr.payload?.credits ?? null;
+          log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : '');
+        }
+      }
+
+      // 2. If there's already a card in progress from a previous session, claim it
+      if (card?.id) {
+        log('Claiming existing card...', 'info');
+        await claimCard(card);
+        await sleep(400);
+      }
+
+      // 3. Scratch all free cards
+      while (available > 0 && !stop.scra) {
+        const res = await POST('scratch');
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait * 1000, 2000);
+            setStat(scraStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(scraTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(scraStat, 'RUNNING');
+            continue;
+          }
+          log('ERR (scratch): ' + (msg || 'unknown'), 'err'); break;
+        }
+        available--;
+        await claimCard(res.payload);
+        await sleep(600);
+      }
+
+      // 4. Scratch all bonus cards
+      while (available_bonus > 0 && !stop.scra) {
+        const res = await POST('scratch/bonus');
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait * 1000, 2000);
+            setStat(scraStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(scraTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(scraStat, 'RUNNING');
+            continue;
+          }
+          log('ERR (bonus): ' + (msg || 'unknown'), 'err'); break;
+        }
+        available_bonus--;
+        await claimCard(res.payload);
+        await sleep(600);
+      }
+
+      // 5. Wait until midnight (daily refill)
+      if (!stop.scra) {
+        const now = new Date();
+        const midnight = new Date(now);
+        midnight.setHours(24, 0, 5, 0); // 5s past midnight for safety
+        const msUntilMidnight = midnight - now;
+        log(`All cards done — next refill in ${Math.round(msUntilMidnight / 60000)}m`, 'info');
+        setStat(scraStat, 'WAITING');
+        const cancel = startCountdown(scraTimer, msUntilMidnight);
+        await sleep(msUntilMidnight);
+        cancel();
+        if (!stop.scra) setStat(scraStat, 'RUNNING');
+      }
+    }
+    log('Scratch & Win stopped', 'info');
+    setStat(scraStat, 'OFF');
+  }
+
   safeTog.addEventListener('change', () => {
     if (safeTog.checked) { stop.safe = false; setStat(safeStat, 'RUNNING'); runSafe().catch(e => { log('ERR: ' + e.message, 'err'); setStat(safeStat, 'ERROR'); safeTog.checked = false; }); }
     else { stop.safe = true; }
@@ -991,6 +1094,11 @@
   poliTog.addEventListener('change', () => {
     if (poliTog.checked) { stop.poli = false; setStat(poliStat, 'RUNNING'); runPoliceChase().catch(e => { log('ERR: ' + e.message, 'err'); setStat(poliStat, 'ERROR'); poliTog.checked = false; }); }
     else { stop.poli = true; }
+  });
+
+  scraTog.addEventListener('change', () => {
+    if (scraTog.checked) { stop.scra = false; setStat(scraStat, 'RUNNING'); runScratch().catch(e => { log('ERR: ' + e.message, 'err'); setStat(scraStat, 'ERROR'); scraTog.checked = false; }); }
+    else { stop.scra = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
