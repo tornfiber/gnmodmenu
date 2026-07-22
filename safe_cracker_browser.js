@@ -40,7 +40,8 @@
   }
   const GET  = p => apiRequest(`${API}/${p}`, { headers: hdrs() });
   const POST = (p, d) => apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
-  const parseWait = (msg = '') => { const m = msg.match(/(\d+)\s*second/); return m ? parseInt(m[1], 10) * 1000 : null; };
+  const parseWait    = (msg = '') => { const m = msg.match(/(\d+)\s*second/); return m ? parseInt(m[1], 10) * 1000 : null; };
+  const isPrisonError = (msg = '') => /prison/i.test(msg);
 
   // Shadow DOM panel
   const host = document.createElement('div');
@@ -338,9 +339,13 @@
     while (!stop.safe) {
       log('Fetching safe...');
       const init = await GET('safe');
-      if (init.type === 'error') { log('ERR: ' + init.context?.message, 'err'); break; }
+      if (init.type === 'error') {
+        const initMsg = init.context?.message ?? '';
+        if (isPrisonError(initMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 60_000); await sleep(60_000); cancel(); setStat(safeStat, 'RUNNING'); continue; }
+        log('ERR: ' + initMsg, 'err'); break;
+      }
       let { safe_id, holding, range, last_attempts = [] } = init.payload;
-      let lo = range?.[0] ?? 1000, hi = range?.[1] ?? 9999;
+      let lo = range?.[0] ?? 0, hi = range?.[1] ?? 9999;
       for (const a of last_attempts) {
         const g = Number(a.guess);
         if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
@@ -352,7 +357,7 @@
         const guess = Math.floor((lo + hi) / 2);
         n++;
         log(`[${n}] -> ${guess}`);
-        const res = await POST('safe', { safe_id, guess: String(guess) });
+        const res = await POST('safe', { safe_id, guess: String(guess).padStart(4, '0') });
         if (res.type === 'error') {
           const msg = res.context?.message ?? '';
           if (res.context?.code === 'safe_cracked') { log('Someone cracked it - next safe', 'warn'); break; }
@@ -367,6 +372,7 @@
             setStat(safeStat, 'RUNNING');
             n--; continue;
           }
+          if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 60_000); await sleep(60_000); cancel(); setStat(safeStat, 'RUNNING'); n--; continue; }
           log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
         const att = res.payload?.attempt ?? {}, rng = res.payload?.range;
@@ -391,7 +397,11 @@
     const checked = new Set();
     while (!stop.hors) {
       const list = await GET('horseracing');
-      if (list.type === 'error') { log('ERR: ' + list.context?.message, 'err'); break; }
+      if (list.type === 'error') {
+        const listMsg = list.context?.message ?? '';
+        if (isPrisonError(listMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(horsStat, 'WAITING'); const cancel = startCountdown(horsTimer, 60_000); await sleep(60_000); cancel(); setStat(horsStat, 'RUNNING'); continue; }
+        log('ERR: ' + listMsg, 'err'); break;
+      }
       const targets = (list.payload?.races?.items ?? []).filter(r => r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id));
       if (!targets.length) {
         log('No new 3-horse races - retry in 10m');
@@ -451,7 +461,11 @@
     while (!stop.crim) {
       // Fetch tasks every loop in case a crime hits 100% and the next unlocks
       const data = await GET('small');
-      if (data.type === 'error') { log('ERR: ' + data.context?.message, 'err'); break; }
+      if (data.type === 'error') {
+        const dataMsg = data.context?.message ?? '';
+        if (isPrisonError(dataMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(crimStat, 'WAITING'); const cancel = startCountdown(crimTimer, 60_000); await sleep(60_000); cancel(); setStat(crimStat, 'RUNNING'); continue; }
+        log('ERR: ' + dataMsg, 'err'); break;
+      }
 
       const tasks = data.payload;
       if (!Array.isArray(tasks)) { log('ERR: unexpected /small response', 'err'); break; }
@@ -479,6 +493,7 @@
           cancel();
           setStat(crimStat, 'RUNNING');
         } else {
+          if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(crimStat, 'WAITING'); const cancel = startCountdown(crimTimer, 60_000); await sleep(60_000); cancel(); setStat(crimStat, 'RUNNING'); continue; }
           log('ERR: ' + msg, 'err');
           crimTog.checked = false; setStat(crimStat, 'ERROR'); return;
         }
@@ -505,7 +520,9 @@
       // 1. Fetch bullet store info
       const info = await GET('bullets');
       if (info.type === 'error') {
-        log('ERR: ' + (info.context?.message ?? 'failed to load store'), 'err');
+        const bullMsg = info.context?.message ?? '';
+        if (isPrisonError(bullMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(bullStat, 'WAITING'); const cancel = startCountdown(bullTimer, 60_000); await sleep(60_000); cancel(); setStat(bullStat, 'RUNNING'); continue; }
+        log('ERR: ' + (bullMsg || 'failed to load store'), 'err');
         bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
       }
       const { stock, price } = info.payload?.purchase ?? {};
@@ -536,7 +553,9 @@
         // Withdraw exact cost from bank
         const wRes = await POST('bank/withdraw', { amount: totalCost });
         if (wRes.type === 'error') {
-          log('ERR (withdraw): ' + (wRes.context?.message ?? 'withdrawal failed'), 'err');
+          const wMsg = wRes.context?.message ?? 'withdrawal failed';
+          if (isPrisonError(wMsg)) { log('In prison — retrying in 60s', 'warn'); remaining = 0; setStat(bullStat, 'WAITING'); const cancel = startCountdown(bullTimer, 60_000); await sleep(60_000); cancel(); setStat(bullStat, 'RUNNING'); break; }
+          log('ERR (withdraw): ' + wMsg, 'err');
           bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
         log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
@@ -562,6 +581,7 @@
             log('Stock ran out mid-purchase — waiting for restock', 'warn');
             remaining = 0; break;
           }
+          if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); remaining = 0; setStat(bullStat, 'WAITING'); const cancel = startCountdown(bullTimer, 60_000); await sleep(60_000); cancel(); setStat(bullStat, 'RUNNING'); break; }
           log('ERR (buy): ' + msg, 'err');
           bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
@@ -613,6 +633,7 @@
           setStat(extoStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(extoStat, 'WAITING'); const cancel = startCountdown(extoTimer, 60_000); await sleep(60_000); cancel(); setStat(extoStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load targets'), 'err');
         extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
       }
@@ -661,6 +682,7 @@
           setStat(extoStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(extoStat, 'WAITING'); const cancel = startCountdown(extoTimer, 60_000); await sleep(60_000); cancel(); setStat(extoStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'unknown'), 'err');
         extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
       }
@@ -693,6 +715,7 @@
           setStat(poliStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(poliStat, 'WAITING'); const cancel = startCountdown(poliTimer, 60_000); await sleep(60_000); cancel(); setStat(poliStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load chase'), 'err');
         poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
       }
@@ -741,6 +764,7 @@
           setStat(poliStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(poliStat, 'WAITING'); const cancel = startCountdown(poliTimer, 60_000); await sleep(60_000); cancel(); setStat(poliStat, 'RUNNING'); continue; }
         log('ERR (complete): ' + (msg || 'unknown'), 'err');
         poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
       }
@@ -904,6 +928,7 @@
           setStat(bombStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(initMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(bombStat, 'WAITING'); const cancel = startCountdown(bombTimer, 60_000); await sleep(60_000); cancel(); setStat(bombStat, 'RUNNING'); continue; }
         log('ERR: ' + (initMsg || 'failed to load bomb'), 'err');
         bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
       }
@@ -973,6 +998,7 @@
           setStat(scraStat, 'RUNNING');
           continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(scraStat, 'WAITING'); const cancel = startCountdown(scraTimer, 60_000); await sleep(60_000); cancel(); setStat(scraStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load scratch'), 'err');
         scraTog.checked = false; setStat(scraStat, 'ERROR'); return;
       }
