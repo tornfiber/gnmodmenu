@@ -1,0 +1,200 @@
+[15:06:16] [2] -> 4999
+[15:06:17]   ^ higher (5000-9999)
+[15:06:18] [3] -> 7499
+[15:06:19] Cooldown 297s — will re-fetch safe then retry
+[15:06:33] Police Chase stopped
+[15:06:39] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:06:40] Steal a pushbike and sell it on Gumtree → 73%
+[15:06:42] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:06:43] Cooldown 26s
+[15:06:52] Wrong wire (yellow)! Bomb exploded
+[15:06:52] 6 possible orders — using first: yellow → blue → red → green
+[15:06:52] Cutting blue...
+[15:06:53] Cooldown 298s
+[15:06:54] Extorting CreditKarma (money hidden — random pick)...
+[15:06:55] CreditKarma refused — waiting for list reset
+[15:06:57] Extorting MunstersInc (money hidden — random pick)...
+[15:06:58] Cooldown 326s
+[15:07:02] Planning Benefits Fraud (42% → need 70%)...
+[15:07:03]   → chance now 58%
+[15:07:04] Planning Benefits Fraud (58% → need 70%)...
+[15:07:05] Cooldown 297s
+[15:07:11] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:07:12] Steal a pushbike and sell it on Gumtree → 73%
+[15:07:14] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:07:15] Cooldown 26s
+[15:07:43] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:07:45] Steal a pushbike and sell it on Gumtree → 73%
+[15:07:46] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:07:47] Cooldown 26s
+[15:08:15] Attempting: Steal a pushbike and sell it on Gumtree (73%)
+[15:08:16] Steal a pushbike and sell it on Gumtree → 74%
+[15:08:18] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:08:19] Cooldown 26s
+[15:08:47] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:08:48] Steal a pushbike and sell it on Gumtree → 74%
+[15:08:50] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:08:51] Cooldown 26s
+[15:09:19] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:09:20] Steal a pushbike and sell it on Gumtree → 74%
+[15:09:22] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:09:23] Cooldown 26s
+[15:09:51] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:09:52] Steal a pushbike and sell it on Gumtree → 74%
+[15:09:54] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:09:55] Cooldown 26s
+[15:10:23] Attempting: Steal a pushbike and sell it on Gumtree (74%)
+[15:10:24] Steal a pushbike and sell it on Gumtree → 75%
+[15:10:26] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:10:27] Cooldown 26s
+[15:10:55] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:10:56] Looting: [Glasses, Football Shirt, Backpack] | chance: 84%
+[15:10:57] Steal a pushbike and sell it on Gumtree → 75%
+[15:10:58] Loot attempt complete! Items taken: Glasses, Football Shirt, Backpack
+[15:10:59] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:11:00] Looting: [Sunglasses, Tracksuit] | chance: 86%
+[15:11:01] Cooldown 25s
+[15:11:02] Cooldown 295s
+[15:11:19] Fetching safe...
+[15:11:20] Same safe #81162 | $43,206 | keeping 5000-9999
+[15:11:20] [4] -> 7499
+[15:11:21] No clue — raw: {"attempt":{"character_id":1269518,"guess":"7499","money_family":null,"clue":null,"location_id":4,"holding":43239,"succe
+[15:11:23] Fetching safe...
+[15:11:24] Same safe #81162 | $43,345 | keeping 5000-9999
+[15:11:24] [5] -> 7499
+[15:11:25] Cooldown 295s — will re-fetch safe then retry
+[15:11:27] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:11:28] Steal a pushbike and sell it on Gumtree → 75%
+[15:11:30] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:11:31] Cooldown 26s
+[15:11:53] Wrong wire (blue)! Bomb exploded
+[15:11:53] 4 possible orders — using first: blue → red → yellow → green
+[15:11:53] Cutting red...
+[15:11:54] Cooldown 298s
+[15:11:59] Attempting: Steal a pushbike and sell it on Gumtree (75%)
+[15:12:00] Steal a pushbike and sell it on Gumtree → 76%
+[15:12:02] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:12:03] Planning Benefits Fraud (58% → need 70%)...
+[15:12:03] Cooldown 26s
+[15:12:04]   → chance now 68%
+[15:12:05] Planning Benefits Fraud (68% → need 70%)...
+[15:12:06] Cooldown 297s
+[15:12:26] Extorting Ricardo (money hidden — random pick)...
+[15:12:27] Ricardo refused — waiting for list reset
+[15:12:29] Extorting Vertex (money hidden — random pick)...
+[15:12:30] Cooldown 356s
+[15:12:31] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:12:32] Steal a pushbike and sell it on Gumtree → 76%
+[15:12:34] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:12:35] Cooldown 26s
+[15:13:03] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:13:04] Steal a pushbike and sell it on Gumtree → 76%
+[15:13:06] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:13:07] Cooldown 26s
+[15:13:35] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:13:36] Steal a pushbike and sell it on Gumtree → 76%
+[15:13:38] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:13:39] Cooldown 26s
+[15:14:07] Attempting: Steal a pushbike and sell it on Gumtree (76%)
+[15:14:08] Steal a pushbike and sell it on Gumtree → 77%
+[15:14:10] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:14:11] Cooldown 26s
+[15:14:39] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:14:40] Steal a pushbike and sell it on Gumtree → 77%
+[15:14:42] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:14:43] Cooldown 26s
+[15:15:12] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:15:13] Steal a pushbike and sell it on Gumtree → 77%
+[15:15:15] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:15:16] Cooldown 26s
+[15:15:45] Attempting: Steal a pushbike and sell it on Gumtree (77%)
+[15:15:45] Steal a pushbike and sell it on Gumtree → 78%
+[15:15:47] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:15:48] Cooldown 26s
+[15:15:59] Looting: [Sunglasses, Tracksuit] | chance: 86%
+[15:16:00] Loot attempt complete! Items taken: Sunglasses, Tracksuit
+[15:16:02] Looting: [Backpack, Smartphone] | chance: 75%
+[15:16:03] Cooldown 296s
+[15:16:16] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:16:17] Steal a pushbike and sell it on Gumtree → 78%
+[15:16:19] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:16:20] Cooldown 26s
+[15:16:22] Fetching safe...
+[15:16:23] Same safe #81162 | $53,815 | keeping 5000-9999
+[15:16:23] [6] -> 7499
+[15:16:24] No clue — raw: {"attempt":{"character_id":1269518,"guess":"7499","money_family":null,"clue":null,"location_id":4,"holding":53848,"succe
+[15:16:25] Fetching safe...
+[15:16:26] Same safe #81162 | $53,918 | keeping 5000-9999
+[15:16:26] [7] -> 7499
+[15:16:27] Cooldown 296s — will re-fetch safe then retry
+[15:16:48] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:16:49] Steal a pushbike and sell it on Gumtree → 78%
+[15:16:51] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:16:52] Cooldown 26s
+[15:16:54] Wrong wire (red)! Bomb exploded
+[15:16:54] No valid wire order found
+[15:17:04] Planning Benefits Fraud (68% → need 70%)...
+[15:17:06]   → chance now 80%
+[15:17:07] Attempting fraud (chance: 80%)...
+[15:17:08] Cooldown 297s
+[15:17:20] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:17:21] Steal a pushbike and sell it on Gumtree → 78%
+[15:17:23] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:17:24] Cooldown 26s
+[15:17:52] Attempting: Steal a pushbike and sell it on Gumtree (78%)
+[15:17:53] Steal a pushbike and sell it on Gumtree → 79%
+[15:17:55] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:17:56] Cooldown 26s
+[15:18:24] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:18:25] Steal a pushbike and sell it on Gumtree → 79%
+[15:18:27] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:18:28] Extorting Guzman28 (money hidden — random pick)...
+[15:18:29] Cooldown 25s
+[15:18:30] Guzman28 refused — waiting for list reset
+[15:18:32] Extorting Squirrel (money hidden — random pick)...
+[15:18:33] Cooldown 296s
+[15:18:56] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:18:57] Steal a pushbike and sell it on Gumtree → 79%
+[15:18:59] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:19:00] Cooldown 26s
+[15:19:28] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:19:29] Steal a pushbike and sell it on Gumtree → 79%
+[15:19:31] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:19:32] Cooldown 26s
+[15:20:00] Attempting: Steal a pushbike and sell it on Gumtree (79%)
+[15:20:01] Steal a pushbike and sell it on Gumtree → 80%
+[15:20:03] Attempting: Steal a pushbike and sell it on Gumtree (80%)
+[15:20:04] Cooldown 26s
+[15:20:32] Attempting: Steal a pushbike and sell it on Gumtree (80%)
+[15:20:33] Steal a pushbike and sell it on Gumtree → 80%
+[15:20:35] Attempting: Steal a pushbike and sell it on Gumtree (80%)
+[15:20:36] Cooldown 26s
+[15:21:00] Looting: [Backpack, Smartphone] | chance: 75%
+[15:21:01] Loot attempt complete! Items taken: Backpack, Smartphone
+[15:21:02] Looting: [Glasses, Kitchen Knife, Kitchen Towel, Neon Underglow] | chance: 80%
+[15:21:03] Cooldown 297s
+[15:21:03] Attempting: Steal a pushbike and sell it on Gumtree (80%)
+[15:21:04] In prison — retrying in 60s
+[15:21:06] Prison Busting started
+[15:21:07] Busting Sindy Fabiano (90% chance)...
+[15:21:07] ERR: You cannot attempt this action whilst in prison, please try again later.
+[15:21:14] Prison Busting started
+[15:21:15] Busting Anthony Fabiano (90% chance)...
+[15:21:15] Busted Anthony Fabiano! +XP
+[15:21:17] Busting Alice the Gun (48% chance)...
+[15:21:17] Cooldown 27s
+[15:21:20] Bomb Defusal started
+[15:21:21] Clues: 1) The 3rd wire is never yellow. | 2) The green wire must be cut immediately after the red wire.
+[15:21:21] 5 possible orders — using first: blue → red → green → yellow
+[15:21:21] Cutting blue...
+[15:21:22] Cooldown 31s
+[15:21:24] Fetching safe...
+[15:21:25] Same safe #81162 | $64,397 | keeping 5000-9999
+[15:21:25] [8] -> 7499
+[15:21:26] No clue — raw: {"attempt":{"character_id":1269518,"guess":"7499","money_family":null,"clue":null,"location_id":4,"holding":64431,"succe
+[15:21:27] Fetching safe...
+[15:21:27] Same safe #81162 | $64,469 | keeping 5000-9999
+[15:21:27] [9] -> 7499
+[15:21:28] Cooldown 297s — will re-fetch safe then retry
+[15:21:45] Busting Vincent the Gun (48% chance)...
+[15:21:46] ERR: That prisoner is no longer in prison, try another.

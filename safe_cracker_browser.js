@@ -507,10 +507,12 @@
         if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); }
         else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); }
         else {
-          // No clue — could be a duplicate submission during cooldown or unknown format.
-          // Log the raw payload so we can diagnose, then re-fetch without resetting bounds.
-          log(`No clue — raw: ${JSON.stringify(res.payload).slice(0, 120)}`, 'warn');
-          break; // go back to re-fetch loop; lo/hi preserved because knownId unchanged
+          // clue:null, success:false — server gave no direction for this guess.
+          // Advance lo past this number so binary search doesn't stall on the same midpoint.
+          log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — skipping, trying upper half`, 'warn');
+          lo = guess + 1;
+          // If that collapses the range, break to re-fetch
+          if (lo > hi) break;
         }
         await sleep(400);
       }
@@ -1048,9 +1050,16 @@
 
       if (res.type === 'error') {
         const msg = res.context?.message ?? res.error?.message ?? '';
-        // "prisoner_bust_left" means they already left — just loop
+        // Already left prison before we got to them — just loop for the next one
         if (res.context?.code === 'prison_bust_left' || res.error?.code === 'prison_bust_left') {
           log(`${name} already left`, 'warn'); continue;
+        }
+        // Player is in prison themselves — wait it out, same as every other module
+        if (isPrisonError(msg)) {
+          log('You are in prison — retrying in 60s', 'warn');
+          setStat(prisStat, 'WAITING');
+          const cancel = startCountdown(prisTimer, 60_000); await sleep(60_000); cancel();
+          setStat(prisStat, 'RUNNING'); continue;
         }
         const wait = parseWait(msg);
         if (wait !== null) {
