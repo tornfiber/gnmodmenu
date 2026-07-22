@@ -460,7 +460,7 @@
   }
 
   // Extortion — target richest victim once per cycle, then wait for list reset
-  async function runExtortion() {
+    async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
       const data = await GET('extortion');
