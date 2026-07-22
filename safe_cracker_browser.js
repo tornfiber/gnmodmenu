@@ -102,6 +102,17 @@
         </div>
         <div class="feat-desc">3-horse races only &#8212; bets max on the 2 highest-odds horses.</div>
       </div>
+      <div class="feature">
+        <div class="feat-row">
+          <span class="feat-name">&#128299; Small Crimes</span>
+          <div class="feat-right">
+            <span class="timer" id="crim-timer"></span>
+            <span class="status" id="crim-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="crim-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Farms the highest unlocked small crime continuously.</div>
+      </div>
       <div id="log-wrap">
         <div id="log-hdr"><span>Activity Log</span><button id="clear-log">clear</button></div>
         <div id="log"></div>
@@ -118,6 +129,9 @@
   const horsTimer = shadow.getElementById('hors-timer');
   const safeTog   = shadow.getElementById('safe-tog');
   const horsTog   = shadow.getElementById('hors-tog');
+  const crimTog   = shadow.getElementById('crim-tog');
+  const crimStat  = shadow.getElementById('crim-stat');
+  const crimTimer = shadow.getElementById('crim-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -173,7 +187,7 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false };
+  const stop = { safe: false, hors: false, crim: false };
 
   // Safe Cracker
   async function runSafe() {
@@ -282,6 +296,52 @@
     setStat(horsStat, 'OFF');
   }
 
+  // Small Crimes
+  async function runCrimes() {
+    log('Small Crimes started', 'info');
+    while (!stop.crim) {
+      // Fetch tasks every loop in case a crime hits 100% and the next unlocks
+      const data = await GET('small');
+      if (data.type === 'error') { log('ERR: ' + data.context?.message, 'err'); break; }
+
+      const tasks = data.payload;
+      // Last task where locked === false
+      let idx = -1;
+      for (let i = tasks.length - 1; i >= 0; i--) {
+        if (!tasks[i].locked) { idx = i; break; }
+      }
+      if (idx === -1) { log('No unlocked crimes found', 'warn'); break; }
+
+      const task = tasks[idx];
+      log(`Attempting: ${task.name} (${task.chance}%)`, 'info');
+
+      const res = await POST('small', { task_index: idx });
+
+      if (res.type === 'error' || !res.success) {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(crimStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(crimTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(crimStat, 'RUNNING');
+        } else {
+          log('ERR: ' + msg, 'err');
+          crimTog.checked = false; setStat(crimStat, 'ERROR'); return;
+        }
+      } else {
+        const chanceNow = res.payload?.chance_now ?? task.chance;
+        log(`Done — chance now ${chanceNow}%`, 'good');
+        await sleep(500);
+      }
+    }
+    log('Small Crimes stopped', 'info');
+    setStat(crimStat, 'OFF');
+  }
+
   safeTog.addEventListener('change', () => {
     if (safeTog.checked) { stop.safe = false; setStat(safeStat, 'RUNNING'); runSafe().catch(e => { log('ERR: ' + e.message, 'err'); setStat(safeStat, 'ERROR'); safeTog.checked = false; }); }
     else { stop.safe = true; }
@@ -289,6 +349,10 @@
   horsTog.addEventListener('change', () => {
     if (horsTog.checked) { stop.hors = false; setStat(horsStat, 'RUNNING'); runHorses().catch(e => { log('ERR: ' + e.message, 'err'); setStat(horsStat, 'ERROR'); horsTog.checked = false; }); }
     else { stop.hors = true; }
+  });
+  crimTog.addEventListener('change', () => {
+    if (crimTog.checked) { stop.crim = false; setStat(crimStat, 'RUNNING'); runCrimes().catch(e => { log('ERR: ' + e.message, 'err'); setStat(crimStat, 'ERROR'); crimTog.checked = false; }); }
+    else { stop.crim = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
