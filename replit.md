@@ -51,6 +51,7 @@ This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere
 | 🏦 Auto-Deposit | Deposits full cash balance every 10 minutes. |
 | 🔫 Bullets Auto-Buy | Withdraws and buys all bullet stock; waits for hourly restock. |
 | 🎰 Scratch & Win | Claims all free + bonus scratch cards; waits for midnight refill. |
+| 💎 Jewels Deposit | Deposits exactly 25 jewels to the bank every 10 minutes. |
 
 ### Crime tab
 | Feature | What it does |
@@ -62,6 +63,12 @@ This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere
 | 💣 Bomb Defusal | Solves wire-order constraints and defuses continuously. |
 | 🔫 Small Crimes | Farms the highest unlocked small crime continuously. |
 | 🔨 Armed Robbery | Targets richest victim. Requires shotgun or higher. If no qualifying weapon, shows in-panel black market buy buttons (Submachine Gun / Shotgun / Assault Rifle — auto-withdraw + buy). |
+| 🚗 Vehicle Theft | Smart priority: 750k+ car first (most expensive), then Sprinter → Nissan NV → Savanna GMC, then highest-chance car (skips ≥90%), tie-break by value. |
+
+### Market tab
+| Feature | What it does |
+|---|---|
+| 🔄 BM Exchange | Takes all available black market exchange deals; rechecks every 30 seconds. |
 
 ### Prison tab
 | Feature | What it does |

@@ -3,7 +3,7 @@
  * Paste into DevTools console while on gangsternation.net
  * Press ` (backtick) to show/hide the panel at any time.
  *
- * Tabs:  General | Crime | Prison | Fraud | Loot
+ * Tabs:  General | Crime | Prison | Fraud | Loot | Market
  */
 (() => {
   if (document.getElementById('gn-mod-host')) {
@@ -163,6 +163,7 @@
       <button class="tab" data-tab="fraud">Fraud</button>
       <button class="tab" data-tab="loot">Loot</button>
       <button class="tab" data-tab="missions">Missions</button>
+      <button class="tab" data-tab="market">Market</button>
     </div>
 
     <div id="body">
@@ -204,6 +205,17 @@
             </div>
           </div>
           <div class="feat-desc">Claims all free &amp; bonus scratch cards, then waits for midnight refill.</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">&#128142; Jewels Deposit</span>
+            <div class="feat-right">
+              <span class="timer" id="jewl-timer"></span>
+              <span class="status" id="jewl-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="jewl-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">Deposits 25 jewels to the bank every 10 minutes.</div>
         </div>
       </div>
 
@@ -286,6 +298,7 @@
           </div>
           <div class="feat-desc">Targets the richest victim. Requires shotgun or higher.</div>
           <div id="rob-buy" style="display:none" class="buy-panel">
+
             <div class="buy-panel-label">&#9888; No qualifying weapon &#8212; buy from black market:</div>
             <div class="buy-btns">
               <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
@@ -293,6 +306,17 @@
               <button class="buy-btn" data-weapon="assault_rifle">Assault Rifle</button>
             </div>
           </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">&#128664; Vehicle Theft</span>
+            <div class="feat-right">
+              <span class="timer" id="vtft-timer"></span>
+              <span class="status" id="vtft-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then Sprinter &gt; Nissan NV &gt; Savanna GMC, then best-chance (skips &ge;90%).</div>
         </div>
       </div>
 
@@ -338,6 +362,21 @@
             </div>
           </div>
           <div class="feat-desc">Selects items greedily (cheapest chance_deduction first) keeping chance &ge; 70%, then attempts. Loops.</div>
+        </div>
+      </div>
+
+      <!-- ── MARKET TAB ── -->
+      <div class="tab-content" id="tab-market">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">&#128257; BM Exchange</span>
+            <div class="feat-right">
+              <span class="timer" id="exch-timer"></span>
+              <span class="status" id="exch-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="exch-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">Takes all available black market exchange deals continuously. Checks every 30 seconds.</div>
         </div>
       </div>
 
@@ -389,6 +428,9 @@
   const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
   const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
+  const jewlStat  = ref('jewl-stat'),  jewlTimer = ref('jewl-timer'),  jewlTog  = ref('jewl-tog');
+  const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
+  const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
 
   // ─── Tab switching ────────────────────────────────────────────────────────
@@ -508,6 +550,7 @@
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
+    jewl: false, vtft: false, exch: false,
   };
   let paused = false;
 
@@ -1826,6 +1869,221 @@
     await loadMissions();
   }
 
+  // ── Jewels Deposit ────────────────────────────────────────────────────────
+  // Always deposits exactly 25 jewels to the bank every 10 minutes.
+  async function runJewels() {
+    log('Jewels Deposit started', 'info');
+    while (!stop.jewl) {
+      setStat(jewlStat, 'RUNNING');
+      const res = await POST('bank/deposit', { amount: 25, asset: 'jewels' });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(jewlStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(jewlTimer, ms); await sleep(ms); cancel();
+          setStat(jewlStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(jewlStat, 'WAITING'); const cancel = startCountdown(jewlTimer, 60_000); await sleep(60_000); cancel(); setStat(jewlStat, 'RUNNING'); continue; }
+        log('Jewels deposit ERR: ' + (msg || 'failed'), 'err');
+        // Not fatal — could just be empty; wait 10 min and retry
+        setStat(jewlStat, 'WAITING');
+        const cancel = startCountdown(jewlTimer, 600_000); await sleep(600_000); cancel();
+        if (!stop.jewl) setStat(jewlStat, 'RUNNING');
+      } else {
+        const deposited = res.payload?.amount ?? 25;
+        log(`Deposited ${deposited} jewels`, 'good');
+        setStat(jewlStat, 'WAITING');
+        const cancel = startCountdown(jewlTimer, 600_000); await sleep(600_000); cancel();
+        if (!stop.jewl) setStat(jewlStat, 'RUNNING');
+      }
+    }
+    log('Jewels Deposit stopped', 'info');
+    setStat(jewlStat, 'OFF');
+  }
+
+  // ── Vehicle Theft ─────────────────────────────────────────────────────────
+  // GET api/vehicletheft → payload.vehicles[{name, value/price, chance, ...}]
+  // POST api/vehicletheft {vehicle_name} → result
+  //
+  // Priority rules:
+  //  1. Any car with value >= 750 000 → pick the most expensive one.
+  //  2. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
+  //  3. Highest-chance car; if that chance >= 90% skip it and try the next,
+  //     continuing until below 90%. If all are >= 90%, pick the most expensive.
+  //     Tie-break on chance → most expensive wins.
+  const VT_PRIORITY_VANS = ['mercedes sprinter', 'nissan nv', 'savanna gmc'];
+
+  function pickVehicle(vehicles) {
+    if (!vehicles || !vehicles.length) return null;
+    const val = v => v.value ?? v.price ?? v.reward ?? 0;
+    const pct = v => v.chance ?? 0;
+
+    // Priority 1: 750k+ car — pick most expensive
+    const expensive = vehicles.filter(v => val(v) >= 750000);
+    if (expensive.length) {
+      return expensive.reduce((best, v) => val(v) > val(best) ? v : best);
+    }
+
+    // Priority 2: named priority vans in order
+    for (const vanKey of VT_PRIORITY_VANS) {
+      const match = vehicles.find(v => v.name?.toLowerCase().includes(vanKey));
+      if (match) return match;
+    }
+
+    // Priority 3: highest chance, skipping >= 90%; tie-break by value
+    const sorted = [...vehicles].sort((a, b) => {
+      const dc = pct(b) - pct(a);
+      return dc !== 0 ? dc : val(b) - val(a);
+    });
+    for (const v of sorted) {
+      if (pct(v) < 90) return v;
+    }
+    // All >= 90% — pick most expensive
+    return vehicles.reduce((best, v) => val(v) > val(best) ? v : best);
+  }
+
+  async function runVehicleTheft() {
+    log('Vehicle Theft started', 'info');
+    while (!stop.vtft) {
+      setStat(vtftStat, 'RUNNING');
+      const data = await GET('vehicletheft');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(vtftStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(vtftTimer, ms); await sleep(ms); cancel();
+          setStat(vtftStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 60_000); await sleep(60_000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load vehicles'), 'err');
+        vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
+      }
+
+      const vehicles = data.payload?.vehicles ?? [];
+      if (!vehicles.length) {
+        log('No vehicles available — retry in 30s', 'warn');
+        setStat(vtftStat, 'WAITING');
+        const cancel = startCountdown(vtftTimer, 30000); await sleep(30000); cancel();
+        setStat(vtftStat, 'RUNNING'); continue;
+      }
+
+      const target = pickVehicle(vehicles);
+      if (!target) {
+        log('Could not pick a target vehicle — retry in 30s', 'warn');
+        setStat(vtftStat, 'WAITING');
+        const cancel = startCountdown(vtftTimer, 30000); await sleep(30000); cancel();
+        setStat(vtftStat, 'RUNNING'); continue;
+      }
+
+      const tVal = target.value ?? target.price ?? target.reward ?? 0;
+      const tPct = target.chance ?? '?';
+      log(`Stealing ${target.name} (${tPct}% | $${Number(tVal).toLocaleString()})...`, 'info');
+
+      const res = await POST('vehicletheft', { vehicle_name: target.name });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(vtftStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(vtftTimer, ms); await sleep(ms); cancel();
+          setStat(vtftStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 60_000); await sleep(60_000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err');
+        vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
+      }
+
+      const p = res.payload ?? {};
+      if (p.success) {
+        const earned = p.value != null ? `$${Number(p.value).toLocaleString()}` : (p.money != null ? `$${Number(p.money).toLocaleString()}` : 'done');
+        log(`Stole ${target.name}! (+${earned})`, 'good');
+      } else {
+        log(`Theft attempt done (${target.name}) — ${p.message ?? 'no reward info'}`, 'warn');
+      }
+      await sleep(500);
+    }
+    log('Vehicle Theft stopped', 'info');
+    setStat(vtftStat, 'OFF');
+  }
+
+  // ── BM Exchange ───────────────────────────────────────────────────────────
+  // GET api/blackmarket/exchange → payload.deals[{id, multiplier, ...}]
+  // POST api/blackmarket/exchange {deal_id, multiplier} → take a deal
+  // Loops through all available deals, then waits 30 s before rechecking.
+  async function runExchange() {
+    log('BM Exchange started', 'info');
+    while (!stop.exch) {
+      setStat(exchStat, 'RUNNING');
+      const data = await GET('blackmarket/exchange');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(exchStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(exchTimer, ms); await sleep(ms); cancel();
+          setStat(exchStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(exchStat, 'WAITING'); const cancel = startCountdown(exchTimer, 60_000); await sleep(60_000); cancel(); setStat(exchStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load exchange'), 'err');
+        exchTog.checked = false; setStat(exchStat, 'ERROR'); return;
+      }
+
+      const deals = data.payload?.deals ?? [];
+      if (!deals.length) {
+        setStat(exchStat, 'WAITING');
+        const cancel = startCountdown(exchTimer, 30000); await sleep(30000); cancel();
+        setStat(exchStat, 'RUNNING'); continue;
+      }
+
+      log(`Exchange: ${deals.length} deal(s) available`, 'info');
+      for (const deal of deals) {
+        if (stop.exch) break;
+        const label = deal.name ?? deal.type ?? `#${deal.id}`;
+        log(`Taking deal: ${label} (x${deal.multiplier ?? 1})...`);
+        const res = await POST('blackmarket/exchange', { deal_id: deal.id, multiplier: deal.multiplier ?? 1 });
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(exchStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(exchTimer, ms); await sleep(ms); cancel();
+            setStat(exchStat, 'RUNNING');
+          } else if (isPrisonError(msg)) {
+            log('In prison — retrying in 60s', 'warn'); setStat(exchStat, 'WAITING'); const cancel = startCountdown(exchTimer, 60_000); await sleep(60_000); cancel(); setStat(exchStat, 'RUNNING'); break;
+          } else {
+            log(`Deal ERR (${label}): ` + (msg || 'failed'), 'warn');
+          }
+        } else {
+          const updatedDeals = res.payload?.deals ?? null;
+          log(`Deal taken: ${label}`, 'good');
+          // If server returned updated deals list, stop iterating stale list
+          if (updatedDeals !== null) break;
+        }
+        await sleep(400);
+      }
+
+      if (!stop.exch) {
+        setStat(exchStat, 'WAITING');
+        const cancel = startCountdown(exchTimer, 30000); await sleep(30000); cancel();
+        if (!stop.exch) setStat(exchStat, 'RUNNING');
+      }
+    }
+    log('BM Exchange stopped', 'info');
+    setStat(exchStat, 'OFF');
+  }
+
   // ─── Toggle listeners ─────────────────────────────────────────────────────
   function wire(tog, stat, key, fn) {
     tog.addEventListener('change', () => {
@@ -1849,6 +2107,9 @@
   wire(frauTog, frauStat, 'frau', runFraud);
   wire(lootTog, lootStat, 'loot', runLooting);
   wire(robTog,  robStat,  'rob',  runRobbery);
+  wire(jewlTog, jewlStat, 'jewl', runJewels);
+  wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
+  wire(exchTog, exchStat, 'exch', runExchange);
   ref('miss-refresh').addEventListener('click', loadMissions);
   ref('depo-now-btn').addEventListener('click', async () => {
     const btn = ref('depo-now-btn');
