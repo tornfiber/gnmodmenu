@@ -200,11 +200,12 @@
           const msg = res.context?.message ?? '';
           if (res.context?.code === 'safe_cracked') { log('Someone cracked it - next safe', 'warn'); break; }
           const wait = parseWait(msg);
-          if (wait) {
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
             setStat(safeStat, 'WAITING');
-            log(`Cooldown ${wait / 1000}s`, 'warn');
-            const cancel = startCountdown(safeTimer, wait);
-            await sleep(wait);
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(safeTimer, ms);
+            await sleep(ms);
             cancel();
             setStat(safeStat, 'RUNNING');
             n--; continue;
@@ -260,11 +261,12 @@
           else {
             const msg = res.error?.message ?? res.context?.message ?? '?';
             const wait = parseWait(msg);
-            if (wait) {
+            if (wait !== null) {
+              const ms = Math.max(wait, 2000);
               setStat(horsStat, 'WAITING');
-              log(`  Cooldown ${wait / 1000}s`, 'warn');
-              const cancel = startCountdown(horsTimer, wait);
-              await sleep(wait);
+              log(`  Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+              const cancel = startCountdown(horsTimer, ms);
+              await sleep(ms);
               cancel();
               setStat(horsStat, 'RUNNING');
               const r2 = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
