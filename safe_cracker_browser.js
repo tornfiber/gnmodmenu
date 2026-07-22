@@ -459,7 +459,7 @@
     setStat(bullStat, 'OFF');
   }
 
-  // Extortion — target richest victim
+  // Extortion — target richest victim once per cycle, then wait for list reset
   async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
@@ -495,6 +495,10 @@
         continue;
       }
 
+      // One attempt on the richest target only. The game timer fires whether the
+      // attempt succeeds or is refused, so we never cascade to a second target.
+      // After the attempt we loop back; the next GET will return a cooldown
+      // message once the timer is active, which is caught at the top of the loop.
       const target = targets[0];
       log(`Extorting ${target.username} ($${target.money.toLocaleString()})...`);
 
@@ -504,19 +508,8 @@
       if (p.success) {
         log(`Got $${p.money?.toLocaleString() ?? '?'} from ${target.username}`, 'good');
       } else if (p.target) {
-        // Refused — try next richest if available
-        log(`${target.username} refused — trying next...`, 'warn');
-        const next = targets[1];
-        if (next) {
-          log(`Extorting ${next.username} ($${next.money.toLocaleString()})...`);
-          const res2 = await POST('extortion', { character_id: next.id });
-          const p2 = res2.payload ?? {};
-          if (p2.success) {
-            log(`Got $${p2.money?.toLocaleString() ?? '?'} from ${next.username}`, 'good');
-          } else {
-            log(`${next.username} also refused`, 'warn');
-          }
-        }
+        // Target refused — timer still started, let next GET return the cooldown
+        log(`${target.username} refused — waiting for list reset`, 'warn');
       } else {
         const msg = res.context?.message ?? res.error?.message ?? '';
         const wait = parseWait(msg);
