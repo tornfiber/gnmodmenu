@@ -303,13 +303,13 @@
               <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Targets the richest victim. Requires shotgun or higher.</div>
+          <div class="feat-desc">Targets the richest victim. Uses shotgun first, then submachine gun, then assault rifle. Shows buy panel if none owned.</div>
           <div id="rob-buy" style="display:none" class="buy-panel">
 
             <div class="buy-panel-label">&#9888; No qualifying weapon &#8212; buy from black market:</div>
             <div class="buy-btns">
-              <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
               <button class="buy-btn" data-weapon="shotgun">Shotgun</button>
+              <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
               <button class="buy-btn" data-weapon="assault_rifle">Assault Rifle</button>
             </div>
           </div>
@@ -1476,17 +1476,26 @@
   }
 
   // ── Armed Robbery ─────────────────────────────────────────────────────────
-  // Weapons that qualify (shotgun tier and above)
-  const ROB_QUALIFYING = new Set([
-    'shotgun', 'assault_rifle', 'sniper_rifle', 'machine_gun',
-    'rocket_launcher', 'grenade_launcher',
-  ]);
-  // Black market buy options
+  // GET api/armed → payload.weapons[], payload.targets[]
+  // POST api/armed → {target_id, weapon_id}
+  // Weapon selection priority (matched against payload.weapons[].name)
+  const ROB_WEAPON_PRIORITY = ['shotgun', 'submachine gun', 'assault rifle'];
+  // Black market buy options — same priority order
   const BM_WEAPONS = [
-    { slug: 'submachine_gun', label: 'Submachine Gun' },
     { slug: 'shotgun',        label: 'Shotgun' },
+    { slug: 'submachine_gun', label: 'Submachine Gun' },
     { slug: 'assault_rifle',  label: 'Assault Rifle' },
   ];
+
+  // Pick highest-priority weapon the player actually owns (count > 0, or null = free)
+  function pickRobWeapon(weapons) {
+    const available = (weapons ?? []).filter(w => w.count === null || w.count > 0);
+    for (const priority of ROB_WEAPON_PRIORITY) {
+      const match = available.find(w => w.name?.toLowerCase().includes(priority));
+      if (match) return match;
+    }
+    return null;
+  }
 
   // Wire up buy buttons once (idempotent — only runs when first needed)
   let _buyBtnsWired = false;
@@ -1562,7 +1571,8 @@
     wireRobBuyButtons();
 
     while (!stop.rob) {
-      const data = await GET('robbery');
+      setStat(robStat, 'RUNNING');
+      const data = await GET('armed');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
         const wait = parseWait(msg);
@@ -1574,73 +1584,48 @@
           setStat(robStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
-        // Weapon-related rejection — show buy UI and poll until fixed or stopped
-        if (/weapon|gun|arm/i.test(msg)) {
-          log('No qualifying weapon — enable buy panel and waiting', 'warn');
-          ref('rob-buy').style.display = '';
-          setStat(robStat, 'WAITING');
-          while (!stop.rob) {
-            await sleep(5000);
-            const rechk = await GET('robbery');
-            if (rechk.type !== 'error') { ref('rob-buy').style.display = 'none'; break; }
-            if (!/weapon|gun|arm/i.test(rechk.context?.message ?? '')) { ref('rob-buy').style.display = 'none'; break; }
-          }
-          setStat(robStat, 'RUNNING'); continue;
-        }
         log('ERR: ' + (msg || 'failed to load robbery'), 'err');
         robTog.checked = false; setStat(robStat, 'ERROR'); return;
       }
 
       const p = data.payload ?? {};
+      const weapons = p.weapons ?? [];
+      const targets = p.targets ?? p.victims ?? p.characters ?? [];
 
-      // Check player's equipped weapon
-      const equippedSlug = (
-        p.weapon?.slug ?? p.weapon?.type ?? p.weapon?.name ??
-        p.character?.weapon?.slug ?? p.character?.weapon?.type ??
-        p.equipped_weapon?.slug ?? p.equipped_weapon ?? ''
-      ).toLowerCase().replace(/[\s-]/g, '_');
-
-      if (!equippedSlug || !ROB_QUALIFYING.has(equippedSlug)) {
-        log(`Weapon "${equippedSlug || 'none'}" doesn't qualify — need shotgun or higher`, 'warn');
+      // Pick highest-priority weapon the player owns
+      const weapon = pickRobWeapon(weapons);
+      if (!weapon) {
+        log('No qualifying weapon (need shotgun / submachine gun / assault rifle) — check buy panel', 'warn');
         ref('rob-buy').style.display = '';
         setStat(robStat, 'WAITING');
-        // Poll every 5s until a qualifying weapon appears
         while (!stop.rob) {
           await sleep(5000);
-          const rechk = await GET('robbery');
-          if (rechk.type === 'error') continue;
-          const rp = rechk.payload ?? {};
-          const rSlug = (
-            rp.weapon?.slug ?? rp.weapon?.type ?? rp.weapon?.name ??
-            rp.character?.weapon?.slug ?? rp.character?.weapon?.type ??
-            rp.equipped_weapon?.slug ?? rp.equipped_weapon ?? ''
-          ).toLowerCase().replace(/[\s-]/g, '_');
-          if (ROB_QUALIFYING.has(rSlug)) { log(`Weapon updated to ${rSlug} — resuming`, 'good'); break; }
+          const rechk = await GET('armed');
+          if (rechk.type !== 'error') {
+            const w = pickRobWeapon(rechk.payload?.weapons ?? []);
+            if (w) { log(`Found ${w.name} — resuming`, 'good'); ref('rob-buy').style.display = 'none'; break; }
+          }
         }
-        ref('rob-buy').style.display = 'none';
         setStat(robStat, 'RUNNING'); continue;
       }
-
       ref('rob-buy').style.display = 'none';
 
       // Pick richest available target
-      const targets = p.targets ?? p.victims ?? p.characters ?? [];
       if (!targets.length) {
         log('No robbery targets — retry in 15s', 'warn');
         setStat(robStat, 'WAITING');
         const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
         setStat(robStat, 'RUNNING'); continue;
       }
-
       const withMoney = targets.filter(t => t.money != null && t.money > 0);
       const target = withMoney.length
         ? withMoney.reduce((b, t) => t.money > b.money ? t : b)
         : targets[Math.floor(Math.random() * targets.length)];
       const targetName = target.username ?? target.name ?? `#${target.id}`;
       const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
-      log(`Robbing ${targetName} ${targetMoney}...`);
+      log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
 
-      const res = await POST('robbery', { character_id: target.id ?? target.character_id });
+      const res = await POST('armed', { target_id: target.id ?? target.character_id, weapon_id: weapon.id });
 
       if (res.type === 'error') {
         const msg = res.context?.message ?? '';
@@ -1650,10 +1635,9 @@
           setStat(robStat, 'WAITING');
           log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch`, 'warn');
           const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
-          setStat(robStat, 'RUNNING'); break; // re-fetch targets
+          setStat(robStat, 'RUNNING'); break; // re-fetch
         }
         if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
-        if (/weapon|gun|arm/i.test(msg)) { log('Weapon not accepted: ' + msg, 'warn'); ref('rob-buy').style.display = ''; continue; }
         log('ERR: ' + (msg || 'unknown'), 'err'); robTog.checked = false; setStat(robStat, 'ERROR'); return;
       }
 
