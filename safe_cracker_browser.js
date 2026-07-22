@@ -499,8 +499,14 @@
   }
 
   // Bullets Auto-Buy
+  // Buys up to 100 bullets per minute until stock runs out, then waits for the
+  // hourly restock. Rate limit: 100 bullets/minute max.
   async function runBullets() {
     log('Bullets Auto-Buy started', 'info');
+    function msUntilNextHour() {
+      const now = new Date();
+      return ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
+    }
     while (!stop.bull) {
       // 1. Fetch bullet store info
       const info = await GET('bullets');
@@ -514,57 +520,82 @@
         bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
       }
 
-      // 2. No stock — wait until next hour boundary
+      // 2. No stock — wait until next hourly restock
       if (stock <= 0) {
-        const now = new Date();
-        const msUntilNextHour = ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
-        log(`Out of stock — restock in ${Math.ceil(msUntilNextHour / 1000)}s`, 'warn');
+        const ms = msUntilNextHour();
+        log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s`, 'warn');
         setStat(bullStat, 'WAITING');
-        const cancel = startCountdown(bullTimer, msUntilNextHour);
-        await sleep(msUntilNextHour);
+        const cancel = startCountdown(bullTimer, ms);
+        await sleep(ms);
         cancel();
         setStat(bullStat, 'RUNNING');
         continue;
       }
 
-      const buyQty   = Math.min(100, stock);
-      const totalCost = buyQty * price;
-      log(`Buying ${buyQty} of ${stock.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
+      // 3. Buy loop — 100 bullets per minute until stock is gone
+      let remaining = stock;
+      while (remaining > 0 && !stop.bull) {
+        const buyQty   = Math.min(100, remaining);
+        const totalCost = buyQty * price;
+        log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
 
-      // 3. Withdraw exact amount from bank
-      log(`Withdrawing $${totalCost.toLocaleString()} from bank...`);
-      const wRes = await POST('bank/withdraw', { amount: totalCost });
-      if (wRes.type === 'error') {
-        log('ERR (withdraw): ' + (wRes.context?.message ?? 'withdrawal failed'), 'err');
-        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
-      }
-      log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
-
-      // 4. Purchase bullets
-      log(`Buying ${buyQty} bullets...`);
-      const bRes = await POST('bullets', { amount: buyQty });
-      if (bRes.type === 'error' || bRes.success === false) {
-        const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
-        if (bRes.error?.code === 'bullets_purchase_stock') {
-          log('ERR (buy): stock ran out before purchase completed', 'err');
-        } else {
-          log('ERR (buy): ' + msg, 'err');
+        // Withdraw exact cost from bank
+        const wRes = await POST('bank/withdraw', { amount: totalCost });
+        if (wRes.type === 'error') {
+          log('ERR (withdraw): ' + (wRes.context?.message ?? 'withdrawal failed'), 'err');
+          bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
-        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+        log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
+
+        // Purchase
+        const bRes = await POST('bullets', { amount: buyQty });
+        if (bRes.type === 'error' || bRes.success === false) {
+          const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            // Rate-limited mid-loop — wait it out and retry
+            const ms = Math.max(wait * 1000, 2000);
+            setStat(bullStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(bullTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(bullStat, 'RUNNING');
+            // Re-fetch stock in case it changed during the wait
+            break;
+          }
+          if (bRes.context?.code === 'bullets_purchase_stock' || bRes.error?.code === 'bullets_purchase_stock') {
+            log('Stock ran out mid-purchase — waiting for restock', 'warn');
+            remaining = 0; break;
+          }
+          log('ERR (buy): ' + msg, 'err');
+          bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+        }
+
+        remaining = bRes.payload?.stock ?? 0;
+        log(`Bought ${buyQty} bullets! Store stock left: ${remaining.toLocaleString()}`, 'good');
+
+        if (remaining > 0 && !stop.bull) {
+          // Rate limit: 100/min — wait 60 seconds before next purchase
+          log('Waiting 60s before next purchase (rate limit)...', 'info');
+          setStat(bullStat, 'WAITING');
+          const cancel = startCountdown(bullTimer, 60000);
+          await sleep(60000);
+          cancel();
+          setStat(bullStat, 'RUNNING');
+        }
       }
 
-      const newStock = bRes.payload?.stock ?? 0;
-      log(`Bought ${buyQty} bullets! Store stock left: ${newStock.toLocaleString()}`, 'good');
-
-      // 5. Wait for next hourly restock
-      const now = new Date();
-      const msUntilNextHour = ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
-      log(`Next restock in ${Math.ceil(msUntilNextHour / 1000)}s`, 'info');
-      setStat(bullStat, 'WAITING');
-      const cancel = startCountdown(bullTimer, msUntilNextHour);
-      await sleep(msUntilNextHour);
-      cancel();
-      setStat(bullStat, 'RUNNING');
+      // 4. Stock exhausted — wait for hourly restock
+      if (!stop.bull) {
+        const ms = msUntilNextHour();
+        log(`Next restock in ${Math.ceil(ms / 1000)}s`, 'info');
+        setStat(bullStat, 'WAITING');
+        const cancel = startCountdown(bullTimer, ms);
+        await sleep(ms);
+        cancel();
+        setStat(bullStat, 'RUNNING');
+      }
     }
     log('Bullets Auto-Buy stopped', 'info');
     setStat(bullStat, 'OFF');
