@@ -460,37 +460,6 @@
   }
 
   // Extortion — target richest victim once per cycle, then wait for list reset
-  //
-  // Wealth-tier fallback: when the money-reveal perk is inactive the API returns
-  // null for `money` and a string label instead (e.g. "Loaded", "High Roller").
-  // We rank those labels so we can still pick the wealthiest target.
-  const EXTO_TIER = {
-    'homeless': 0, 'broke': 0,
-    'poor': 1,
-    'working class': 2, 'lower class': 2,
-    'lower-class': 2,
-    'middle class': 3,
-    'upper class': 4, 'upper-class': 4,
-    'wealthy': 5,
-    'high roller': 6,
-    'multimillionaire': 7, 'multi-millionaire': 7,
-    'loaded': 8,
-    'billionaire': 9,
-  };
-  function extoRank(t) {
-    if (t.money != null && t.money > 0) return 1e12 + t.money;
-    // Try whichever field the API uses for the wealth label
-    const raw = (t.money_label ?? t.wealth_label ?? t.balance_label ?? t.tier ?? t.wealth ?? '');
-    const label = String(raw).toLowerCase().trim();
-    const rank = EXTO_TIER[label];
-    return rank != null ? rank : -1;   // -1 = truly unknown, skip
-  }
-  function extoLabel(t) {
-    if (t.money != null && t.money > 0) return `$${t.money.toLocaleString()}`;
-    const raw = t.money_label ?? t.wealth_label ?? t.balance_label ?? t.tier ?? t.wealth ?? '?';
-    return String(raw);
-  }
-
   async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
@@ -512,13 +481,9 @@
         extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
       }
 
-      const targets = (data.payload?.targets ?? [])
-        .map(t => ({ ...t, _rank: extoRank(t) }))
-        .filter(t => t._rank >= 0)
-        .sort((a, b) => b._rank - a._rank);
-
-      if (!targets.length) {
-        log('No rankable targets — retry in 10s', 'warn');
+      const all = data.payload?.targets ?? [];
+      if (!all.length) {
+        log('No targets available — retry in 10s', 'warn');
         setStat(extoStat, 'WAITING');
         const cancel = startCountdown(extoTimer, 10000);
         await sleep(10000);
@@ -527,12 +492,16 @@
         continue;
       }
 
-      // One attempt on the richest target only. The game timer fires whether the
-      // attempt succeeds or is refused, so we never cascade to a second target.
-      // After the attempt we loop back; the next GET will return a cooldown
-      // message once the timer is active, which is caught at the top of the loop.
-      const target = targets[0];
-      log(`Extorting ${target.username} (${extoLabel(target)})...`);
+      // Pick richest if money is visible, otherwise pick at random
+      const withMoney = all.filter(t => t.money != null && t.money > 0);
+      let target;
+      if (withMoney.length) {
+        target = withMoney.reduce((best, t) => t.money > best.money ? t : best);
+        log(`Extorting ${target.username} ($${target.money.toLocaleString()})...`);
+      } else {
+        target = all[Math.floor(Math.random() * all.length)];
+        log(`Extorting ${target.username} (money hidden — random pick)...`);
+      }
 
       const res = await POST('extortion', { character_id: target.id });
       const p = res.payload ?? {};
