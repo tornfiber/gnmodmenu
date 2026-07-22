@@ -32,6 +32,7 @@
   let _queue = Promise.resolve();
   function apiRequest(url, opts) {
     const p = _queue.then(async () => {
+      while (paused) await sleep(200);
       const r = await fetch(url, opts);
       await sleep(MIN_GAP);
       return r.json();
@@ -41,7 +42,14 @@
   }
   const GET  = p => apiRequest(`${API}/${p}`, { headers: hdrs() });
   const POST = (p, d) => apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
-  const parseWait     = (msg = '') => { const m = msg.match(/(\d+)\s*second/); return m ? parseInt(m[1], 10) * 1000 : null; };
+  const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
+  const parseWait = (msg = '') => {
+    const m = msg.match(/(\d+)\s*second/);
+    if (!m) return null;
+    const ms = parseInt(m[1], 10) * 1000;
+    if (isAccountBuffer(msg)) setTimeout(() => showAccountBuffer(ms), 0);
+    return ms;
+  };
   const isPrisonError = (msg = '') => /prison/i.test(msg);
 
   // ─── Shadow DOM panel ─────────────────────────────────────────────────────
@@ -91,6 +99,11 @@
   .status.running{background:#1b4d2e;color:#4caf6e}
   .status.waiting{background:#3a2d0a;color:#c8962a}
   .status.error{background:#3a0a0a;color:#c84a4a}
+  .tbtn.paused{background:#3a2d0a;color:#c8962a}
+  #acct-buf{display:none;padding:5px 12px;background:#120d00;border-bottom:1px solid #3a2505;align-items:center;gap:8px}
+  #acct-buf.visible{display:flex}
+  #acct-buf-label{font-size:11px;font-weight:700;color:#c8962a;letter-spacing:.5px;flex:1}
+  #acct-buf-cd{font-size:11px;font-family:monospace;font-weight:700;color:#c8962a;min-width:30px;text-align:right}
 
   /* Log */
   #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
@@ -105,9 +118,15 @@
     <div id="titlebar">
       <span id="title">&#9889; GN Mod Menu</span>
       <div id="tbright">
+        <button class="tbtn" id="btn-pause">&#9646;&#9646;</button>
         <button class="tbtn" id="btn-min">&#8211;</button>
         <button class="tbtn" id="btn-close">&#x2715;</button>
       </div>
+    </div>
+
+    <div id="acct-buf">
+      <span id="acct-buf-label">&#9203; Account Buffer</span>
+      <span id="acct-buf-cd"></span>
     </div>
 
     <div id="tabs">
@@ -369,6 +388,37 @@
     return () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; };
   }
 
+  // ─── Account buffer banner ────────────────────────────────────────────────
+  let _acctBufCleanup = null;
+  function showAccountBuffer(ms) {
+    if (_acctBufCleanup) { _acctBufCleanup(); _acctBufCleanup = null; }
+    const bar = ref('acct-buf');
+    const cdEl = ref('acct-buf-cd');
+    bar.classList.add('visible');
+    const end = Date.now() + ms;
+    function fmtBuf(rem) {
+      const s = Math.max(0, Math.ceil(rem / 1000));
+      const m = Math.floor(s / 60);
+      return m > 0 ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+    }
+    cdEl.textContent = fmtBuf(ms);
+    const iv = setInterval(() => {
+      const left = end - Date.now();
+      cdEl.textContent = fmtBuf(left);
+      if (left <= 0) { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; _acctBufCleanup = null; }
+    }, 500);
+    _acctBufCleanup = () => { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; };
+  }
+
+  // ─── Pause button ─────────────────────────────────────────────────────────
+  ref('btn-pause').onclick = () => {
+    paused = !paused;
+    const btn = ref('btn-pause');
+    btn.innerHTML = paused ? '&#9654;' : '&#9646;&#9646;';
+    btn.classList.toggle('paused', paused);
+    log(paused ? '\u23f8 Paused — toggles preserved, no server calls until resumed' : '\u25b6 Resumed', 'warn');
+  };
+
   // ─── Drag ─────────────────────────────────────────────────────────────────
   let drag = false, ox = 0, oy = 0;
   titlebar.addEventListener('mousedown', e => {
@@ -387,12 +437,13 @@
     if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none';
   });
 
-  // ─── Stop flags ───────────────────────────────────────────────────────────
+  // ─── Stop flags & pause ───────────────────────────────────────────────────
   const stop = {
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false,
   };
+  let paused = false;
 
   // ──────────────────────────────────────────────────────────────────────────
   // MODULES

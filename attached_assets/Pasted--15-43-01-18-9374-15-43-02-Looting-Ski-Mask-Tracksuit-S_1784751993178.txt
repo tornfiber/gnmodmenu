@@ -1,0 +1,200 @@
+[15:43:01] [18] -> 9374
+[15:43:02] Looting: [Ski Mask, Tracksuit, Smartwatch] | chance: 70%
+[15:43:03] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9374","money_family":null,"clue":null,"location_id":4,"holding":109879,"succ
+[15:43:04] Fetching safe...
+[15:43:04] Cooldown 295s
+[15:43:08] Same safe #81162 | $109,987 | keeping 8750-9999
+[15:43:08] [19] -> 9374
+[15:43:09] Cooldown 293s — will re-fetch safe then retry
+[15:43:57] Extorting Okeanos (money hidden — random pick)...
+[15:43:57] Okeanos refused — waiting for list reset
+[15:43:59] Extorting MANSAMUSA (money hidden — random pick)...
+[15:43:59] Cooldown 268s
+[15:47:53] Planning Benefits Fraud (42% → need 70%)...
+[15:47:54] Cooldown 46s
+[15:47:56] Cooldown 44s
+[15:48:00] Looting: [Ski Mask, Tracksuit, Smartwatch] | chance: 70%
+[15:48:01] Cooldown 39s
+[15:48:03] Fetching safe...
+[15:48:04] Same safe #81162 | $120,419 | keeping 8750-9999
+[15:48:04] [20] -> 9374
+[15:48:05] Cooldown 35s — will re-fetch safe then retry
+[15:48:28] Extorting BigKirk (money hidden — random pick)...
+[15:48:28] ERR: You are making too many simultaneous requests, please try again later.
+[15:48:40] Planning Benefits Fraud (42% → need 70%)...
+[15:48:40] Cooldown 32s
+[15:48:41] Fetching safe...
+[15:48:41] Looting: [Kitchen Knife, Tracksuit, Brass Knuckles] | chance: 74%
+[15:48:41] Cooldown 31s
+[15:48:42] Same safe #81162 | $121,749 | keeping 8750-9999
+[15:48:42] [21] -> 9374
+[15:48:43] Cooldown 29s
+[15:48:43] Cooldown 29s — will re-fetch safe then retry
+[15:49:12] Planning Benefits Fraud (42% → need 70%)...
+[15:49:12] Looting: [Kitchen Knife, Tracksuit, Brass Knuckles] | chance: 74%
+[15:49:13]   → chance now 52%
+[15:49:13] Fetching safe...
+[15:49:13] Planning Benefits Fraud (52% → need 70%)...
+[15:49:13] Cooldown 237s
+[15:49:14] Wrong wire (green)! Bomb exploded
+[15:49:14] 2 possible orders — using first: green → red → blue → yellow
+[15:49:14] Cutting red...
+[15:49:15] Same safe #81162 | $122,902 | keeping 8750-9999
+[15:49:15] [22] -> 9374
+[15:49:15] Cooldown 296s
+[15:49:16] Cooldown 297s
+[15:49:17] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9374","money_family":null,"clue":null,"location_id":4,"holding":122975,"succ
+[15:49:18] Fetching safe...
+[15:49:18] Same safe #81162 | $123,015 | keeping 8750-9999
+[15:49:18] [23] -> 9374
+[15:49:19] Cooldown 297s — will re-fetch safe then retry
+[15:53:11] Looting: [Kitchen Knife, Tracksuit, Brass Knuckles] | chance: 74%
+[15:53:12] Cooldown 60s
+[15:54:11] Planning Benefits Fraud (52% → need 70%)...
+[15:54:12] Cooldown 56s
+[15:54:13] Looting: [Kitchen Knife, Tracksuit, Brass Knuckles] | chance: 74%
+[15:54:13] Cooldown 60s
+[15:54:14] Cooldown 59s
+[15:54:17] Fetching safe...
+[15:54:18] Same safe #81162 | $133,519 | keeping 8750-9999
+[15:54:18] [24] -> 9374
+[15:54:18] Cooldown 58s — will re-fetch safe then retry
+[15:55:08] Planning Benefits Fraud (52% → need 70%)...
+[15:55:09] Cooldown 31s
+[15:55:13] Cooldown 26s
+[15:55:14] Looting: [Kitchen Knife, Backpack, Handbag] | chance: 72%
+[15:55:15] Cooldown 25s
+[15:55:17] Fetching safe...
+[15:55:18] Same safe #81162 | $135,620 | keeping 8750-9999
+[15:55:18] [25] -> 9374
+[15:55:18] Cooldown 21s — will re-fetch safe then retry
+[15:55:40] Planning Benefits Fraud (52% → need 70%)...
+[15:55:40] Cooldown 239s
+[15:55:40] Fetching safe...
+[15:55:41]   → chance now 64%
+[15:55:41] Planning Benefits Fraud (64% → need 70%)...
+[15:55:41] Looting: [Kitchen Knife, Backpack, Handbag] | chance: 72%
+[15:55:42] Same safe #81162 | $136,458 | keeping 8750-9999
+[15:55:42] [26] -> 9374
+[15:55:42] Cooldown 297s
+[15:55:43] Cooldown 209s
+[15:55:44]   ^ higher (9375-9999)
+[15:55:44] [27] -> 9687
+[15:55:45] Cooldown 298s — will re-fetch safe then retry
+[15:59:13] Looting: [Kitchen Knife, Backpack, Handbag] | chance: 72%
+[15:59:13] Cooldown 55s
+[15:59:40] Cooldown 28s
+[16:00:03] Bullets Auto-Buy stopped
+[16:00:09] Wrong wire (red)! Bomb exploded
+[16:00:09] No valid wire order found
+[16:00:09] Looting: [Kitchen Knife, Backpack, Handbag] | chance: 72%
+[16:00:10] Loot attempt complete! Items taken: Kitchen Knife, Backpack, Handbag
+[16:00:12] Looting: [Sneakers, Supercharger] | chance: 74%
+[16:00:12] Cooldown 296s
+[16:00:39] Planning Benefits Fraud (64% → need 70%)...
+[16:00:40] Cooldown 2s
+[16:00:42] Planning Benefits Fraud (64% → need 70%)...
+[16:00:43]   → chance now 75%
+[16:00:43] Attempting fraud (chance: 75%)...
+[16:00:44] Fetching safe...
+[16:00:44] Cooldown 298s
+[16:00:44] Same safe #81162 | $147,032 | keeping 9375-9999
+[16:00:44] [28] -> 9687
+[16:00:45] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9687","money_family":null,"clue":null,"location_id":4,"holding":147071,"succ
+[16:00:46] Fetching safe...
+[16:00:47] Same safe #81162 | $147,142 | keeping 9375-9999
+[16:00:47] [29] -> 9687
+[16:00:48] Cooldown 296s — will re-fetch safe then retry
+[16:05:09] Looting: [Sneakers, Supercharger] | chance: 74%
+[16:05:10] Cooldown 54s
+[16:05:42] Fraud stage: Benefits Fraud | current chance: 75%
+[16:05:42] Attempting fraud (chance: 75%)...
+[16:05:43] Cooldown 21s
+[16:05:45] Fetching safe...
+[16:05:45] Same safe #81162 | $157,579 | keeping 9375-9999
+[16:05:45] [30] -> 9687
+[16:05:46] Cooldown 18s — will re-fetch safe then retry
+[16:06:04] Looting: [Sneakers, Supercharger] | chance: 74%
+[16:06:05] Fraud stage: Benefits Fraud | current chance: 75%
+[16:06:05] Attempting fraud (chance: 75%)...
+[16:06:05] Fetching safe...
+[16:06:06] Loot attempt complete! Items taken: Sneakers, Supercharger
+[16:06:07] FRAUD SUCCESS! Earned $25,500
+[16:06:08] Same safe #81162 | $158,381 | keeping 9375-9999
+[16:06:08] [31] -> 9687
+[16:06:08] Looting: [Glasses, Kitchen Knife, Backpack, Turbocharger] | chance: 71%
+[16:06:09] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9687","money_family":null,"clue":null,"location_id":4,"holding":158419,"succ
+[16:06:09] Fraud stage: Benefits Fraud | current chance: 0%
+[16:06:09] Planning Benefits Fraud (0% → need 70%)...
+[16:06:10] Fetching safe...
+[16:06:10] Cooldown 295s
+[16:06:11] Cooldown 295s
+[16:06:11] Same safe #81162 | $158,492 | keeping 9375-9999
+[16:06:11] [32] -> 9687
+[16:06:12] Cooldown 296s — will re-fetch safe then retry
+[16:11:06] Planning Benefits Fraud (0% → need 70%)...
+[16:11:06] Looting: [Glasses, Kitchen Knife, Backpack, Turbocharger] | chance: 71%
+[16:11:06] Cooldown 12s
+[16:11:07] Cooldown 12s
+[16:11:09] Fetching safe...
+[16:11:10] Same safe #81162 | $168,960 | keeping 9375-9999
+[16:11:10] [33] -> 9687
+[16:11:10] Cooldown 8s — will re-fetch safe then retry
+[16:11:18] Planning Benefits Fraud (0% → need 70%)...
+[16:11:19]   → chance now 13%
+[16:11:19] Fetching safe...
+[16:11:20] Planning Benefits Fraud (13% → need 70%)...
+[16:11:20] Looting: [Glasses, Kitchen Knife, Backpack, Turbocharger] | chance: 71%
+[16:11:20] Same safe #81162 | $169,346 | keeping 9375-9999
+[16:11:20] [34] -> 9687
+[16:11:21] Cooldown 297s
+[16:11:22] Loot attempt complete! Items taken: Glasses, Kitchen Knife, Backpack, Turbocharger
+[16:11:23] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9687","money_family":null,"clue":null,"location_id":4,"holding":169413,"succ
+[16:11:23] Looting: [Kitchen Knife, ECU Chip, Baseball Bat] | chance: 71%
+[16:11:24] Fetching safe...
+[16:11:24] Cooldown 297s
+[16:11:25] Same safe #81162 | $169,488 | keeping 9375-9999
+[16:11:25] [35] -> 9687
+[16:11:25] Cooldown 297s — will re-fetch safe then retry
+[16:16:18] Planning Benefits Fraud (13% → need 70%)...
+[16:16:19]   → chance now 24%
+[16:16:19] Planning Benefits Fraud (24% → need 70%)...
+[16:16:20] Cooldown 298s
+[16:16:22] Looting: [Kitchen Knife, ECU Chip, Baseball Bat] | chance: 71%
+[16:16:22] Loot attempt complete! Items taken: Kitchen Knife, ECU Chip, Baseball Bat
+[16:16:23] Fetching safe...
+[16:16:24] Looting: [Kitchen Knife, Kitchen Towel, T Shirt, Brass Knuckles] | chance: 73%
+[16:16:24] Same safe #81162 | $179,958 | keeping 9375-9999
+[16:16:24] [36] -> 9687
+[16:16:25] Cooldown 296s
+[16:16:26] No clue — raw: {"attempt":{"character_id":1269518,"guess":"9687","money_family":null,"clue":null,"location_id":4,"holding":180024,"succ
+[16:16:27] Fetching safe...
+[16:16:27] Same safe #81162 | $180,059 | keeping 9375-9999
+[16:16:27] [37] -> 9687
+[16:16:28] Cooldown 297s — will re-fetch safe then retry
+[16:21:18] Planning Benefits Fraud (24% → need 70%)...
+[16:21:19] Cooldown 19s
+[16:21:22] Looting: [Kitchen Knife, Kitchen Towel, T Shirt, Brass Knuckles] | chance: 73%
+[16:21:22] Cooldown 15s
+[16:21:26] Fetching safe...
+[16:21:27] New safe #81156 | $504,955 | range 0-9999
+[16:21:27] [1] -> 4999
+[16:21:27] Cooldown 56s — will re-fetch safe then retry
+[16:21:38] Planning Benefits Fraud (24% → need 70%)...
+[16:21:38] Looting: [Kitchen Knife, Kitchen Towel, T Shirt, Brass Knuckles] | chance: 73%
+[16:21:39] Cooldown 44s
+[16:21:39] Cooldown 43s
+[16:22:23] Planning Benefits Fraud (24% → need 70%)...
+[16:22:23] Looting: [Kitchen Knife, Kitchen Towel, T Shirt, Brass Knuckles] | chance: 73%
+[16:22:23] Cooldown 238s
+[16:22:24] Loot attempt complete! Items taken: Kitchen Knife, Kitchen Towel, T Shirt, Brass Knuckles
+[16:22:24] Fetching safe...
+[16:22:25] Same safe #81156 | $506,984 | keeping 0-9999
+[16:22:25] [2] -> 4999
+[16:22:25]   v lower  (0-4998)
+[16:22:26] [3] -> 2499
+[16:22:26] Looting: [Tracksuit, Brass Knuckles] | chance: 78%
+[16:22:27] Cooldown 298s — will re-fetch safe then retry
+[16:22:27] Cooldown 296s
+[16:26:21] Planning Benefits Fraud (24% → need 70%)...
+[16:26:22] Cooldown 58s
