@@ -460,6 +460,37 @@
   }
 
   // Extortion — target richest victim once per cycle, then wait for list reset
+  //
+  // Wealth-tier fallback: when the money-reveal perk is inactive the API returns
+  // null for `money` and a string label instead (e.g. "Loaded", "High Roller").
+  // We rank those labels so we can still pick the wealthiest target.
+  const EXTO_TIER = {
+    'homeless': 0, 'broke': 0,
+    'poor': 1,
+    'working class': 2, 'lower class': 2,
+    'lower-class': 2,
+    'middle class': 3,
+    'upper class': 4, 'upper-class': 4,
+    'wealthy': 5,
+    'high roller': 6,
+    'multimillionaire': 7, 'multi-millionaire': 7,
+    'loaded': 8,
+    'billionaire': 9,
+  };
+  function extoRank(t) {
+    if (t.money != null && t.money > 0) return 1e12 + t.money;
+    // Try whichever field the API uses for the wealth label
+    const raw = (t.money_label ?? t.wealth_label ?? t.balance_label ?? t.tier ?? t.wealth ?? '');
+    const label = String(raw).toLowerCase().trim();
+    const rank = EXTO_TIER[label];
+    return rank != null ? rank : -1;   // -1 = truly unknown, skip
+  }
+  function extoLabel(t) {
+    if (t.money != null && t.money > 0) return `$${t.money.toLocaleString()}`;
+    const raw = t.money_label ?? t.wealth_label ?? t.balance_label ?? t.tier ?? t.wealth ?? '?';
+    return String(raw);
+  }
+
   async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
@@ -482,11 +513,12 @@
       }
 
       const targets = (data.payload?.targets ?? [])
-        .filter(t => t.money != null && t.money > 0)
-        .sort((a, b) => b.money - a.money);
+        .map(t => ({ ...t, _rank: extoRank(t) }))
+        .filter(t => t._rank >= 0)
+        .sort((a, b) => b._rank - a._rank);
 
       if (!targets.length) {
-        log('No targets with money — retry in 10s', 'warn');
+        log('No rankable targets — retry in 10s', 'warn');
         setStat(extoStat, 'WAITING');
         const cancel = startCountdown(extoTimer, 10000);
         await sleep(10000);
@@ -500,13 +532,14 @@
       // After the attempt we loop back; the next GET will return a cooldown
       // message once the timer is active, which is caught at the top of the loop.
       const target = targets[0];
-      log(`Extorting ${target.username} ($${target.money.toLocaleString()})...`);
+      log(`Extorting ${target.username} (${extoLabel(target)})...`);
 
       const res = await POST('extortion', { character_id: target.id });
       const p = res.payload ?? {};
 
       if (p.success) {
-        log(`Got $${p.money?.toLocaleString() ?? '?'} from ${target.username}`, 'good');
+        const earned = p.money != null ? `$${p.money.toLocaleString()}` : 'some cash';
+        log(`Got ${earned} from ${target.username}`, 'good');
       } else if (p.target) {
         // Target refused — timer still started, let next GET return the cooldown
         log(`${target.username} refused — waiting for list reset`, 'warn');
@@ -600,96 +633,109 @@
     return valid;
   }
 
+  // Helper: handle a bomb wire POST response.
+  // Returns 'defused' | 'exploded' | 'ok' | 'stop' — never throws.
+  async function bombCut(wire, snippedRef, cluesRef) {
+    while (!stop.bomb) {
+      const res = await POST('bomb', { wire });
+      // Rate-limit / cooldown comes back as res.type === 'error' with a wait msg
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(bombStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(bombTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(bombStat, 'RUNNING');
+          continue; // retry same wire after wait
+        }
+        log('ERR (wire): ' + (msg || 'unknown'), 'err');
+        return 'stop';
+      }
+      const p = res.payload ?? {};
+      if (p.success === true) {
+        log(`DEFUSED! +$${p.money?.toLocaleString() ?? '?'}`, 'good');
+        return 'defused';
+      }
+      if (p.success === false) {
+        // Bomb exploded — server may return updated state
+        log(`Wrong wire (${wire})! Bomb exploded`, 'warn');
+        if (p.clues?.length)      cluesRef.v   = p.clues;
+        if (p.wires_snipped)      snippedRef.v = p.wires_snipped;
+        return 'exploded';
+      }
+      // Unexpected shape — treat as transient, log and break
+      log(`Unexpected bomb response for ${wire}`, 'warn');
+      return 'ok';
+    }
+    return 'stop';
+  }
+
   async function runBomb() {
     log('Bomb Defusal started', 'info');
     while (!stop.bomb) {
-      // 1. Fetch current bomb
+      // 1. Fetch current bomb — cooldown after defusal returns a wait message here
       const init = await GET('bomb');
       if (init.type === 'error') {
-        log('ERR: ' + (init.context?.message ?? 'failed to load bomb'), 'err');
+        const initMsg = init.context?.message ?? '';
+        const initWait = parseWait(initMsg);
+        if (initWait !== null) {
+          const ms = Math.max(initWait, 2000);
+          setStat(bombStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(bombTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(bombStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (initMsg || 'failed to load bomb'), 'err');
         bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
       }
-      let attempt = init.payload;
-      let { clues = [], wires_snipped: snipped = [] } = attempt;
 
-      if (!clues.length) {
+      const cluesRef   = { v: init.payload?.clues ?? [] };
+      const snippedRef = { v: init.payload?.wires_snipped ?? [] };
+
+      if (!cluesRef.v.length) {
         log('No clues returned — cannot solve', 'err');
         bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
       }
 
-      log(`Clues: ${clues.map((c, i) => `${i + 1}) ${c}`).join(' | ')}`, 'info');
+      log(`Clues: ${cluesRef.v.map((c, i) => `${i + 1}) ${c}`).join(' | ')}`, 'info');
 
-      // 2. Solve
-      const solutions = solveBomb(clues, snipped);
-      if (!solutions.length) {
-        log('No valid wire order found — clue(s) may be unrecognized', 'err');
-        bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
-      }
-      if (solutions.length > 1) {
-        log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
-      } else {
-        log(`Order: ${solutions[0].join(' → ')}`, 'info');
-      }
-      const order = solutions[0];
-
-      // 3. Cut wires in solved order (skip already snipped)
-      let defused = false;
-      for (const wire of order) {
-        if (stop.bomb) break;
-        if (snipped.includes(wire)) continue;
-
-        log(`Cutting ${wire}...`);
-        const res = await POST('bomb', { wire });
-        const p = res.payload ?? {};
-
-        if (p.success) {
-          log(`DEFUSED! +$${p.money?.toLocaleString() ?? '?'}`, 'good');
-          defused = true;
-          break;
-        } else if (p.success === false) {
-          // Wrong wire — bomb exploded. Server returns new bomb state.
-          log(`Wrong wire (${wire})! Bomb exploded — resolving new bomb`, 'warn');
-          snipped = p.wires_snipped ?? [];
-          clues = p.clues ?? clues;
-          const newSols = solveBomb(clues, snipped);
-          if (!newSols.length) {
-            log('Cannot solve new bomb — stopping', 'err');
-            bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
-          }
-          log(`New order: ${newSols[0].join(' → ')}`, 'info');
-          // Restart inner loop with new solution
-          for (const w2 of newSols[0]) {
-            if (stop.bomb) break;
-            if ((p.wires_snipped ?? []).includes(w2)) continue;
-            log(`Cutting ${w2}...`);
-            const r2 = await POST('bomb', { wire: w2 });
-            const p2 = r2.payload ?? {};
-            if (p2.success) { log(`DEFUSED! +$${p2.money?.toLocaleString() ?? '?'}`, 'good'); defused = true; break; }
-            if (p2.success === false) { log(`Wrong again (${w2}) — restarting outer loop`, 'warn'); break; }
-            const wait2 = parseWait(r2.context?.message ?? '');
-            if (wait2) { setStat(bombStat, 'WAITING'); const cx = startCountdown(bombTimer, Math.max(wait2, 2000)); await sleep(Math.max(wait2, 2000)); cx(); setStat(bombStat, 'RUNNING'); }
-            await sleep(400);
-          }
-          break;
-        } else {
-          // Rate limit or other error
-          const msg = res.context?.message ?? res.error?.message ?? '';
-          const wait = parseWait(msg);
-          if (wait !== null) {
-            const ms = Math.max(wait, 2000);
-            setStat(bombStat, 'WAITING');
-            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-            const cancel = startCountdown(bombTimer, ms);
-            await sleep(ms);
-            cancel();
-            setStat(bombStat, 'RUNNING');
-            continue; // retry same wire
-          }
-          log('ERR: ' + (msg || 'unknown'), 'err');
+      // 2. Solve + cut loop — re-solves after every explosion
+      let outerDone = false;
+      while (!stop.bomb && !outerDone) {
+        const solutions = solveBomb(cluesRef.v, snippedRef.v);
+        if (!solutions.length) {
+          log('No valid wire order found — clue(s) may be unrecognized', 'err');
           bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
         }
-        await sleep(400);
+        if (solutions.length > 1) {
+          log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
+        } else {
+          log(`Order: ${solutions[0].join(' → ')}`, 'info');
+        }
+
+        let exploded = false;
+        for (const wire of solutions[0]) {
+          if (stop.bomb) { outerDone = true; break; }
+          if (snippedRef.v.includes(wire)) continue;
+
+          log(`Cutting ${wire}...`);
+          const outcome = await bombCut(wire, snippedRef, cluesRef);
+          if (outcome === 'defused') { outerDone = true; break; }
+          if (outcome === 'stop')    { bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
+          if (outcome === 'exploded') { exploded = true; break; } // re-solve with updated state
+          await sleep(400);
+        }
+
+        if (!exploded) outerDone = true; // finished wire list without explosion → next bomb
       }
+
       if (!stop.bomb) await sleep(1000);
     }
     log('Bomb Defusal stopped', 'info');
