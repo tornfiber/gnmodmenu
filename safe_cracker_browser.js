@@ -160,6 +160,17 @@
         </div>
         <div class="feat-desc">Farms the highest unlocked small crime continuously.</div>
       </div>
+      <div class="feature">
+        <div class="feat-row">
+          <span class="feat-name">&#128664; Police Chase</span>
+          <div class="feat-right">
+            <span class="timer" id="poli-timer"></span>
+            <span class="status" id="poli-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="poli-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Keeps driving until escape chance &gt; 50%, then abandons vehicle. Waits out cooldown automatically.</div>
+      </div>
       <div id="log-wrap">
         <div id="log-hdr"><span>Activity Log</span><button id="clear-log">clear</button></div>
         <div id="log"></div>
@@ -188,6 +199,9 @@
   const extoTog   = shadow.getElementById('exto-tog');
   const extoStat  = shadow.getElementById('exto-stat');
   const extoTimer = shadow.getElementById('exto-timer');
+  const poliTog   = shadow.getElementById('poli-tog');
+  const poliStat  = shadow.getElementById('poli-stat');
+  const poliTimer = shadow.getElementById('poli-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -243,7 +257,7 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false, poli: false };
 
   // Safe Cracker
   async function runSafe() {
@@ -549,6 +563,101 @@
     setStat(extoStat, 'OFF');
   }
 
+  // Police Chase — keep driving until escape chance > 50%, then abandon
+  async function runPoliceChase() {
+    log('Police Chase started', 'info');
+    while (!stop.poli) {
+      const data = await GET('police');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(poliStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(poliTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(poliStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (msg || 'failed to load chase state'), 'err');
+        poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+      }
+
+      const p = data.payload ?? {};
+
+      // No active chase — nothing to do, poll again shortly
+      if (!p.active) {
+        log('No active chase — waiting 15s', 'info');
+        setStat(poliStat, 'WAITING');
+        const cancel = startCountdown(poliTimer, 15000);
+        await sleep(15000);
+        cancel();
+        setStat(poliStat, 'RUNNING');
+        continue;
+      }
+
+      const chance = p.chance ?? p.escape_chance ?? p.success_chance ?? 0;
+      log(`Chase active — escape chance: ${chance}%`);
+
+      if (chance > 50) {
+        // Good odds — abandon the vehicle
+        log(`Chance ${chance}% > 50% — abandoning vehicle...`);
+        const res = await POST('police', { action: 'abandon' });
+        const rp = res.payload ?? {};
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(poliStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(poliTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(poliStat, 'RUNNING');
+          } else {
+            log('ERR (abandon): ' + (msg || 'unknown'), 'err');
+            poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+          }
+        } else if (rp.success) {
+          log(`Escaped! +$${rp.money?.toLocaleString() ?? '?'}`, 'good');
+        } else {
+          log('Abandoned — ' + (rp.message ?? 'done'), 'good');
+        }
+      } else {
+        // Below threshold — keep driving to improve odds
+        log(`Chance ${chance}% ≤ 50% — driving...`);
+        const res = await POST('police', { action: 'drive' });
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(poliStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(poliTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(poliStat, 'RUNNING');
+          } else {
+            log('ERR (drive): ' + (msg || 'unknown'), 'err');
+            poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+          }
+        } else {
+          const np = res.payload ?? {};
+          const newChance = np.chance ?? np.escape_chance ?? np.success_chance ?? chance;
+          log(`Drove — new chance: ${newChance}%`);
+        }
+      }
+
+      await sleep(500);
+    }
+    log('Police Chase stopped', 'info');
+    setStat(poliStat, 'OFF');
+  }
+
   // Bomb Defusal — constraint solver
   const WIRES = ['blue', 'red', 'yellow', 'green'];
   function wirePerms(arr) {
@@ -748,6 +857,10 @@
   extoTog.addEventListener('change', () => {
     if (extoTog.checked) { stop.exto = false; setStat(extoStat, 'RUNNING'); runExtortion().catch(e => { log('ERR: ' + e.message, 'err'); setStat(extoStat, 'ERROR'); extoTog.checked = false; }); }
     else { stop.exto = true; }
+  });
+  poliTog.addEventListener('change', () => {
+    if (poliTog.checked) { stop.poli = false; setStat(poliStat, 'RUNNING'); runPoliceChase().catch(e => { log('ERR: ' + e.message, 'err'); setStat(poliStat, 'ERROR'); poliTog.checked = false; }); }
+    else { stop.poli = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
