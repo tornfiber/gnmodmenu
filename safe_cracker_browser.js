@@ -78,7 +78,7 @@
   while (lo <= hi) {
     const guess = Math.floor((lo + hi) / 2);
     attempts++;
-    process?.stdout?.write?.(`[${attempts}] Guessing ${guess}… `);
+    console.log(`[${attempts}] Guessing ${guess}…`);
 
     const res = await submitGuess(safeId, guess);
 
