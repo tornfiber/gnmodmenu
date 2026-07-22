@@ -16,11 +16,9 @@
   // API helpers
   const API = 'https://www.gangsternation.net/api';
   function hdrs(body = false) {
-    // Same-origin script: the browser sends session cookies automatically.
-    // Do NOT send Authorization: Bearer here — that creates a second auth
-    // context alongside the cookie session and triggers GN's "different device" error.
     const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
-      'GN-Version': '2', 'GN-Interface': 'desktop', 'GN-Platform': 'website' };
+      Authorization: `Bearer ${key}`, 'GN-Version': '2',
+      'GN-Interface': 'desktop', 'GN-Platform': 'website' };
     if (cid) h['GN-CID'] = cid;
     if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
     return h;
@@ -309,6 +307,7 @@
       if (data.type === 'error') { log('ERR: ' + data.context?.message, 'err'); break; }
 
       const tasks = data.payload;
+      if (!Array.isArray(tasks)) { log('ERR: unexpected /small response', 'err'); break; }
       // Last task where locked === false
       let idx = -1;
       for (let i = tasks.length - 1; i >= 0; i--) {
