@@ -323,7 +323,7 @@
               <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then Sprinter &gt; Nissan NV &gt; Savanna GMC, then best-chance (skips &ge;90%).</div>
+          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then Dodge Viper SRT, then Sprinter &gt; Nissan NV &gt; Savanna GMC, then best-chance (skips &ge;90%). Cars under 750k that aren't a van or Viper are sold immediately.</div>
         </div>
       </div>
 
@@ -1907,11 +1907,16 @@
   //
   // Priority rules:
   //  1. Any car with value >= 750 000 → pick the most expensive one.
-  //  2. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
-  //  3. Highest-chance car; if that chance >= 90% skip it and try the next,
+  //  2. Dodge Viper SRT (kept regardless of value).
+  //  3. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
+  //  4. Highest-chance car; if that chance >= 90% skip it and try the next,
   //     continuing until below 90%. If all are >= 90%, pick the most expensive.
   //     Tie-break on chance → most expensive wins.
+  //
+  // After a successful theft: if the car is under 750k, not a van, and not a
+  // Dodge Viper SRT, it is sold immediately via garage/action.
   const VT_PRIORITY_VANS = ['mercedes sprinter', 'nissan nv', 'savanna gmc'];
+  const VT_VIPER = 'dodge viper srt';
 
   function pickVehicle(vehicles) {
     if (!vehicles || !vehicles.length) return null;
@@ -1924,13 +1929,17 @@
       return expensive.reduce((best, v) => val(v) > val(best) ? v : best);
     }
 
-    // Priority 2: named priority vans in order
+    // Priority 2: Dodge Viper SRT
+    const viper = vehicles.find(v => v.name?.toLowerCase().includes(VT_VIPER));
+    if (viper) return viper;
+
+    // Priority 3: named priority vans in order
     for (const vanKey of VT_PRIORITY_VANS) {
       const match = vehicles.find(v => v.name?.toLowerCase().includes(vanKey));
       if (match) return match;
     }
 
-    // Priority 3: highest chance, skipping >= 90%; tie-break by value
+    // Priority 4: highest chance, skipping >= 90%; tie-break by value
     const sorted = [...vehicles].sort((a, b) => {
       const dc = pct(b) - pct(a);
       return dc !== 0 ? dc : val(b) - val(a);
@@ -2002,6 +2011,30 @@
       if (p.success) {
         const earned = p.value != null ? `$${Number(p.value).toLocaleString()}` : (p.money != null ? `$${Number(p.money).toLocaleString()}` : 'done');
         log(`Stole ${target.name}! (+${earned})`, 'good');
+
+        // Auto-sell if under 750k, not a van, and not a Viper
+        const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
+        const isViper = target.name?.toLowerCase().includes(VT_VIPER);
+        if (tVal < 750000 && !isVan && !isViper) {
+          log(`${target.name} is low-value — selling...`, 'info');
+          // Try to get the garage ID from the theft response first, then fall back to GET garage
+          let garageId = p.vehicle?.id ?? null;
+          if (!garageId) {
+            const garageRes = await GET('garage');
+            const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
+            garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
+          }
+          if (garageId) {
+            const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
+            if (sellRes.type === 'error') {
+              log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
+            } else {
+              log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
+            }
+          } else {
+            log(`Could not find ${target.name} in garage to sell`, 'warn');
+          }
+        }
       } else {
         log(`Theft attempt done (${target.name}) — ${p.message ?? 'no reward info'}`, 'warn');
       }
