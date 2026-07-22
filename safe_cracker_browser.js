@@ -429,9 +429,14 @@
   }
 
   // ── Safe Cracker ──────────────────────────────────────────────────────────
+  // lo/hi are preserved across re-fetches for the same safe_id so range hints
+  // expiring on the server never widen our binary search progress.
   async function runSafe() {
     log('Safe Cracker started', 'info');
+    let knownId = null, lo = 0, hi = 9999, n = 0;
+
     while (!stop.safe) {
+      // ── Fetch current safe state ──
       log('Fetching safe...');
       const init = await GET('safe');
       if (init.type === 'error') {
@@ -439,38 +444,59 @@
         if (isPrisonError(initMsg)) { log('In prison — retrying in 60s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 60_000); await sleep(60_000); cancel(); setStat(safeStat, 'RUNNING'); continue; }
         log('ERR: ' + initMsg, 'err'); break;
       }
-      let { safe_id, holding, range, last_attempts = [] } = init.payload;
-      let lo = range?.[0] ?? 0, hi = range?.[1] ?? 9999;
-      for (const a of last_attempts) {
-        const g = Number(a.guess);
-        if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
-        if (a.clue === 'down' && g - 1 < hi) hi = g - 1;
+
+      const { safe_id, holding, range, last_attempts = [] } = init.payload;
+
+      if (safe_id !== knownId) {
+        // New safe — reset search bounds from server range + history
+        knownId = safe_id;
+        lo = range?.[0] ?? 0;
+        hi = range?.[1] ?? 9999;
+        for (const a of last_attempts) {
+          const g = Number(a.guess);
+          if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
+          if (a.clue === 'down' && g - 1 < hi) hi = g - 1;
+        }
+        n = 0;
+        log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${lo}-${hi}`, 'info');
+      } else {
+        // Same safe — only NARROW our bounds from server range, never widen
+        if (range) { lo = Math.max(lo, range[0]); hi = Math.min(hi, range[1]); }
+        log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${lo}-${hi}`, 'info');
       }
-      log(`Safe #${safe_id} | $${holding?.toLocaleString()} | ${lo}-${hi}`, 'info');
-      let n = 0;
+
+      // ── Binary search ──
       while (lo <= hi && !stop.safe) {
         const guess = Math.floor((lo + hi) / 2);
         n++;
         log(`[${n}] -> ${guess}`);
         const res = await POST('safe', { safe_id, guess: String(guess).padStart(4, '0') });
+
         if (res.type === 'error') {
           const msg = res.context?.message ?? '';
-          if (res.context?.code === 'safe_cracked') { log('Someone cracked it — next safe', 'warn'); break; }
+          if (res.context?.code === 'safe_cracked') { log('Someone cracked it — fetching next safe', 'warn'); knownId = null; break; }
           const wait = parseWait(msg);
           if (wait !== null) {
             const ms = Math.max(wait, 2000);
             setStat(safeStat, 'WAITING');
-            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch safe then retry`, 'warn');
             const cancel = startCountdown(safeTimer, ms); await sleep(ms); cancel();
-            setStat(safeStat, 'RUNNING'); n--; continue;
+            setStat(safeStat, 'RUNNING');
+            // Re-fetch so we get updated holding/state, but preserve lo/hi for same safe_id
+            break;
           }
           if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 60_000); await sleep(60_000); cancel(); setStat(safeStat, 'RUNNING'); n--; continue; }
           log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
-        const att = res.payload?.attempt ?? {}, rng = res.payload?.range;
+
+        const att = res.payload?.attempt ?? {};
+        const rng = res.payload?.range;
+        // Only let the server range NARROW our bounds
         if (rng) { lo = Math.max(lo, rng[0]); hi = Math.min(hi, rng[1]); }
+
         if (att.success) {
           log(`CRACKED! ${guess} | $${holding?.toLocaleString()}`, 'good');
+          knownId = null; // force fresh start for next safe
           if (holding > 0) {
             const dRes = await POST('bank/deposit', { amount: holding });
             if (dRes.type === 'error') log(`Deposit failed: ${dRes.context?.message ?? 'unknown'}`, 'warn');
@@ -480,9 +506,15 @@
         }
         if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); }
         else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); }
-        else { log('No clue — safe may have reset', 'warn'); lo = hi + 1; break; }
+        else {
+          // No clue — could be a duplicate submission during cooldown or unknown format.
+          // Log the raw payload so we can diagnose, then re-fetch without resetting bounds.
+          log(`No clue — raw: ${JSON.stringify(res.payload).slice(0, 120)}`, 'warn');
+          break; // go back to re-fetch loop; lo/hi preserved because knownId unchanged
+        }
         await sleep(400);
       }
+
       if (!stop.safe) await sleep(1000);
     }
     log('Safe Cracker stopped', 'info');
