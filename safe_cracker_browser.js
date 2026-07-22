@@ -1464,18 +1464,28 @@
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
           return;
         }
-        const items = bm.payload?.items ?? bm.payload ?? [];
-        const item = [].concat(items).find(i =>
-          (i.slug ?? i.type ?? i.id ?? '').toLowerCase().includes(slug.replace(/_/g, ' ').split(' ')[0])
-          || (i.name ?? '').toLowerCase().includes(weapon.label.toLowerCase().split(' ')[0])
-        );
+        const items = [].concat(bm.payload?.items ?? bm.payload ?? []);
+        log(`Black market: ${items.length} items — ${items.map(i => i.name ?? i.slug ?? i.type_id ?? i.id).join(', ')}`, 'info');
+        const slugWords = slug.split('_');                        // ['submachine','gun'] etc.
+        const labelLower = weapon.label.toLowerCase();
+        const item = items.find(i => {
+          const n = (i.name ?? '').toLowerCase();
+          const s = (i.slug ?? i.type ?? i.type_id ?? '').toLowerCase().replace(/-/g, '_');
+          // exact slug match
+          if (s === slug) return true;
+          // slug contains all words of our slug
+          if (slugWords.every(w => s.includes(w))) return true;
+          // name contains all words of the label
+          if (labelLower.split(' ').every(w => n.includes(w))) return true;
+          return false;
+        });
         if (!item) {
-          log(`${weapon.label} not found in black market`, 'warn');
+          log(`${weapon.label} not found in black market (slug="${slug}")`, 'warn');
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
           return;
         }
         const price = item.price ?? item.cost ?? 0;
-        log(`${weapon.label} costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
+        log(`${weapon.label} found (id=${item.id}, slug=${item.slug ?? item.type_id}) costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
 
         // 2. Withdraw funds
         if (price > 0) {
@@ -1759,18 +1769,19 @@
       } else if (act.type === 'item') {
         if (!_items) await fetchItems();
         const validSet = new Set(act.valid_items ?? []);
-        let item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count > 0));
+        const needed = act.quantity ?? act.amount ?? 1;
+        let item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count >= needed));
         if (!item) {
-          log(`No matching item for "${stage.title}" (need: ${[...validSet].join(', ') || 'any'}) — refreshing`, 'warn');
+          log(`No matching item for "${stage.title}" (need: ${[...validSet].join(', ') || 'any'} x${needed}) — refreshing`, 'warn');
           await fetchItems();
-          item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count > 0));
+          item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count >= needed));
         }
         if (!item) { log(`Still no item — skipping stage`, 'warn'); }
         else {
-          log(`Supplying item: ${item.name ?? item.type_id}`);
-          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, item_type: item.type_id });
+          log(`Supplying item: ${item.name ?? item.type_id} x${needed}`);
+          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, item_type: item.type_id, quantity: needed });
           if (r.type === 'error') { log(`Item ERR: ${r.context?.message ?? 'failed'}`, 'warn'); _items = null; }
-          else { log(`Item supplied: ${item.name ?? item.type_id}`, 'good'); _items = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+          else { log(`Item supplied: ${item.name ?? item.type_id} x${needed}`, 'good'); _items = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
         }
 
       } else if (act.type === 'vehicle') {
