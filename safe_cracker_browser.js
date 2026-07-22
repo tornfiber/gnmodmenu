@@ -104,6 +104,17 @@
       </div>
       <div class="feature">
         <div class="feat-row">
+          <span class="feat-name">&#128176; Extortion</span>
+          <div class="feat-right">
+            <span class="timer" id="exto-timer"></span>
+            <span class="status" id="exto-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="exto-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Targets the richest available victim continuously.</div>
+      </div>
+      <div class="feature">
+        <div class="feat-row">
           <span class="feat-name">&#128163; Bomb Defusal</span>
           <div class="feat-right">
             <span class="timer" id="bomb-timer"></span>
@@ -160,6 +171,9 @@
   const bombTog   = shadow.getElementById('bomb-tog');
   const bombStat  = shadow.getElementById('bomb-stat');
   const bombTimer = shadow.getElementById('bomb-timer');
+  const extoTog   = shadow.getElementById('exto-tog');
+  const extoStat  = shadow.getElementById('exto-stat');
+  const extoTimer = shadow.getElementById('exto-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -215,7 +229,7 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false, exto: false };
 
   // Safe Cracker
   async function runSafe() {
@@ -445,6 +459,87 @@
     setStat(bullStat, 'OFF');
   }
 
+  // Extortion — target richest victim
+  async function runExtortion() {
+    log('Extortion started', 'info');
+    while (!stop.exto) {
+      const data = await GET('extortion');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(extoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(extoTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(extoStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (msg || 'failed to load targets'), 'err');
+        extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
+      }
+
+      const targets = (data.payload?.targets ?? [])
+        .filter(t => t.money != null && t.money > 0)
+        .sort((a, b) => b.money - a.money);
+
+      if (!targets.length) {
+        log('No targets with money — retry in 10s', 'warn');
+        setStat(extoStat, 'WAITING');
+        const cancel = startCountdown(extoTimer, 10000);
+        await sleep(10000);
+        cancel();
+        setStat(extoStat, 'RUNNING');
+        continue;
+      }
+
+      const target = targets[0];
+      log(`Extorting ${target.username} ($${target.money.toLocaleString()})...`);
+
+      const res = await POST('extortion', { character_id: target.id });
+      const p = res.payload ?? {};
+
+      if (p.success) {
+        log(`Got $${p.money?.toLocaleString() ?? '?'} from ${target.username}`, 'good');
+      } else if (p.target) {
+        // Refused — try next richest if available
+        log(`${target.username} refused — trying next...`, 'warn');
+        const next = targets[1];
+        if (next) {
+          log(`Extorting ${next.username} ($${next.money.toLocaleString()})...`);
+          const res2 = await POST('extortion', { character_id: next.id });
+          const p2 = res2.payload ?? {};
+          if (p2.success) {
+            log(`Got $${p2.money?.toLocaleString() ?? '?'} from ${next.username}`, 'good');
+          } else {
+            log(`${next.username} also refused`, 'warn');
+          }
+        }
+      } else {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(extoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(extoTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(extoStat, 'RUNNING');
+          continue;
+        }
+        log('ERR: ' + (msg || 'unknown'), 'err');
+        extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
+      }
+
+      await sleep(500);
+    }
+    log('Extortion stopped', 'info');
+    setStat(extoStat, 'OFF');
+  }
+
   // Bomb Defusal — constraint solver
   const WIRES = ['blue', 'red', 'yellow', 'green'];
   function wirePerms(arr) {
@@ -627,6 +722,10 @@
   bombTog.addEventListener('change', () => {
     if (bombTog.checked) { stop.bomb = false; setStat(bombStat, 'RUNNING'); runBomb().catch(e => { log('ERR: ' + e.message, 'err'); setStat(bombStat, 'ERROR'); bombTog.checked = false; }); }
     else { stop.bomb = true; }
+  });
+  extoTog.addEventListener('change', () => {
+    if (extoTog.checked) { stop.exto = false; setStat(extoStat, 'RUNNING'); runExtortion().catch(e => { log('ERR: ' + e.message, 'err'); setStat(extoStat, 'ERROR'); extoTog.checked = false; }); }
+    else { stop.exto = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
