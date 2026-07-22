@@ -43,19 +43,48 @@ __site-map.json                      — Offline Downloader metadata
 
 **How to use:** Log in at gangsternation.net → DevTools (F12) → Console → paste the entire file.
 
-This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere) with:
+This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere) anchored to the top of the viewport (won't hide behind the bookmark bar). Organised into **5 tabs**:
 
+### General tab
 | Feature | What it does |
 |---|---|
-| 🔐 Safe Cracker | Binary-searches the current safe (≤14 guesses). Loops continuously. Auto-waits on rate limit cooldowns with a live countdown timer. |
-| 🐎 Horse Auto-Bet | Polls every 30s for scheduled races with exactly 3 horses. Bets max on the 2 highest-odds horses. Auto-waits on rate limits with countdown. |
+| 🏦 Auto-Deposit | Deposits full cash balance every 10 minutes. |
+| 🔫 Bullets Auto-Buy | Withdraws and buys all bullet stock; waits for hourly restock. |
+| 🎰 Scratch & Win | Claims all free + bonus scratch cards; waits for midnight refill. |
+
+### Crime tab
+| Feature | What it does |
+|---|---|
+| 🔐 Safe Cracker | Binary-searches the current safe (≤14 guesses). Loops continuously. |
+| 🐎 Horse Auto-Bet | 3-horse races only — bets max on the 2 highest-odds horses. |
+| 💰 Extortion | Targets the richest available victim continuously. |
+| 🚔 Police Chase | Completes at first step where escape chance > 40%. |
+| 💣 Bomb Defusal | Solves wire-order constraints and defuses continuously. |
+| 🔫 Small Crimes | Farms the highest unlocked small crime continuously. |
+
+### Prison tab
+| Feature | What it does |
+|---|---|
+| 🔓 Prison Busting | Busts the easiest prisoner (highest success chance) on each loop. |
+
+### Fraud tab
+| Feature | What it does |
+|---|---|
+| 🧾 Fraud Planner | Plans the most advanced active fraud stage until chance ≥ 70%, then attempts. Loops. |
+
+### Loot tab
+| Feature | What it does |
+|---|---|
+| 📜 Auto-Loot | Greedily selects items (cheapest `chance_deduction` first) keeping total chance ≥ 70%, then attempts. Loops. |
 
 **Controls:**
+- Tab bar at top: General | Crime | Prison | Fraud | Loot
 - Toggle switches to start/stop each feature independently
 - Status badge: `OFF` / `RUNNING` / `WAITING` / `ERROR`
 - Countdown timer appears next to the badge during cooldowns (format `M:SS`)
 - Press `` ` `` (backtick) to hide/show the panel
-- ✕ button to remove it entirely
+- `–` button to minimise; ✕ button to remove entirely
+- Panel is draggable; clamped so it can't be dragged above the viewport top
 
 **Why the browser script, not Python?** GN's API blocks POST requests from datacenter IPs (Replit, VPS, etc.) with a VPN/proxy error. The browser script runs on the user's real IP as a same-origin request, so it's not blocked. GET requests work fine from Python but POSTs (submitting guesses, placing bets) are blocked.
 
