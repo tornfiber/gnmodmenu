@@ -104,6 +104,17 @@
       </div>
       <div class="feature">
         <div class="feat-row">
+          <span class="feat-name">&#128299; Bullets Auto-Buy</span>
+          <div class="feat-right">
+            <span class="timer" id="bull-timer"></span>
+            <span class="status" id="bull-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="bull-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Withdraws exact cost from bank, buys all available stock, then waits for hourly restock.</div>
+      </div>
+      <div class="feature">
+        <div class="feat-row">
           <span class="feat-name">&#128299; Small Crimes</span>
           <div class="feat-right">
             <span class="timer" id="crim-timer"></span>
@@ -132,6 +143,9 @@
   const crimTog   = shadow.getElementById('crim-tog');
   const crimStat  = shadow.getElementById('crim-stat');
   const crimTimer = shadow.getElementById('crim-timer');
+  const bullTog   = shadow.getElementById('bull-tog');
+  const bullStat  = shadow.getElementById('bull-stat');
+  const bullTimer = shadow.getElementById('bull-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -187,7 +201,7 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false };
 
   // Safe Cracker
   async function runSafe() {
@@ -345,6 +359,78 @@
     setStat(crimStat, 'OFF');
   }
 
+  // Bullets Auto-Buy
+  async function runBullets() {
+    log('Bullets Auto-Buy started', 'info');
+    while (!stop.bull) {
+      // 1. Fetch bullet store info
+      const info = await GET('bullets');
+      if (info.type === 'error') {
+        log('ERR: ' + (info.context?.message ?? 'failed to load store'), 'err');
+        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+      }
+      const { stock, price } = info.payload?.purchase ?? {};
+      if (stock == null || price == null) {
+        log('ERR: unexpected bullet store response', 'err');
+        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+      }
+
+      // 2. No stock — wait until next hour boundary
+      if (stock <= 0) {
+        const now = new Date();
+        const msUntilNextHour = ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
+        log(`Out of stock — restock in ${Math.ceil(msUntilNextHour / 1000)}s`, 'warn');
+        setStat(bullStat, 'WAITING');
+        const cancel = startCountdown(bullTimer, msUntilNextHour);
+        await sleep(msUntilNextHour);
+        cancel();
+        setStat(bullStat, 'RUNNING');
+        continue;
+      }
+
+      const totalCost = stock * price;
+      log(`${stock.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
+
+      // 3. Withdraw exact amount from bank
+      log(`Withdrawing $${totalCost.toLocaleString()} from bank...`);
+      const wRes = await POST('bank/withdraw', { amount: totalCost });
+      if (wRes.type === 'error') {
+        log('ERR (withdraw): ' + (wRes.context?.message ?? 'withdrawal failed'), 'err');
+        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+      }
+      log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
+
+      // 4. Purchase bullets
+      log(`Buying ${stock.toLocaleString()} bullets...`);
+      const bRes = await POST('bullets', { amount: stock });
+      if (bRes.type === 'error' || bRes.success === false) {
+        const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
+        // If store ran out between check and buy, note stock is gone
+        if (bRes.error?.code === 'bullets_purchase_stock') {
+          log('ERR (buy): stock ran out before purchase completed', 'err');
+        } else {
+          log('ERR (buy): ' + msg, 'err');
+        }
+        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+      }
+
+      const newStock = bRes.payload?.stock ?? 0;
+      log(`Bought ${stock.toLocaleString()} bullets! Store stock left: ${newStock.toLocaleString()}`, 'good');
+
+      // 5. Wait for next hourly restock
+      const now = new Date();
+      const msUntilNextHour = ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
+      log(`Next restock in ${Math.ceil(msUntilNextHour / 1000)}s`, 'info');
+      setStat(bullStat, 'WAITING');
+      const cancel = startCountdown(bullTimer, msUntilNextHour);
+      await sleep(msUntilNextHour);
+      cancel();
+      setStat(bullStat, 'RUNNING');
+    }
+    log('Bullets Auto-Buy stopped', 'info');
+    setStat(bullStat, 'OFF');
+  }
+
   safeTog.addEventListener('change', () => {
     if (safeTog.checked) { stop.safe = false; setStat(safeStat, 'RUNNING'); runSafe().catch(e => { log('ERR: ' + e.message, 'err'); setStat(safeStat, 'ERROR'); safeTog.checked = false; }); }
     else { stop.safe = true; }
@@ -356,6 +442,10 @@
   crimTog.addEventListener('change', () => {
     if (crimTog.checked) { stop.crim = false; setStat(crimStat, 'RUNNING'); runCrimes().catch(e => { log('ERR: ' + e.message, 'err'); setStat(crimStat, 'ERROR'); crimTog.checked = false; }); }
     else { stop.crim = true; }
+  });
+  bullTog.addEventListener('change', () => {
+    if (bullTog.checked) { stop.bull = false; setStat(bullStat, 'RUNNING'); runBullets().catch(e => { log('ERR: ' + e.message, 'err'); setStat(bullStat, 'ERROR'); bullTog.checked = false; }); }
+    else { stop.bull = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
