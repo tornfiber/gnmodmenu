@@ -217,7 +217,7 @@
         if (att.success) { log(`CRACKED! ${guess} | $${att.holding?.toLocaleString()}`, 'good'); break; }
         if (att.clue === 'up')        { lo = guess + 1; log(`  ^ higher (${lo}-${hi})`); }
         else if (att.clue === 'down') { hi = guess - 1; log(`  v lower  (${lo}-${hi})`); }
-        else { log(`? clue=${att.clue}`, 'warn'); break; }
+        else { log(`No clue returned - safe may have reset, reloading...`, 'warn'); lo = hi + 1; break; }
         await sleep(400);
       }
       if (!stop.safe) await sleep(1000);
