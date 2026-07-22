@@ -50,7 +50,10 @@
   .feat-row{display:flex;align-items:center;justify-content:space-between}
   .feat-name{font-size:13px;font-weight:600;color:#cdd9e5}
   .feat-desc{font-size:10px;color:#4a607a;margin-top:4px;line-height:1.4}
-  .toggle{position:relative;width:40px;height:22px;flex-shrink:0;margin-left:8px}
+  .feat-right{display:flex;align-items:center;gap:6px}
+  .timer{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;min-width:36px;text-align:right;display:none}
+  .timer.active{display:block}
+  .toggle{position:relative;width:40px;height:22px;flex-shrink:0}
   .toggle input{opacity:0;width:0;height:0}
   .slider{position:absolute;inset:0;background:#1e2d4a;border-radius:22px;cursor:pointer;transition:background .2s}
   .slider::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:#4a607a;border-radius:50%;transition:transform .2s,background .2s}
@@ -80,7 +83,8 @@
       <div class="feature">
         <div class="feat-row">
           <span class="feat-name">&#128274; Safe Cracker</span>
-          <div style="display:flex;align-items:center">
+          <div class="feat-right">
+            <span class="timer" id="safe-timer"></span>
             <span class="status" id="safe-stat">OFF</span>
             <label class="toggle"><input type="checkbox" id="safe-tog"><span class="slider"></span></label>
           </div>
@@ -90,7 +94,8 @@
       <div class="feature">
         <div class="feat-row">
           <span class="feat-name">&#128014; Horse Auto-Bet</span>
-          <div style="display:flex;align-items:center">
+          <div class="feat-right">
+            <span class="timer" id="hors-timer"></span>
             <span class="status" id="hors-stat">OFF</span>
             <label class="toggle"><input type="checkbox" id="hors-tog"><span class="slider"></span></label>
           </div>
@@ -104,13 +109,15 @@
     </div>
   </div>`;
 
-  const body$    = shadow.getElementById('body');
-  const titlebar = shadow.getElementById('titlebar');
-  const logEl    = shadow.getElementById('log');
-  const safeStat = shadow.getElementById('safe-stat');
-  const horsStat = shadow.getElementById('hors-stat');
-  const safeTog  = shadow.getElementById('safe-tog');
-  const horsTog  = shadow.getElementById('hors-tog');
+  const body$     = shadow.getElementById('body');
+  const titlebar  = shadow.getElementById('titlebar');
+  const logEl     = shadow.getElementById('log');
+  const safeStat  = shadow.getElementById('safe-stat');
+  const horsStat  = shadow.getElementById('hors-stat');
+  const safeTimer = shadow.getElementById('safe-timer');
+  const horsTimer = shadow.getElementById('hors-timer');
+  const safeTog   = shadow.getElementById('safe-tog');
+  const horsTog   = shadow.getElementById('hors-tog');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -121,6 +128,7 @@
     shadow.getElementById('btn-min').textContent = minimised ? '+' : '\u2013';
   };
 
+  // Logging
   function log(msg, cls = '') {
     const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
     const el = document.createElement('div');
@@ -130,9 +138,32 @@
     logEl.scrollTop = logEl.scrollHeight;
     while (logEl.children.length > 200) logEl.firstChild.remove();
   }
+
   function setStat(el, s) {
     el.textContent = s;
     el.className = 'status' + (s === 'RUNNING' ? ' running' : s === 'WAITING' ? ' waiting' : s === 'ERROR' ? ' error' : '');
+  }
+
+  // Countdown timer — returns a cancel function
+  function startCountdown(timerEl, ms) {
+    const end = Date.now() + ms;
+    timerEl.classList.add('active');
+
+    function fmt(remaining) {
+      const s = Math.max(0, Math.ceil(remaining / 1000));
+      const m = Math.floor(s / 60);
+      const sec = String(s % 60).padStart(2, '0');
+      return m > 0 ? `${m}:${sec}` : `0:${sec}`;
+    }
+
+    timerEl.textContent = fmt(ms);
+    const iv = setInterval(() => {
+      const left = end - Date.now();
+      timerEl.textContent = fmt(left);
+      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; }
+    }, 500);
+
+    return () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; };
   }
 
   // Drag
@@ -169,7 +200,15 @@
           const msg = res.context?.message ?? '';
           if (res.context?.code === 'safe_cracked') { log('Someone cracked it - next safe', 'warn'); break; }
           const wait = parseWait(msg);
-          if (wait) { setStat(safeStat, 'WAITING'); log(`Wait ${wait/1000}s...`, 'warn'); await sleep(wait); setStat(safeStat, 'RUNNING'); n--; continue; }
+          if (wait) {
+            setStat(safeStat, 'WAITING');
+            log(`Cooldown ${wait / 1000}s`, 'warn');
+            const cancel = startCountdown(safeTimer, wait);
+            await sleep(wait);
+            cancel();
+            setStat(safeStat, 'RUNNING');
+            n--; continue;
+          }
           log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
         const att = res.payload?.attempt ?? {}, rng = res.payload?.range;
@@ -196,7 +235,11 @@
       const targets = (list.payload?.races?.items ?? []).filter(r => r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id));
       if (!targets.length) {
         log('No new 3-horse races - retry in 30s');
-        setStat(horsStat, 'WAITING'); await sleep(30000); setStat(horsStat, 'RUNNING'); continue;
+        setStat(horsStat, 'WAITING');
+        const cancel = startCountdown(horsTimer, 30000);
+        await sleep(30000);
+        cancel();
+        setStat(horsStat, 'RUNNING'); continue;
       }
       for (const race of targets) {
         if (stop.hors) break;
@@ -218,7 +261,12 @@
             const msg = res.error?.message ?? res.context?.message ?? '?';
             const wait = parseWait(msg);
             if (wait) {
-              setStat(horsStat, 'WAITING'); log(`  Wait ${wait/1000}s...`, 'warn'); await sleep(wait); setStat(horsStat, 'RUNNING');
+              setStat(horsStat, 'WAITING');
+              log(`  Cooldown ${wait / 1000}s`, 'warn');
+              const cancel = startCountdown(horsTimer, wait);
+              await sleep(wait);
+              cancel();
+              setStat(horsStat, 'RUNNING');
               const r2 = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
               log(r2.success ? `  OK: ${horse.name}` : `  ERR: ${r2.error?.message ?? r2.context?.message}`, r2.success ? 'good' : 'err');
             } else { log(`  ERR: ${msg}`, 'err'); }
