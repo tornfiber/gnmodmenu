@@ -466,8 +466,18 @@
       }
 
       // ── Binary search ──
+      const nullGuesses = new Set(); // numbers server confirmed wrong but gave no direction
       while (lo <= hi && !stop.safe) {
-        const guess = Math.floor((lo + hi) / 2);
+        // Compute midpoint, then step away from any null-clue numbers so we get a real direction
+        let guess = Math.floor((lo + hi) / 2);
+        if (nullGuesses.has(guess)) {
+          let found = false;
+          for (let d = 1; d <= hi - lo; d++) {
+            if (guess - d >= lo && !nullGuesses.has(guess - d)) { guess = guess - d; found = true; break; }
+            if (guess + d <= hi && !nullGuesses.has(guess + d)) { guess = guess + d; found = true; break; }
+          }
+          if (!found) { log('All guesses in range gave null clue — re-fetching safe', 'warn'); break; }
+        }
         n++;
         log(`[${n}] -> ${guess}`);
         const res = await POST('safe', { safe_id, guess: String(guess).padStart(4, '0') });
@@ -507,12 +517,10 @@
         if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); }
         else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); }
         else {
-          // clue:null, success:false — server gave no direction for this guess.
-          // Advance lo past this number so binary search doesn't stall on the same midpoint.
-          log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — skipping, trying upper half`, 'warn');
-          lo = guess + 1;
-          // If that collapses the range, break to re-fetch
-          if (lo > hi) break;
+          // clue:null, success:false — server confirmed this number is wrong but gave no direction.
+          // Record it and let the midpoint picker step to an adjacent number for a real clue.
+          log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — noted, trying adjacent`, 'warn');
+          nullGuesses.add(guess);
         }
         await sleep(400);
       }
