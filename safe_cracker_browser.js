@@ -179,6 +179,9 @@
             </div>
           </div>
           <div class="feat-desc">Deposits your full cash balance to the bank every 10 minutes.</div>
+          <div style="margin-top:6px">
+            <button class="miss-action-btn fulfill" id="depo-now-btn">&#128176; Deposit Now</button>
+          </div>
         </div>
         <div class="feature">
           <div class="feat-row">
@@ -513,58 +516,65 @@
   // ──────────────────────────────────────────────────────────────────────────
 
   // ── Auto-Deposit ──────────────────────────────────────────────────────────
+  // Probe with an obscene amount; the server replies with "you only have $X",
+  // parse X from the error, then deposit that exact amount.
+  async function doDeposit() {
+    const PROBE = 999999999999;
+    const probe = await POST('bank/deposit', { amount: PROBE });
+    if (probe.type !== 'error') {
+      // Somehow succeeded (balance >= probe, unlikely) — log it
+      const deposited = probe.payload?.amount ?? PROBE;
+      log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+      return 'ok';
+    }
+    const msg = probe.context?.message ?? '';
+    // Cooldown / prison checks
+    const wait = parseWait(msg);
+    if (wait !== null) return { cooldown: Math.max(wait, 2000) };
+    if (isPrisonError(msg)) return 'prison';
+    // Parse actual balance from error — "you only have $1,234" or similar
+    const match = msg.match(/[\d,]+/g);
+    const cash = match ? Number(match[match.length - 1].replace(/,/g, '')) : 0;
+    if (!cash || cash <= 0) {
+      // No numbers found — might genuinely be broke, or unexpected error
+      log('Deposit probe: ' + (msg || 'no cash / unexpected error'), 'warn');
+      return 'empty';
+    }
+    log(`Probe says balance $${cash.toLocaleString()} — depositing...`);
+    const res = await POST('bank/deposit', { amount: cash });
+    if (res.type === 'error') {
+      const m2 = res.context?.message ?? '';
+      const w2 = parseWait(m2);
+      if (w2 !== null) return { cooldown: Math.max(w2, 2000) };
+      log('Deposit ERR: ' + (m2 || 'failed'), 'err');
+      return 'err';
+    }
+    const deposited = res.payload?.amount ?? cash;
+    log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+    return 'ok';
+  }
+
   async function runDeposit() {
     log('Auto-Deposit started', 'info');
     while (!stop.depo) {
       setStat(depoStat, 'RUNNING');
-      // Fetch cash balance from character profile first
-      const char = await GET('character');
-      let cash = 0;
-      if (char.type === 'error') {
-        const msg = char.context?.message ?? '';
-        const wait = parseWait(msg);
-        if (wait !== null) {
-          const ms = Math.max(wait, 2000);
-          setStat(depoStat, 'WAITING');
-          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-          const cancel = startCountdown(depoTimer, ms); await sleep(ms); cancel();
-          continue;
-        }
-        if (isPrisonError(msg)) { setStat(depoStat, 'WAITING'); const cancel = startCountdown(depoTimer, 60_000); await sleep(60_000); cancel(); continue; }
-        log('ERR (profile): ' + (msg || 'could not fetch character'), 'err');
-        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
-      } else {
-        const p = char.payload ?? {};
-        // Try common field paths for cash balance
-        cash = p.money ?? p.cash ?? p.character?.money ?? p.character?.cash ?? 0;
-      }
-      if (!cash || cash <= 0) {
-        log('No cash to deposit — retrying in 1m', 'info');
+      const result = await doDeposit();
+      if (result === 'ok' || result === 'empty') {
+        setStat(depoStat, 'WAITING');
+        const cancel = startCountdown(depoTimer, 600_000);
+        await sleep(600_000); cancel();
+        if (!stop.depo) setStat(depoStat, 'RUNNING');
+      } else if (result === 'prison') {
         setStat(depoStat, 'WAITING');
         const cancel = startCountdown(depoTimer, 60_000); await sleep(60_000); cancel();
-        continue;
-      }
-      log(`Balance $${Number(cash).toLocaleString()} — depositing...`);
-      const res = await POST('bank/deposit', { amount: cash });
-      if (res.type === 'error') {
-        const msg = res.context?.message ?? '';
-        const wait = parseWait(msg);
-        if (wait !== null) {
-          const ms = Math.max(wait, 2000);
-          setStat(depoStat, 'WAITING');
-          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-          const cancel = startCountdown(depoTimer, ms); await sleep(ms); cancel();
-          continue;
-        }
-        log('Deposit ERR: ' + msg, 'err');
+      } else if (result?.cooldown) {
+        setStat(depoStat, 'WAITING');
+        log(`Cooldown ${Math.ceil(result.cooldown / 1000)}s`, 'warn');
+        const cancel = startCountdown(depoTimer, result.cooldown); await sleep(result.cooldown); cancel();
       } else {
-        const deposited = res.payload?.amount ?? cash;
-        log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+        // hard error
+        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
       }
-      setStat(depoStat, 'WAITING');
-      const cancel = startCountdown(depoTimer, 600_000);
-      await sleep(600_000); cancel();
-      if (!stop.depo) setStat(depoStat, 'RUNNING');
     }
     log('Auto-Deposit stopped', 'info');
     setStat(depoStat, 'OFF');
@@ -1829,6 +1839,12 @@
   wire(lootTog, lootStat, 'loot', runLooting);
   wire(robTog,  robStat,  'rob',  runRobbery);
   ref('miss-refresh').addEventListener('click', loadMissions);
+  ref('depo-now-btn').addEventListener('click', async () => {
+    const btn = ref('depo-now-btn');
+    btn.disabled = true; btn.textContent = 'Depositing…';
+    await doDeposit();
+    btn.disabled = false; btn.textContent = '💰 Deposit Now';
+  });
 
   log('Ready — press ` to hide/show', 'good');
 })();
