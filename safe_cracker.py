@@ -49,7 +49,10 @@ def submit_guess(key, safe_id, guess, cid=None):
         json={"safe_id": safe_id, "guess": str(guess)},
         headers=headers(key, cid=cid, include_content_type=True),
     )
-    r.raise_for_status()
+    if not r.ok:
+        raise requests.HTTPError(
+            f"HTTP {r.status_code} — {r.text[:500]}", response=r
+        )
     return r.json()
 
 
