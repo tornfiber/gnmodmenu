@@ -227,10 +227,12 @@
           log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
         const att = res.payload?.attempt ?? {}, rng = res.payload?.range;
-        if (rng) { lo = rng[0]; hi = rng[1]; }
+        // Only let the server range NARROW our bounds, never widen them.
+        // Widening would discard progress already made by binary search.
+        if (rng) { lo = Math.max(lo, rng[0]); hi = Math.min(hi, rng[1]); }
         if (att.success) { log(`CRACKED! ${guess} | $${att.holding?.toLocaleString()}`, 'good'); break; }
-        if (att.clue === 'up')        { lo = guess + 1; log(`  ^ higher (${lo}-${hi})`); }
-        else if (att.clue === 'down') { hi = guess - 1; log(`  v lower  (${lo}-${hi})`); }
+        if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); }
+        else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); }
         else { log(`No clue returned - safe may have reset, reloading...`, 'warn'); lo = hi + 1; break; }
         await sleep(400);
       }
