@@ -104,6 +104,17 @@
       </div>
       <div class="feature">
         <div class="feat-row">
+          <span class="feat-name">&#128163; Bomb Defusal</span>
+          <div class="feat-right">
+            <span class="timer" id="bomb-timer"></span>
+            <span class="status" id="bomb-stat">OFF</span>
+            <label class="toggle"><input type="checkbox" id="bomb-tog"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="feat-desc">Reads clues, solves wire order, defuses continuously.</div>
+      </div>
+      <div class="feature">
+        <div class="feat-row">
           <span class="feat-name">&#128299; Bullets Auto-Buy</span>
           <div class="feat-right">
             <span class="timer" id="bull-timer"></span>
@@ -146,6 +157,9 @@
   const bullTog   = shadow.getElementById('bull-tog');
   const bullStat  = shadow.getElementById('bull-stat');
   const bullTimer = shadow.getElementById('bull-timer');
+  const bombTog   = shadow.getElementById('bomb-tog');
+  const bombStat  = shadow.getElementById('bomb-stat');
+  const bombTimer = shadow.getElementById('bomb-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
@@ -201,7 +215,7 @@
   document.addEventListener('mouseup', () => { drag = false; });
   document.addEventListener('keydown', e => { if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none'; });
 
-  const stop = { safe: false, hors: false, crim: false, bull: false };
+  const stop = { safe: false, hors: false, crim: false, bull: false, bomb: false };
 
   // Safe Cracker
   async function runSafe() {
@@ -431,6 +445,169 @@
     setStat(bullStat, 'OFF');
   }
 
+  // Bomb Defusal — constraint solver
+  const WIRES = ['blue', 'red', 'yellow', 'green'];
+  function wirePerms(arr) {
+    if (arr.length <= 1) return [arr.slice()];
+    return arr.flatMap((v, i) =>
+      wirePerms([...arr.slice(0, i), ...arr.slice(i + 1)]).map(p => [v, ...p])
+    );
+  }
+  function parseClues(clues) {
+    // Returns array of constraint functions: (perm: string[]) => boolean
+    // perm is the full 4-wire order being tested
+    const fns = [];
+    for (const raw of clues) {
+      const c = raw.toLowerCase();
+      let m;
+      // "the X wire must be cut immediately after the Y wire"  → pos(X) = pos(Y)+1
+      if ((m = c.match(/the (\w+) wire must be cut immediately after the (\w+) wire/))) {
+        const [, a, b] = m;
+        fns.push(p => p.indexOf(a) === p.indexOf(b) + 1);
+      // "the X wire must be cut immediately before the Y wire" → pos(X)+1 = pos(Y)
+      } else if ((m = c.match(/the (\w+) wire must be cut immediately before the (\w+) wire/))) {
+        const [, a, b] = m;
+        fns.push(p => p.indexOf(b) === p.indexOf(a) + 1);
+      // "the X wire must be cut before the Y wire"
+      } else if ((m = c.match(/the (\w+) wire must be cut before the (\w+) wire/))) {
+        const [, a, b] = m;
+        fns.push(p => p.indexOf(a) < p.indexOf(b));
+      // "the X wire must be cut after the Y wire"
+      } else if ((m = c.match(/the (\w+) wire must be cut after the (\w+) wire/))) {
+        const [, a, b] = m;
+        fns.push(p => p.indexOf(a) > p.indexOf(b));
+      // "the X wire must be cut first"
+      } else if ((m = c.match(/the (\w+) wire must be cut first/))) {
+        const [, a] = m;
+        fns.push(p => p.indexOf(a) === 0);
+      // "the X wire must be cut last"
+      } else if ((m = c.match(/the (\w+) wire must be cut last/))) {
+        const [, a] = m;
+        fns.push(p => p.indexOf(a) === WIRES.length - 1);
+      // "the X wire must not be cut first"
+      } else if ((m = c.match(/the (\w+) wire must not be cut first/))) {
+        const [, a] = m;
+        fns.push(p => p.indexOf(a) !== 0);
+      // "the X wire must not be cut last"
+      } else if ((m = c.match(/the (\w+) wire must not be cut last/))) {
+        const [, a] = m;
+        fns.push(p => p.indexOf(a) !== WIRES.length - 1);
+      } else {
+        log(`Unrecognized clue: "${raw}"`, 'warn');
+      }
+    }
+    return fns;
+  }
+  function solveBomb(clues, snipped) {
+    const constraints = parseClues(clues);
+    const all = wirePerms(WIRES);
+    // Valid full orderings that satisfy all constraints AND have snipped wires appearing before unsnipped ones
+    const valid = all.filter(p => {
+      if (!constraints.every(fn => fn(p))) return false;
+      // Snipped wires must occupy the first N slots in the full ordering
+      const snippedPositions = snipped.map(w => p.indexOf(w));
+      const unsnippedPositions = WIRES.filter(w => !snipped.includes(w)).map(w => p.indexOf(w));
+      return snippedPositions.every(sp => unsnippedPositions.every(up => sp < up));
+    });
+    return valid;
+  }
+
+  async function runBomb() {
+    log('Bomb Defusal started', 'info');
+    while (!stop.bomb) {
+      // 1. Fetch current bomb
+      const init = await GET('bomb');
+      if (init.type === 'error') {
+        log('ERR: ' + (init.context?.message ?? 'failed to load bomb'), 'err');
+        bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+      }
+      let attempt = init.payload;
+      let { clues = [], wires_snipped: snipped = [] } = attempt;
+
+      if (!clues.length) {
+        log('No clues returned — cannot solve', 'err');
+        bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+      }
+
+      log(`Clues: ${clues.map((c, i) => `${i + 1}) ${c}`).join(' | ')}`, 'info');
+
+      // 2. Solve
+      const solutions = solveBomb(clues, snipped);
+      if (!solutions.length) {
+        log('No valid wire order found — clue(s) may be unrecognized', 'err');
+        bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+      }
+      if (solutions.length > 1) {
+        log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
+      } else {
+        log(`Order: ${solutions[0].join(' → ')}`, 'info');
+      }
+      const order = solutions[0];
+
+      // 3. Cut wires in solved order (skip already snipped)
+      let defused = false;
+      for (const wire of order) {
+        if (stop.bomb) break;
+        if (snipped.includes(wire)) continue;
+
+        log(`Cutting ${wire}...`);
+        const res = await POST('bomb', { wire });
+        const p = res.payload ?? {};
+
+        if (p.success) {
+          log(`DEFUSED! +$${p.money?.toLocaleString() ?? '?'}`, 'good');
+          defused = true;
+          break;
+        } else if (p.success === false) {
+          // Wrong wire — bomb exploded. Server returns new bomb state.
+          log(`Wrong wire (${wire})! Bomb exploded — resolving new bomb`, 'warn');
+          snipped = p.wires_snipped ?? [];
+          clues = p.clues ?? clues;
+          const newSols = solveBomb(clues, snipped);
+          if (!newSols.length) {
+            log('Cannot solve new bomb — stopping', 'err');
+            bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+          }
+          log(`New order: ${newSols[0].join(' → ')}`, 'info');
+          // Restart inner loop with new solution
+          for (const w2 of newSols[0]) {
+            if (stop.bomb) break;
+            if ((p.wires_snipped ?? []).includes(w2)) continue;
+            log(`Cutting ${w2}...`);
+            const r2 = await POST('bomb', { wire: w2 });
+            const p2 = r2.payload ?? {};
+            if (p2.success) { log(`DEFUSED! +$${p2.money?.toLocaleString() ?? '?'}`, 'good'); defused = true; break; }
+            if (p2.success === false) { log(`Wrong again (${w2}) — restarting outer loop`, 'warn'); break; }
+            const wait2 = parseWait(r2.context?.message ?? '');
+            if (wait2) { setStat(bombStat, 'WAITING'); const cx = startCountdown(bombTimer, Math.max(wait2, 2000)); await sleep(Math.max(wait2, 2000)); cx(); setStat(bombStat, 'RUNNING'); }
+            await sleep(400);
+          }
+          break;
+        } else {
+          // Rate limit or other error
+          const msg = res.context?.message ?? res.error?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(bombStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(bombTimer, ms);
+            await sleep(ms);
+            cancel();
+            setStat(bombStat, 'RUNNING');
+            continue; // retry same wire
+          }
+          log('ERR: ' + (msg || 'unknown'), 'err');
+          bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+        }
+        await sleep(400);
+      }
+      if (!stop.bomb) await sleep(1000);
+    }
+    log('Bomb Defusal stopped', 'info');
+    setStat(bombStat, 'OFF');
+  }
+
   safeTog.addEventListener('change', () => {
     if (safeTog.checked) { stop.safe = false; setStat(safeStat, 'RUNNING'); runSafe().catch(e => { log('ERR: ' + e.message, 'err'); setStat(safeStat, 'ERROR'); safeTog.checked = false; }); }
     else { stop.safe = true; }
@@ -446,6 +623,10 @@
   bullTog.addEventListener('change', () => {
     if (bullTog.checked) { stop.bull = false; setStat(bullStat, 'RUNNING'); runBullets().catch(e => { log('ERR: ' + e.message, 'err'); setStat(bullStat, 'ERROR'); bullTog.checked = false; }); }
     else { stop.bull = true; }
+  });
+  bombTog.addEventListener('change', () => {
+    if (bombTog.checked) { stop.bomb = false; setStat(bombStat, 'RUNNING'); runBomb().catch(e => { log('ERR: ' + e.message, 'err'); setStat(bombStat, 'ERROR'); bombTog.checked = false; }); }
+    else { stop.bomb = true; }
   });
 
   log('Ready - press ` to hide/show', 'good');
