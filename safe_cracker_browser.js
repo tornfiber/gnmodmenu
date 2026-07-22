@@ -563,11 +563,15 @@
     setStat(extoStat, 'OFF');
   }
 
-  // Police Chase — keep driving until escape chance > 50%, then abandon
+  // Police Chase
+  // The server returns all escape-chance steps upfront in payload.reference
+  // (colon-separated, e.g. "20:35:55:70"). Driving is a client-side counter —
+  // no API call per step. We find the first step where chance > 50% and
+  // POST chase/complete with the remaining units at that point.
   async function runPoliceChase() {
     log('Police Chase started', 'info');
     while (!stop.poli) {
-      const data = await GET('police');
+      const data = await GET('chase');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
         const wait = parseWait(msg);
@@ -581,14 +585,12 @@
           setStat(poliStat, 'RUNNING');
           continue;
         }
-        log('ERR: ' + (msg || 'failed to load chase state'), 'err');
+        log('ERR: ' + (msg || 'failed to load chase'), 'err');
         poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
       }
 
       const p = data.payload ?? {};
-
-      // No active chase — nothing to do, poll again shortly
-      if (!p.active) {
+      if (!p.reference) {
         log('No active chase — waiting 15s', 'info');
         setStat(poliStat, 'WAITING');
         const cancel = startCountdown(poliTimer, 15000);
@@ -598,58 +600,39 @@
         continue;
       }
 
-      const chance = p.chance ?? p.escape_chance ?? p.success_chance ?? 0;
-      log(`Chase active — escape chance: ${chance}%`);
+      // Parse the chance sequence and find the best step to complete at
+      const chances     = p.reference.split(':').map(Number);
+      const unitsStart  = p.units_start ?? chances.length;
+      // Pick first step where chance > 50, or last step if none qualifies
+      let step = chances.findIndex(c => c > 50);
+      if (step === -1) step = chances.length - 1;
+      const unitsLeft = unitsStart - step;
 
-      if (chance > 50) {
-        // Good odds — abandon the vehicle
-        log(`Chance ${chance}% > 50% — abandoning vehicle...`);
-        const res = await POST('police', { action: 'abandon' });
-        const rp = res.payload ?? {};
-        if (res.type === 'error') {
-          const msg = res.context?.message ?? '';
-          const wait = parseWait(msg);
-          if (wait !== null) {
-            const ms = Math.max(wait, 2000);
-            setStat(poliStat, 'WAITING');
-            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-            const cancel = startCountdown(poliTimer, ms);
-            await sleep(ms);
-            cancel();
-            setStat(poliStat, 'RUNNING');
-          } else {
-            log('ERR (abandon): ' + (msg || 'unknown'), 'err');
-            poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
-          }
-        } else if (rp.success) {
-          log(`Escaped! +$${rp.money?.toLocaleString() ?? '?'}`, 'good');
-        } else {
-          log('Abandoned — ' + (rp.message ?? 'done'), 'good');
+      log(`Chase: steps [${chances.join('%, ')}%] — completing at step ${step} (chance ${chances[step]}%, units left ${unitsLeft})`);
+
+      const res = await POST('chase/complete', { units: unitsLeft });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(poliStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(poliTimer, ms);
+          await sleep(ms);
+          cancel();
+          setStat(poliStat, 'RUNNING');
+          continue;
         }
+        log('ERR (complete): ' + (msg || 'unknown'), 'err');
+        poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+      }
+
+      const rp = res.payload ?? {};
+      if (rp.success) {
+        log(`Escaped! +${rp.units ?? '?'} units`, 'good');
       } else {
-        // Below threshold — keep driving to improve odds
-        log(`Chance ${chance}% ≤ 50% — driving...`);
-        const res = await POST('police', { action: 'drive' });
-        if (res.type === 'error') {
-          const msg = res.context?.message ?? '';
-          const wait = parseWait(msg);
-          if (wait !== null) {
-            const ms = Math.max(wait, 2000);
-            setStat(poliStat, 'WAITING');
-            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-            const cancel = startCountdown(poliTimer, ms);
-            await sleep(ms);
-            cancel();
-            setStat(poliStat, 'RUNNING');
-          } else {
-            log('ERR (drive): ' + (msg || 'unknown'), 'err');
-            poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
-          }
-        } else {
-          const np = res.payload ?? {};
-          const newChance = np.chance ?? np.escape_chance ?? np.success_chance ?? chance;
-          log(`Drove — new chance: ${newChance}%`);
-        }
+        log('Chase complete — ' + (rp.message ?? 'done'), 'warn');
       }
 
       await sleep(500);
