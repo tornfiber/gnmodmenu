@@ -1907,8 +1907,8 @@
   //
   // Priority rules:
   //  1. Any car with value >= 750 000 → pick the most expensive one.
-  //  2. Dodge Viper SRT (kept regardless of value).
-  //  3. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
+  //  2. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
+  //  3. Dodge Viper SRT (kept regardless of value).
   //  4. Highest-chance car; if that chance >= 90% skip it and try the next,
   //     continuing until below 90%. If all are >= 90%, pick the most expensive.
   //     Tie-break on chance → most expensive wins.
@@ -1929,15 +1929,15 @@
       return expensive.reduce((best, v) => val(v) > val(best) ? v : best);
     }
 
-    // Priority 2: Dodge Viper SRT
-    const viper = vehicles.find(v => v.name?.toLowerCase().includes(VT_VIPER));
-    if (viper) return viper;
-
-    // Priority 3: named priority vans in order
+    // Priority 2: named priority vans in order
     for (const vanKey of VT_PRIORITY_VANS) {
       const match = vehicles.find(v => v.name?.toLowerCase().includes(vanKey));
       if (match) return match;
     }
+
+    // Priority 3: Dodge Viper SRT
+    const viper = vehicles.find(v => v.name?.toLowerCase().includes(VT_VIPER));
+    if (viper) return viper;
 
     // Priority 4: highest chance, skipping >= 90%; tie-break by value
     const sorted = [...vehicles].sort((a, b) => {
