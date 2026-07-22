@@ -206,17 +206,6 @@
           </div>
           <div class="feat-desc">Claims all free &amp; bonus scratch cards, then waits for midnight refill.</div>
         </div>
-        <div class="feature">
-          <div class="feat-row">
-            <span class="feat-name">&#128142; Jewels Deposit</span>
-            <div class="feat-right">
-              <span class="timer" id="jewl-timer"></span>
-              <span class="status" id="jewl-stat">OFF</span>
-              <label class="toggle"><input type="checkbox" id="jewl-tog"><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="feat-desc">Deposits 25 jewels to the bank every 10 minutes.</div>
-        </div>
       </div>
 
       <!-- ── CRIME TAB ── -->
@@ -428,7 +417,6 @@
   const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
   const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
-  const jewlStat  = ref('jewl-stat'),  jewlTimer = ref('jewl-timer'),  jewlTog  = ref('jewl-tog');
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
@@ -550,7 +538,7 @@
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    jewl: false, vtft: false, exch: false,
+    vtft: false, exch: false,
   };
   let paused = false;
 
@@ -1720,6 +1708,16 @@
             await startMission(m);
           };
           btnRow.appendChild(btn);
+        } else if (m._canClaim) {
+          // Jewelry mission — items supplied, waiting for manual claim
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn start';
+          btn.textContent = '🎯 Claim Mission';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Claiming…';
+            await claimMission(m);
+          };
+          btnRow.appendChild(btn);
         } else {
           // In progress — Fulfill button
           const btn = document.createElement('button');
@@ -1852,10 +1850,15 @@
       await sleep(400);
     }
 
-    // Try to claim
+    // Try to claim — Jewelry missions stop here and hand off to the user
     const rechk = await GET(`missions/${attemptId}`);
     const fresh = rechk.type === 'error' ? mission : (rechk.payload ?? mission);
-    if (fresh.can_claim) {
+    const isJewelry = /jewel/i.test(m.name);
+    if (fresh.can_claim && isJewelry) {
+      log(`${m.name} — items supplied. Click "Claim Mission" when ready.`, 'info');
+      m._canClaim = true;
+      renderMissionList(_cachedMissions);
+    } else if (fresh.can_claim) {
       log(`Claiming: ${m.name}…`);
       const claimRes = await POST(`missions/${attemptId}/claim`, {});
       if (claimRes.type === 'error') {
@@ -1863,45 +1866,25 @@
       } else {
         log(`Claimed: ${m.name}! Reward: ${fresh.current_reward ?? 'done'}`, 'good');
       }
+      await loadMissions();
     } else {
       log(`${m.name} — not yet claimable; some stages may need manual steps`, 'warn');
+      await loadMissions();
     }
-    await loadMissions();
   }
 
-  // ── Jewels Deposit ────────────────────────────────────────────────────────
-  // Always deposits exactly 25 jewels to the bank every 10 minutes.
-  async function runJewels() {
-    log('Jewels Deposit started', 'info');
-    while (!stop.jewl) {
-      setStat(jewlStat, 'RUNNING');
-      const res = await POST('bank/deposit', { amount: 25, asset: 'jewels' });
-      if (res.type === 'error') {
-        const msg = res.context?.message ?? '';
-        const wait = parseWait(msg);
-        if (wait !== null) {
-          const ms = Math.max(wait, 2000);
-          setStat(jewlStat, 'WAITING');
-          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-          const cancel = startCountdown(jewlTimer, ms); await sleep(ms); cancel();
-          setStat(jewlStat, 'RUNNING'); continue;
-        }
-        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(jewlStat, 'WAITING'); const cancel = startCountdown(jewlTimer, 60_000); await sleep(60_000); cancel(); setStat(jewlStat, 'RUNNING'); continue; }
-        log('Jewels deposit ERR: ' + (msg || 'failed'), 'err');
-        // Not fatal — could just be empty; wait 10 min and retry
-        setStat(jewlStat, 'WAITING');
-        const cancel = startCountdown(jewlTimer, 600_000); await sleep(600_000); cancel();
-        if (!stop.jewl) setStat(jewlStat, 'RUNNING');
-      } else {
-        const deposited = res.payload?.amount ?? 25;
-        log(`Deposited ${deposited} jewels`, 'good');
-        setStat(jewlStat, 'WAITING');
-        const cancel = startCountdown(jewlTimer, 600_000); await sleep(600_000); cancel();
-        if (!stop.jewl) setStat(jewlStat, 'RUNNING');
-      }
+  async function claimMission(m) {
+    const attemptId = m.attempt_id;
+    if (!attemptId) { log('No attempt ID to claim', 'warn'); await loadMissions(); return; }
+    log(`Claiming: ${m.name}…`);
+    const claimRes = await POST(`missions/${attemptId}/claim`, {});
+    if (claimRes.type === 'error') {
+      log(`Claim ERR: ${claimRes.context?.message ?? 'failed'}`, 'warn');
+    } else {
+      log(`Claimed: ${m.name}!`, 'good');
     }
-    log('Jewels Deposit stopped', 'info');
-    setStat(jewlStat, 'OFF');
+    m._canClaim = false;
+    await loadMissions();
   }
 
   // ── Vehicle Theft ─────────────────────────────────────────────────────────
@@ -2107,7 +2090,6 @@
   wire(frauTog, frauStat, 'frau', runFraud);
   wire(lootTog, lootStat, 'loot', runLooting);
   wire(robTog,  robStat,  'rob',  runRobbery);
-  wire(jewlTog, jewlStat, 'jewl', runJewels);
   wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
   wire(exchTog, exchStat, 'exch', runExchange);
   ref('miss-refresh').addEventListener('click', loadMissions);
