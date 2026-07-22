@@ -1123,6 +1123,13 @@
   }
 
   // ── Scratch & Win ─────────────────────────────────────────────────────────
+  async function scratchClaimCard(c) {
+    if (!c?.id) { log('No card id to claim', 'warn'); return; }
+    const cr = await POST(`scratch/${c.id}/claim`);
+    if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
+    else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
+  }
+
   async function runScratch() {
     log('Scratch & Win started', 'info');
     while (!stop.scra) {
@@ -1131,7 +1138,7 @@
         const msg = info.context?.message ?? '';
         const wait = parseWait(msg);
         if (wait !== null) {
-          const ms = Math.max(wait * 1000, 2000);
+          const ms = Math.max(wait, 2000);
           setStat(scraStat, 'WAITING');
           log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
           const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
@@ -1143,20 +1150,14 @@
       }
       let { available = 0, available_bonus = 0, card } = info.payload ?? {};
       log(`Cards: ${available} free, ${available_bonus} bonus`, 'info');
-      async function claimCard(c) {
-        if (!c?.id) { log('No card id to claim', 'warn'); return; }
-        const cr = await POST(`scratch/${c.id}/claim`);
-        if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
-        else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
-      }
-      if (card?.id) { log('Claiming existing card...', 'info'); await claimCard(card); await sleep(400); }
+      if (card?.id) { log('Claiming existing card...', 'info'); await scratchClaimCard(card); await sleep(400); }
       while (available > 0 && !stop.scra) {
         const res = await POST('scratch');
         if (res.type === 'error') {
           const msg = res.context?.message ?? '';
           const wait = parseWait(msg);
           if (wait !== null) {
-            const ms = Math.max(wait * 1000, 2000);
+            const ms = Math.max(wait, 2000);
             setStat(scraStat, 'WAITING');
             log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
             const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
@@ -1165,16 +1166,17 @@
           log('ERR (scratch): ' + (msg || 'unknown'), 'err'); break;
         }
         available--;
-        await claimCard(res.payload);
+        await scratchClaimCard(res.payload);
         await sleep(600);
       }
+      if (available_bonus > 0) log(`Scratching ${available_bonus} bonus card(s)...`, 'info');
       while (available_bonus > 0 && !stop.scra) {
         const res = await POST('scratch/bonus');
         if (res.type === 'error') {
           const msg = res.context?.message ?? '';
           const wait = parseWait(msg);
           if (wait !== null) {
-            const ms = Math.max(wait * 1000, 2000);
+            const ms = Math.max(wait, 2000);
             setStat(scraStat, 'WAITING');
             log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
             const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
@@ -1183,7 +1185,7 @@
           log('ERR (bonus): ' + (msg || 'unknown'), 'err'); break;
         }
         available_bonus--;
-        await claimCard(res.payload);
+        await scratchClaimCard(res.payload);
         await sleep(600);
       }
       if (!stop.scra) {
