@@ -1,0 +1,200 @@
+[17:35:14] Wrong wire (blue)! Bomb exploded
+[17:35:14] 4 possible orders — using first: blue → red → yellow → green
+[17:35:14] Cutting yellow...
+[17:35:14] Cooldown 299s
+[17:35:25] Attempting: Pickpocket wallets on the underground (3%)
+[17:35:26] Pickpocket wallets on the underground → 3%
+[17:35:27] Attempting: Pickpocket wallets on the underground (3%)
+[17:35:27] Cooldown 28s
+[17:35:57] Attempting: Pickpocket wallets on the underground (3%)
+[17:35:58] Pickpocket wallets on the underground → 3%
+[17:36:00] Attempting: Pickpocket wallets on the underground (3%)
+[17:36:01] Cooldown 26s
+[17:36:06] Busting Willie Valentino (70% chance)...
+[17:36:07] Busted Willie Valentino! +XP
+[17:36:09] Busting Louis Alo (70% chance)...
+[17:36:10] Cooldown 26s
+[17:36:29] Attempting: Pickpocket wallets on the underground (3%)
+[17:36:30] Pickpocket wallets on the underground → 3%
+[17:36:32] Attempting: Pickpocket wallets on the underground (3%)
+[17:36:33] Cooldown 26s
+[17:36:38] Busting Vincent the Fixer (47% chance)...
+[17:36:39] Busted Vincent the Fixer! +XP
+[17:36:41] Busting Daniel Barrow (28% chance)...
+[17:36:42] Cooldown 26s
+[17:37:01] Attempting: Pickpocket wallets on the underground (3%)
+[17:37:02] Pickpocket wallets on the underground → 3%
+[17:37:04] Attempting: Pickpocket wallets on the underground (3%)
+[17:37:05] Cooldown 26s
+[17:37:09] Busting Sindy Stefano (34% chance)...
+[17:37:10] Failed to bust Sindy Stefano
+[17:37:12] Busting Sindy Stefano (34% chance)...
+[17:37:13] You are in prison — retrying in 60s
+[17:37:16] Fraud stage: Benefits Fraud | current chance: 77%
+[17:37:16] Attempting fraud (chance: 77%)...
+[17:37:17] In prison — retrying in 60s
+[17:37:33] Attempting: Pickpocket wallets on the underground (3%)
+[17:37:34] In prison — retrying in 60s
+[17:38:15] Busting Louis the Gun (47% chance)...
+[17:38:16] You are in prison — retrying in 60s
+[17:38:19] Fraud stage: Benefits Fraud | current chance: 77%
+[17:38:19] Attempting fraud (chance: 77%)...
+[17:38:20] FRAUD SUCCESS! Earned $15,400
+[17:38:21] Fraud stage: Benefits Fraud | current chance: 0%
+[17:38:21] Planning Benefits Fraud (0% → need 70%)...
+[17:38:22] Cooldown 297s
+[17:38:31] Chase: [1%, 7%, -, 12%, 16%, -, -, 25%, -, -, 32%, 37%, -, 42%, 46%] — step 13 (42%, units left 2)
+[17:38:32] Chase complete — done
+[17:38:33] Chase: [1%, 6%, -, 13%, -, -, 25%, -, 30%, 35%, 38%, -, 41%, 47%, -] — step 12 (41%, units left 3)
+[17:38:34] Cooldown 297s
+[17:38:35] Attempting: Pickpocket wallets on the underground (3%)
+[17:38:36] Pickpocket wallets on the underground → 4%
+[17:38:37] Attempting: Pickpocket wallets on the underground (4%)
+[17:38:37] Cooldown 27s
+[17:39:05] Attempting: Pickpocket wallets on the underground (4%)
+[17:39:06] Pickpocket wallets on the underground → 4%
+[17:39:07] Attempting: Pickpocket wallets on the underground (4%)
+[17:39:07] Cooldown 27s
+[17:39:17] Busting Michele Barrow (47% chance)...
+[17:39:18] Failed to bust Michele Barrow
+[17:39:19] Busting Michele Barrow (48% chance)...
+[17:39:20] Cooldown 27s
+[17:39:27] Fetching safe...
+[17:39:28] Same safe #81156 | $668,922 | keeping 1581-1599
+[17:39:28] [11] -> 1590
+[17:39:29] No clue for 1590 (raw: {"attempt":{"character_id":1269518,"guess":"1590","money_family":null,"clue":null,"location_id":7,"holding":668958,"success":false,"wait_until":"2026-07-22T21:4) — noted, trying adjacent
+[17:39:29] [12] -> 1589
+[17:39:30] Cooldown 298s — will re-fetch safe then retry
+[17:39:32] Looting: [Kitchen Towel, Neon Underglow, Handbag] | chance: 71%
+[17:39:33] Loot attempt complete! Items taken: Kitchen Towel, Neon Underglow, Handbag
+[17:39:34] Looting: [Racing Decals, Smartphone] | chance: 81%
+[17:39:35] Cooldown 297s
+[17:39:35] Attempting: Pickpocket wallets on the underground (4%)
+[17:39:36] Pickpocket wallets on the underground → 4%
+[17:39:37] Attempting: Pickpocket wallets on the underground (4%)
+[17:39:38] Cooldown 27s
+[17:39:47] Busting Giuseppe the Mechani (28% chance)...
+[17:39:48] Failed to bust Giuseppe the Mechani
+[17:39:49] Busting Daniel Alfredo (90% chance)...
+[17:39:50] Cooldown 27s
+[17:40:05] Attempting: Pickpocket wallets on the underground (4%)
+[17:40:06] Pickpocket wallets on the underground → 4%
+[17:40:07] Attempting: Pickpocket wallets on the underground (4%)
+[17:40:08] Cooldown 27s
+[17:40:14] Unexpected bomb response for yellow
+[17:40:14] Cutting green...
+[17:40:15] Wrong wire (green)! Bomb exploded
+[17:40:15] 2 possible orders — using first: yellow → green → blue → red
+[17:40:15] Cutting blue...
+[17:40:16] Cooldown 298s
+[17:40:17] Busting Tony Barrow (26% chance)...
+[17:40:18] Busted Tony Barrow! +XP
+[17:40:18] Extorting Vsk1 (money hidden — random pick)...
+[17:40:19] Vsk1 refused — waiting for list reset
+[17:40:20] Busting Sindy Stefano (72% chance)...
+[17:40:20] Extorting Juanjukita (money hidden — random pick)...
+[17:40:21] Cooldown 26s
+[17:40:22] Cooldown 176s
+[17:40:36] Attempting: Pickpocket wallets on the underground (4%)
+[17:40:37] Pickpocket wallets on the underground → 4%
+[17:40:38] Attempting: Pickpocket wallets on the underground (4%)
+[17:40:38] Cooldown 27s
+[17:40:48] Busting Willie the Mechanic (90% chance)...
+[17:40:48] Busted Willie the Mechanic! +XP
+[17:40:50] Busting Anthony Stefano (35% chance)...
+[17:40:50] Cooldown 27s
+[17:41:07] Attempting: Pickpocket wallets on the underground (4%)
+[17:41:08] Pickpocket wallets on the underground → 5%
+[17:41:10] Attempting: Pickpocket wallets on the underground (5%)
+[17:41:11] Cooldown 26s
+[17:41:19] Busting Mario Leathernuts (39% chance)...
+[17:41:20] Failed to bust Mario Leathernuts
+[17:41:22] Busting Jackie Fabiano (35% chance)...
+[17:41:23] Cooldown 26s
+[17:41:39] Attempting: Pickpocket wallets on the underground (5%)
+[17:41:40] Pickpocket wallets on the underground → 5%
+[17:41:42] Attempting: Pickpocket wallets on the underground (5%)
+[17:41:43] Cooldown 26s
+[17:41:51] Busting Giuseppe Alfredo (39% chance)...
+[17:41:52] You are in prison — retrying in 60s
+[17:42:10] Attempting: Pickpocket wallets on the underground (5%)
+[17:42:11] Pickpocket wallets on the underground → 5%
+[17:42:12] Attempting: Pickpocket wallets on the underground (5%)
+[17:42:13] Cooldown 27s
+[17:42:40] Attempting: Pickpocket wallets on the underground (5%)
+[17:42:41] Pickpocket wallets on the underground → 5%
+[17:42:42] Attempting: Pickpocket wallets on the underground (5%)
+[17:42:42] Cooldown 27s
+[17:42:53] Busting Anthony Miranda (90% chance)...
+[17:42:54] Busted Anthony Miranda! +XP
+[17:42:55] Busting Vincent Alo (30% chance)...
+[17:42:56] Cooldown 27s
+[17:43:10] Attempting: Pickpocket wallets on the underground (5%)
+[17:43:11] Pickpocket wallets on the underground → 6%
+[17:43:12] Attempting: Pickpocket wallets on the underground (6%)
+[17:43:12] Cooldown 27s
+[17:43:19] Extorting kingvon6754 (money hidden — random pick)...
+[17:43:19] Planning Benefits Fraud (0% → need 70%)...
+[17:43:19] In prison — retrying in 60s
+[17:43:20] In prison — retrying in 60s
+[17:43:23] Busting Alice the Mechanic (32% chance)...
+[17:43:24] Failed to bust Alice the Mechanic
+[17:43:25] Busting Vincent Miranda (90% chance)...
+[17:43:26] Cooldown 27s
+[17:43:31] Chase: [1%, 6%, -, 13%, -, -, 25%, -, 30%, 35%, 38%, -, 41%, 47%, -] — step 12 (41%, units left 3)
+[17:43:32] Escaped! +3 units
+[17:43:33] Chase: [1%, 4%, 8%, -, 14%, -, 21%, 27%, -, 30%, 34%, -, 40%, 44%, -] — step 13 (44%, units left 2)
+[17:43:34] Cooldown 297s
+[17:43:40] Attempting: Pickpocket wallets on the underground (6%)
+[17:43:41] Pickpocket wallets on the underground → 6%
+[17:43:42] Attempting: Pickpocket wallets on the underground (6%)
+[17:43:42] Cooldown 27s
+[17:43:54] Busting Giuseppe Leathernuts (49% chance)...
+[17:43:54] Failed to bust Giuseppe Leathernuts
+[17:43:56] Busting Sindy Valentino (39% chance)...
+[17:43:56] Cooldown 26s
+[17:44:10] Attempting: Pickpocket wallets on the underground (6%)
+[17:44:11] Pickpocket wallets on the underground → 6%
+[17:44:12] Attempting: Pickpocket wallets on the underground (6%)
+[17:44:12] Cooldown 27s
+[17:44:20] Attempting fraud (chance: 0%)...
+[17:44:20] Extorting Decent (money hidden — random pick)...
+[17:44:21] Fraud attempt failed — replanning
+[17:44:21] Decent refused — waiting for list reset
+[17:44:22] Fraud stage: Benefits Fraud | current chance: 0%
+[17:44:22] Planning Benefits Fraud (0% → need 70%)...
+[17:44:23] Extorting Azenort (money hidden — random pick)...
+[17:44:23]   → chance now 11%
+[17:44:24] Planning Benefits Fraud (11% → need 70%)...
+[17:44:24] Busting Louis the Fixer (32% chance)...
+[17:44:25] Cooldown 325s
+[17:44:25] Cooldown 298s
+[17:44:26] You are in prison — retrying in 60s
+[17:44:29] Fetching safe...
+[17:44:29] Same safe #81156 | $679,498 | keeping 1581-1599
+[17:44:29] [13] -> 1590
+[17:44:30]   v lower  (1581-1589)
+[17:44:30] [14] -> 1585
+[17:44:31] Cooldown 298s — will re-fetch safe then retry
+[17:44:32] Looting: [Racing Decals, Smartphone] | chance: 81%
+[17:44:33] Loot attempt complete! Items taken: Racing Decals, Smartphone
+[17:44:34] Looting: [Brass Knuckles, Handbag] | chance: 75%
+[17:44:35] Cooldown 297s
+[17:44:40] Attempting: Pickpocket wallets on the underground (6%)
+[17:44:41] Pickpocket wallets on the underground → 6%
+[17:44:42] Attempting: Pickpocket wallets on the underground (6%)
+[17:44:42] Cooldown 28s
+[17:45:11] Attempting: Pickpocket wallets on the underground (6%)
+[17:45:11] Pickpocket wallets on the underground → 6%
+[17:45:13] Attempting: Pickpocket wallets on the underground (6%)
+[17:45:13] Cooldown 28s
+[17:45:14] Wrong wire (blue)! Bomb exploded
+[17:45:14] 2 possible orders — using first: blue → yellow → green → red
+[17:45:14] Cutting yellow...
+[17:45:15] Cooldown 299s
+[17:45:26] Busting Michele Gigante (32% chance)...
+[17:45:27] You are in prison — retrying in 60s
+[17:45:42] Attempting: Pickpocket wallets on the underground (6%)
+[17:45:42] Pickpocket wallets on the underground → 7%
+[17:45:43] Attempting: Pickpocket wallets on the underground (7%)
+[17:45:44] Cooldown 28s

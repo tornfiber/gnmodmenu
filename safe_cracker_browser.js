@@ -576,6 +576,7 @@
   async function runSafe() {
     log('Safe Cracker started', 'info');
     let knownId = null, lo = 0, hi = 9999, n = 0;
+    const nullGuesses = new Set(); // persists across cooldown re-fetches; cleared only on new safe
 
     while (!stop.safe) {
       // ── Fetch current safe state ──
@@ -594,6 +595,7 @@
         knownId = safe_id;
         lo = range?.[0] ?? 0;
         hi = range?.[1] ?? 9999;
+        nullGuesses.clear();
         for (const a of last_attempts) {
           const g = Number(a.guess);
           if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
@@ -608,7 +610,6 @@
       }
 
       // ── Binary search ──
-      const nullGuesses = new Set(); // numbers server confirmed wrong but gave no direction
       while (lo <= hi && !stop.safe) {
         // Compute midpoint, then step away from any null-clue numbers so we get a real direction
         let guess = Math.floor((lo + hi) / 2);
