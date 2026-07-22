@@ -1,20 +1,19 @@
 /**
  * Gangster Nation — Mod Menu
  * Paste into DevTools console while on gangsternation.net
- * Press  `  (backtick) to show/hide the panel.
+ * Press ` (backtick) to show/hide the panel at any time.
  */
 (() => {
   if (document.getElementById('gn-mod-host')) {
     document.getElementById('gn-mod-host').remove();
-    return; // toggle off if already injected
+    return;
   }
 
-  // ── Credentials ────────────────────────────────────────────────────────
   const key = localStorage.getItem('gn-session-key');
   const cid = localStorage.getItem('gn-cid');
   if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
 
-  // ── API ────────────────────────────────────────────────────────────────
+  // ── API helpers ──────────────────────────────────────────────────────────
   const API = 'https://www.gangsternation.net/api';
 
   function hdrs(body = false) {
@@ -31,23 +30,17 @@
     return h;
   }
 
-  async function GET(path) {
-    const r = await fetch(`${API}/${path}`, { headers: hdrs() });
-    return r.json();
-  }
-  async function POST(path, data) {
-    const r = await fetch(`${API}/${path}`, {
-      method: 'POST', headers: hdrs(true), body: JSON.stringify(data),
-    });
-    return r.json();
-  }
+  const GET  = path => fetch(`${API}/${path}`, { headers: hdrs() }).then(r => r.json());
+  const POST = (path, data) => fetch(`${API}/${path}`, {
+    method: 'POST', headers: hdrs(true), body: JSON.stringify(data),
+  }).then(r => r.json());
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function parseWait(msg = '') {
     const m = msg.match(/(\d+)\s*second/);
     return m ? parseInt(m[1], 10) * 1000 : null;
   }
 
-  // ── UI shell (Shadow DOM) ───────────────────────────────────────────────
+  // ── Inject panel (Shadow DOM keeps game CSS away) ────────────────────────
   const host = document.createElement('div');
   host.id = 'gn-mod-host';
   host.style.cssText = 'position:fixed;top:60px;right:20px;z-index:2147483647;font-family:sans-serif;';
@@ -55,463 +48,344 @@
   const shadow = host.attachShadow({ mode: 'open' });
 
   shadow.innerHTML = `
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    #panel {
-      width: 300px;
-      background: #0a0e1a;
-      border: 1px solid #1e2d4a;
-      border-radius: 8px;
-      overflow: hidden;
-      box-shadow: 0 8px 32px rgba(0,0,0,.7);
-      user-select: none;
-    }
+  #panel {
+    width: 300px;
+    background: #0a0e1a;
+    border: 1px solid #1e2d4a;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,.75);
+    user-select: none;
+  }
 
-    #titlebar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 14px;
-      background: #0d1526;
-      border-bottom: 1px solid #1e2d4a;
-      cursor: grab;
-    }
-    #titlebar:active { cursor: grabbing; }
-    #title {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      color: #4caf6e;
-    }
-    #tbright { display: flex; gap: 6px; }
-    .tbtn {
-      width: 20px; height: 20px;
-      border-radius: 4px;
-      border: 1px solid #1e2d4a;
-      background: #111928;
-      color: #8899aa;
-      font-size: 12px;
-      cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      transition: background .15s, color .15s;
-    }
-    .tbtn:hover { background: #1e2d4a; color: #fff; }
+  /* ── Title bar ── */
+  #titlebar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    background: #0d1526;
+    border-bottom: 1px solid #1e2d4a;
+    cursor: grab;
+  }
+  #titlebar:active { cursor: grabbing; }
+  #title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #4caf6e; }
+  #tbright { display: flex; gap: 6px; }
+  .tbtn {
+    width: 22px; height: 22px; border-radius: 4px;
+    border: 1px solid #1e2d4a; background: #111928;
+    color: #8899aa; font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s, color .15s;
+  }
+  .tbtn:hover { background: #1e2d4a; color: #fff; }
 
-    #body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    #body.collapsed { display: none; }
+  /* ── Body ── */
+  #body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #body.collapsed { display: none; }
 
-    .feature {
-      background: #0d1526;
-      border: 1px solid #1e2d4a;
-      border-radius: 6px;
-      padding: 10px 12px;
-    }
-    .feat-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .feat-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: #cdd9e5;
-    }
-    .feat-icon { margin-right: 6px; }
-    .feat-desc {
-      font-size: 10px;
-      color: #4a607a;
-      margin-top: 4px;
-      line-height: 1.4;
-    }
+  /* ── Feature cards ── */
+  .feature {
+    background: #0d1526; border: 1px solid #1e2d4a;
+    border-radius: 6px; padding: 10px 12px;
+  }
+  .feat-row { display: flex; align-items: center; justify-content: space-between; }
+  .feat-name { font-size: 13px; font-weight: 600; color: #cdd9e5; }
+  .feat-desc { font-size: 10px; color: #4a607a; margin-top: 4px; line-height: 1.4; }
 
-    /* Toggle switch */
-    .toggle { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute; inset: 0;
-      background: #1e2d4a;
-      border-radius: 22px;
-      cursor: pointer;
-      transition: background .2s;
-    }
-    .slider::before {
-      content: '';
-      position: absolute;
-      width: 16px; height: 16px;
-      left: 3px; top: 3px;
-      background: #4a607a;
-      border-radius: 50%;
-      transition: transform .2s, background .2s;
-    }
-    .toggle input:checked + .slider { background: #1b4d2e; }
-    .toggle input:checked + .slider::before {
-      transform: translateX(18px);
-      background: #4caf6e;
-    }
+  /* ── Toggle switch ── */
+  .toggle { position: relative; width: 40px; height: 22px; flex-shrink: 0; margin-left: 8px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: #1e2d4a;
+    border-radius: 22px; cursor: pointer; transition: background .2s;
+  }
+  .slider::before {
+    content: ''; position: absolute;
+    width: 16px; height: 16px; left: 3px; top: 3px;
+    background: #4a607a; border-radius: 50%;
+    transition: transform .2s, background .2s;
+  }
+  .toggle input:checked + .slider { background: #1b4d2e; }
+  .toggle input:checked + .slider::before { transform: translateX(18px); background: #4caf6e; }
 
-    /* Status badge */
-    .status {
-      font-size: 10px;
-      padding: 2px 7px;
-      border-radius: 10px;
-      margin-left: 8px;
-      font-weight: 600;
-      letter-spacing: .5px;
-      background: #1e2d4a;
-      color: #4a607a;
-    }
-    .status.running { background: #1b4d2e; color: #4caf6e; }
-    .status.waiting { background: #3a2d0a; color: #c8962a; }
+  /* ── Status badge ── */
+  .status {
+    font-size: 10px; padding: 2px 7px; border-radius: 10px;
+    font-weight: 700; letter-spacing: .5px;
+    background: #1e2d4a; color: #4a607a;
+    transition: background .2s, color .2s;
+  }
+  .status.running { background: #1b4d2e; color: #4caf6e; }
+  .status.waiting { background: #3a2d0a; color: #c8962a; }
+  .status.error   { background: #3a0a0a; color: #c84a4a; }
 
-    /* Log */
-    #log-wrap {
-      background: #060b14;
-      border: 1px solid #1e2d4a;
-      border-radius: 6px;
-      overflow: hidden;
-    }
-    #log-hdr {
-      padding: 6px 10px;
-      font-size: 10px;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-      color: #4a607a;
-      border-bottom: 1px solid #0d1526;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    #clear-log {
-      cursor: pointer; color: #2a3f5a; font-size: 10px;
-      background: none; border: none; padding: 0;
-    }
-    #clear-log:hover { color: #8899aa; }
-    #log {
-      height: 120px;
-      overflow-y: auto;
-      padding: 6px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      scrollbar-width: thin;
-      scrollbar-color: #1e2d4a transparent;
-    }
-    .log-line {
-      font-size: 11px;
-      line-height: 1.4;
-      color: #8899aa;
-      font-family: 'Courier New', monospace;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-    .log-line.good  { color: #4caf6e; }
-    .log-line.warn  { color: #c8962a; }
-    .log-line.error { color: #c84a4a; }
-    .log-line.info  { color: #4a8fc8; }
-  </style>
+  /* ── Log ── */
+  #log-wrap { background: #060b14; border: 1px solid #1e2d4a; border-radius: 6px; overflow: hidden; }
+  #log-hdr {
+    padding: 6px 10px; font-size: 10px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: #4a607a;
+    border-bottom: 1px solid #0d1526;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #clear-log { cursor: pointer; color: #2a3f5a; font-size: 10px; background: none; border: none; padding: 0; }
+  #clear-log:hover { color: #8899aa; }
+  #log {
+    height: 130px; overflow-y: auto; padding: 6px 10px;
+    display: flex; flex-direction: column; gap: 3px;
+    scrollbar-width: thin; scrollbar-color: #1e2d4a transparent;
+  }
+  .ll { font-size: 11px; line-height: 1.4; color: #8899aa; font-family: monospace; white-space: pre-wrap; word-break: break-all; }
+  .ll.good  { color: #4caf6e; }
+  .ll.warn  { color: #c8962a; }
+  .ll.err   { color: #c84a4a; }
+  .ll.info  { color: #4a8fc8; }
+</style>
 
-  <div id="panel">
-    <div id="titlebar">
-      <span id="title">⚡ GN Mod Menu</span>
-      <div id="tbright">
-        <button class="tbtn" id="btn-min" title="Minimise">–</button>
-        <button class="tbtn" id="btn-close" title="Close">✕</button>
-      </div>
+<div id="panel">
+  <div id="titlebar">
+    <span id="title">⚡ GN Mod Menu</span>
+    <div id="tbright">
+      <button class="tbtn" id="btn-min">–</button>
+      <button class="tbtn" id="btn-close">✕</button>
     </div>
-    <div id="body">
-      <!-- Safe Cracker -->
-      <div class="feature">
-        <div class="feat-row">
-          <span class="feat-name"><span class="feat-icon">🔐</span>Safe Cracker</span>
-          <div style="display:flex;align-items:center;">
-            <span class="status" id="safe-status">OFF</span>
-            <label class="toggle" style="margin-left:8px;">
-              <input type="checkbox" id="safe-toggle">
-              <span class="slider"></span>
-            </label>
-          </div>
-        </div>
-        <div class="feat-desc">Binary-searches safes continuously. Auto-waits on rate limits.</div>
-      </div>
+  </div>
+  <div id="body">
 
-      <!-- Horse Auto-Bet -->
-      <div class="feature">
-        <div class="feat-row">
-          <span class="feat-name"><span class="feat-icon">🐎</span>Horse Auto-Bet</span>
-          <div style="display:flex;align-items:center;">
-            <span class="status" id="horse-status">OFF</span>
-            <label class="toggle" style="margin-left:8px;">
-              <input type="checkbox" id="horse-toggle">
-              <span class="slider"></span>
-            </label>
-          </div>
+    <div class="feature">
+      <div class="feat-row">
+        <span class="feat-name">🔐 Safe Cracker</span>
+        <div style="display:flex;align-items:center">
+          <span class="status" id="safe-stat">OFF</span>
+          <label class="toggle"><input type="checkbox" id="safe-tog"><span class="slider"></span></label>
         </div>
-        <div class="feat-desc">3-horse races only. Bets max on the 2 highest-odds horses.</div>
       </div>
-
-      <!-- Log -->
-      <div id="log-wrap">
-        <div id="log-hdr">
-          <span>Activity Log</span>
-          <button id="clear-log">clear</button>
-        </div>
-        <div id="log"></div>
-      </div>
+      <div class="feat-desc">Binary-searches the safe continuously. Auto-waits on rate limits.</div>
     </div>
-  </div>`;
 
-  // ── References ─────────────────────────────────────────────────────────
-  const panel      = shadow.getElementById('panel');
-  const body       = shadow.getElementById('body');
-  const titlebar   = shadow.getElementById('titlebar');
-  const btnMin     = shadow.getElementById('btn-min');
-  const btnClose   = shadow.getElementById('btn-close');
-  const logEl      = shadow.getElementById('log');
-  const safeToggle = shadow.getElementById('safe-toggle');
-  const horsToggle = shadow.getElementById('horse-toggle');
-  const safeStat   = shadow.getElementById('safe-status');
-  const horsStat   = shadow.getElementById('horse-status');
-  shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
+    <div class="feature">
+      <div class="feat-row">
+        <span class="feat-name">🐎 Horse Auto-Bet</span>
+        <div style="display:flex;align-items:center">
+          <span class="status" id="hors-stat">OFF</span>
+          <label class="toggle"><input type="checkbox" id="hors-tog"><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="feat-desc">3-horse races only — bets max on the 2 highest-odds horses.</div>
+    </div>
 
-  // ── Logging ────────────────────────────────────────────────────────────
-  function log(msg, type = '') {
-    const line = document.createElement('div');
-    line.className = 'log-line' + (type ? ' ' + type : '');
-    const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
-    line.textContent = `[${time}] ${msg}`;
-    logEl.appendChild(line);
+    <div id="log-wrap">
+      <div id="log-hdr">
+        <span>Activity Log</span>
+        <button id="clear-log">clear</button>
+      </div>
+      <div id="log"></div>
+    </div>
+
+  </div>
+</div>`;
+
+  // ── UI refs ──────────────────────────────────────────────────────────────
+  const panel    = shadow.getElementById('panel');
+  const body$    = shadow.getElementById('body');
+  const titlebar = shadow.getElementById('titlebar');
+  const logEl    = shadow.getElementById('log');
+  const safeStat = shadow.getElementById('safe-stat');
+  const horsStat = shadow.getElementById('hors-stat');
+  const safeTog  = shadow.getElementById('safe-tog');
+  const horsTog  = shadow.getElementById('hors-tog');
+
+  shadow.getElementById('clear-log').onclick = () => logEl.innerHTML = '';
+  shadow.getElementById('btn-close').onclick = () => host.remove();
+  let minimised = false;
+  shadow.getElementById('btn-min').onclick = () => {
+    minimised = !minimised;
+    body$.classList.toggle('collapsed', minimised);
+    shadow.getElementById('btn-min').textContent = minimised ? '+' : '–';
+  };
+
+  // ── Logging ──────────────────────────────────────────────────────────────
+  function log(msg, cls = '') {
+    const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    const el = Object.assign(document.createElement('div'), { className: 'll' + (cls ? ' ' + cls : ''), textContent: `[${t}] ${msg}` });
+    logEl.appendChild(el);
     logEl.scrollTop = logEl.scrollHeight;
-    // keep at most 200 lines
     while (logEl.children.length > 200) logEl.firstChild.remove();
   }
 
-  function setStatus(el, state) {
-    el.textContent = state;
-    el.className = 'status' + (state === 'RUNNING' ? ' running' : state === 'WAITING' ? ' waiting' : '');
+  function setStat(el, s) {
+    el.textContent = s;
+    el.className = 'status' + (s === 'RUNNING' ? ' running' : s === 'WAITING' ? ' waiting' : s === 'ERROR' ? ' error' : '');
   }
 
-  // ── Drag ───────────────────────────────────────────────────────────────
-  let dragging = false, ox = 0, oy = 0;
+  // ── Drag ─────────────────────────────────────────────────────────────────
+  let drag = false, ox = 0, oy = 0;
   titlebar.addEventListener('mousedown', e => {
-    dragging = true;
-    const rect = host.getBoundingClientRect();
-    ox = e.clientX - rect.left;
-    oy = e.clientY - rect.top;
+    drag = true;
+    const r = host.getBoundingClientRect();
+    ox = e.clientX - r.left; oy = e.clientY - r.top;
   });
   document.addEventListener('mousemove', e => {
-    if (!dragging) return;
+    if (!drag) return;
+    host.style.right = 'auto';
     host.style.left  = (e.clientX - ox) + 'px';
     host.style.top   = (e.clientY - oy) + 'px';
-    host.style.right = 'auto';
   });
-  document.addEventListener('mouseup', () => { dragging = false; });
-
-  // ── Minimise / Close ───────────────────────────────────────────────────
-  let minimised = false;
-  btnMin.onclick = () => {
-    minimised = !minimised;
-    body.classList.toggle('collapsed', minimised);
-    btnMin.textContent = minimised ? '+' : '–';
-  };
-  btnClose.onclick = () => { host.remove(); };
-
-  // ── Backtick toggle ────────────────────────────────────────────────────
+  document.addEventListener('mouseup', () => drag = false);
   document.addEventListener('keydown', e => {
     if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none';
   });
 
-  // ── Feature stop flags ─────────────────────────────────────────────────
-  const flags = { safe: false, horse: false };
+  // ── Stop flags ───────────────────────────────────────────────────────────
+  const stop = { safe: false, hors: false };
 
-  // ── Feature: Safe Cracker ──────────────────────────────────────────────
+  // ── Safe Cracker ─────────────────────────────────────────────────────────
   async function runSafe() {
     log('Safe Cracker started', 'info');
-    while (!flags.safe) {
+    while (!stop.safe) {
       log('Fetching safe…');
       const init = await GET('safe');
-      if (init.type === 'error') {
-        log('❌ ' + init.context?.message, 'error');
-        break;
-      }
-      let p = init.payload;
-      let safeId = p.safe_id;
-      let lo = p.range?.[0] ?? 1000;
-      let hi = p.range?.[1] ?? 9999;
+      if (init.type === 'error') { log('❌ ' + init.context?.message, 'err'); break; }
 
-      for (const a of (p.last_attempts || [])) {
+      let { safe_id, holding, range, last_attempts = [] } = init.payload;
+      let lo = range?.[0] ?? 1000, hi = range?.[1] ?? 9999;
+
+      for (const a of last_attempts) {
         const g = Number(a.guess);
         if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
         if (a.clue === 'down' && g - 1 < hi) hi = g - 1;
       }
+      log(`Safe #${safe_id} | $${holding?.toLocaleString()} | range ${lo}–${hi}`, 'info');
 
-      log(`Safe #${safeId} | $${p.holding?.toLocaleString()} | ${lo}–${hi}`, 'info');
-      let guesses = 0;
-      let done = false;
-
-      while (lo <= hi && !flags.safe) {
+      let n = 0;
+      while (lo <= hi && !stop.safe) {
         const guess = Math.floor((lo + hi) / 2);
-        guesses++;
-        log(`[${guesses}] → ${guess}`);
-
-        const res = await POST('safe', { safe_id: safeId, guess: String(guess) });
+        n++;
+        log(`[${n}] guess ${guess}`);
+        const res = await POST('safe', { safe_id, guess: String(guess) });
 
         if (res.type === 'error') {
-          const code = res.context?.code;
-          const msg  = res.context?.message ?? '';
-          if (code === 'safe_cracked') {
-            log('💀 Cracked by someone else — next safe', 'warn');
-            done = true; break;
-          }
+          const msg = res.context?.message ?? '';
+          if (res.context?.code === 'safe_cracked') { log('💀 Someone cracked it — next safe', 'warn'); break; }
           const wait = parseWait(msg);
           if (wait) {
-            setStatus(safeStat, 'WAITING');
-            log(`⏳ Wait ${wait/1000}s…`, 'warn');
+            setStat(safeStat, 'WAITING');
+            log(`⏳ ${wait / 1000}s wait…`, 'warn');
             await sleep(wait);
-            setStatus(safeStat, 'RUNNING');
-            guesses--; continue;
+            setStat(safeStat, 'RUNNING');
+            n--; continue;
           }
-          log('❌ ' + msg, 'error');
-          safeToggle.checked = false; toggleSafe(); return;
+          log('❌ ' + msg, 'err');
+          safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
 
-        const attempt = res.payload?.attempt ?? {};
-        const range   = res.payload?.range;
-        if (range) { lo = range[0]; hi = range[1]; }
+        const att = res.payload?.attempt ?? {};
+        const rng = res.payload?.range;
+        if (rng) { lo = rng[0]; hi = rng[1]; }
 
-        if (attempt.success) {
-          log(`🏆 Cracked! Code ${guess} | $${attempt.holding?.toLocaleString()}`, 'good');
-          done = true; break;
-        }
-
-        if (attempt.clue === 'up')   { lo = guess + 1; log(`  ↑ higher (${lo}–${hi})`); }
-        else if (attempt.clue === 'down') { hi = guess - 1; log(`  ↓ lower (${lo}–${hi})`); }
-        else { log(`  ? clue=${attempt.clue}`, 'warn'); done = true; break; }
-
+        if (att.success) { log(`🏆 Cracked! ${guess} | $${att.holding?.toLocaleString()}`, 'good'); break; }
+        if (att.clue === 'up')   { lo = guess + 1; log(`  ↑ higher (${lo}–${hi})`); }
+        else if (att.clue === 'down') { hi = guess - 1; log(`  ↓ lower (${lo}–${hi})`); }
+        else { log(`? clue=${att.clue}`, 'warn'); break; }
         await sleep(400);
       }
-      if (!done && lo > hi) log('Range exhausted — refreshing', 'warn');
-      if (!flags.safe) await sleep(1000);
+      if (!stop.safe) await sleep(1000);
     }
     log('Safe Cracker stopped', 'info');
-    setStatus(safeStat, 'OFF');
+    setStat(safeStat, 'OFF');
   }
 
-  // ── Feature: Horse Auto-Bet ────────────────────────────────────────────
+  // ── Horse Auto-Bet ───────────────────────────────────────────────────────
   async function runHorses() {
     log('Horse Auto-Bet started', 'info');
-    const betAsset = 'money';
-    const checked  = new Set();
+    const checked = new Set();
 
-    while (!flags.horse) {
-      const listData = await GET('horseracing');
-      if (listData.type === 'error') {
-        log('❌ ' + listData.context?.message, 'error');
-        break;
-      }
+    while (!stop.hors) {
+      const list = await GET('horseracing');
+      if (list.type === 'error') { log('❌ ' + list.context?.message, 'err'); break; }
 
-      const races   = listData.payload?.races?.items ?? [];
-      const targets = races.filter(r =>
+      const targets = (list.payload?.races?.items ?? []).filter(r =>
         r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id)
       );
 
       if (!targets.length) {
-        log('No new 3-horse races — checking in 30s…');
-        setStatus(horsStat, 'WAITING');
+        log('No new 3-horse races — retry in 30s');
+        setStat(horsStat, 'WAITING');
         await sleep(30_000);
-        setStatus(horsStat, 'RUNNING');
+        setStat(horsStat, 'RUNNING');
         continue;
       }
 
       for (const race of targets) {
-        if (flags.horse) break;
+        if (stop.hors) break;
         checked.add(race.id);
-        log(`Race #${race.id} (${race.horse_count}🐎) …`, 'info');
+        log(`Race #${race.id} (3🐎)…`, 'info');
 
         const detail = await GET(`horseracing/${race.id}`);
-        if (detail.type === 'error') {
-          log(`  ⚠ ${detail.context?.message}`, 'warn'); continue;
+        if (detail.type === 'error') { log('  ⚠ ' + detail.context?.message, 'warn'); continue; }
+
+        const rd      = detail.payload?.race;
+        const amounts = detail.payload?.bet_amounts?.money ?? [];
+        const curBets = detail.payload?.current_bets ?? {};
+        const maxBet  = amounts[amounts.length - 1];
+
+        if (!rd || !maxBet || rd.state !== 'scheduled') {
+          log(`  Skipped (#${race.id} not ready)`, 'warn'); continue;
         }
 
-        const rd       = detail.payload?.race;
-        const amounts  = detail.payload?.bet_amounts?.[betAsset] ?? [];
-        const curBets  = detail.payload?.current_bets ?? {};
-        const maxBet   = amounts[amounts.length - 1];
-
-        if (!rd || !maxBet) { log('  ⚠ Missing data', 'warn'); continue; }
-        if (rd.state !== 'scheduled') { log(`  Skipping — ${rd.state}`); continue; }
-
-        const sorted = [...rd.horses].sort((a, b) => b.odds_decimal - a.odds_decimal);
-        const picks  = sorted.slice(0, 2);
-
-        log(`  Max bet $${maxBet.toLocaleString()} on: ${picks.map(h => h.name).join(', ')}`);
+        const picks = [...rd.horses].sort((a, b) => b.odds_decimal - a.odds_decimal).slice(0, 2);
+        log(`  Betting $${maxBet.toLocaleString()} on: ${picks.map(h => `${h.name}(${h.odds_decimal}x)`).join(', ')}`);
 
         for (const horse of picks) {
-          if (flags.horse) break;
-          if (curBets[horse.number]) {
-            log(`  Already bet on ${horse.name}`, 'warn'); continue;
-          }
+          if (stop.hors) break;
+          if (curBets[horse.number]) { log(`  Already bet on ${horse.name}`, 'warn'); continue; }
 
-          log(`  Betting $${maxBet.toLocaleString()} → ${horse.name} (${horse.odds_decimal}x)`);
-          const res = await POST(`horseracing/${race.id}/bet`, {
-            asset: betAsset, amount: maxBet, horse_number: horse.number,
-          });
+          const res = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
 
           if (res.success) {
-            log(`  ✅ Placed on ${horse.name}!`, 'good');
+            log(`  ✅ ${horse.name}`, 'good');
           } else {
             const msg  = res.error?.message ?? res.context?.message ?? '?';
             const wait = parseWait(msg);
             if (wait) {
-              log(`  ⏳ Wait ${wait/1000}s…`, 'warn');
-              setStatus(horsStat, 'WAITING');
+              setStat(horsStat, 'WAITING');
+              log(`  ⏳ ${wait / 1000}s wait…`, 'warn');
               await sleep(wait);
-              setStatus(horsStat, 'RUNNING');
-              const retry = await POST(`horseracing/${race.id}/bet`, {
-                asset: betAsset, amount: maxBet, horse_number: horse.number,
-              });
-              log(retry.success ? `  ✅ Placed on ${horse.name}!` : `  ❌ ${retry.error?.message}`,
-                  retry.success ? 'good' : 'error');
+              setStat(horsStat, 'RUNNING');
+              const r2 = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
+              log(r2.success ? `  ✅ ${horse.name}` : `  ❌ ${r2.error?.message ?? r2.context?.message}`, r2.success ? 'good' : 'err');
             } else {
-              log(`  ❌ ${msg}`, 'error');
+              log(`  ❌ ${msg}`, 'err');
             }
           }
           await sleep(600);
         }
       }
-      if (!flags.horse) await sleep(30_000);
+      if (!stop.hors) await sleep(30_000);
     }
-
     log('Horse Auto-Bet stopped', 'info');
-    setStatus(horsStat, 'OFF');
+    setStat(horsStat, 'OFF');
   }
 
-  // ── Toggle handlers ────────────────────────────────────────────────────
-  function toggleSafe() {
-    if (safeToggle.checked) {
-      flags.safe = false;
-      setStatus(safeStat, 'RUNNING');
-      runSafe().catch(e => { log('💥 ' + e.message, 'error'); setStatus(safeStat, 'OFF'); safeToggle.checked = false; });
+  // ── Toggle wiring ────────────────────────────────────────────────────────
+  safeTog.addEventListener('change', () => {
+    if (safeTog.checked) {
+      stop.safe = false; setStat(safeStat, 'RUNNING');
+      runSafe().catch(e => { log('💥 ' + e.message, 'err'); setStat(safeStat, 'ERROR'); safeTog.checked = false; });
     } else {
-      flags.safe = true;
-      setStatus(safeStat, 'OFF');
+      stop.safe = true;
     }
-  }
+  });
 
-  function toggleHorse() {
-    if (horsToggle.checked) {
-      flags.horse = false;
-      setStatus(horsStat, 'RUNNING');
-      runHorses().catch(e => { log('💥 ' + e.message, 'error'); setStatus(horsStat, 'OFF'); horsToggle.checked = false; });
+  horsTog.addEventListener('change', () => {
+    if (horsTog.checked) {
+      stop.hors = false; setStat(horsStat, 'RUNNING');
+      runHorses().catch(e => { log('💥 ' + e.message, 'err'); setStat(horsStat, 'ERROR'); horsTog.checked = false; });
     } else {
-      flags.horse = true;
-      setStatus(horsStat, 'OFF');
+      stop.hors = true;
     }
-  }
+  });
 
-  safeToggle.addEventListener('change', toggleSafe);
-  horsToggle.addEventListener('change', toggleHorse);
-
-  log('Mod menu ready ✓ Press ` to hide/show', 'good');
+  log('Ready  ·  press ` to hide/show', 'good');
 })();
