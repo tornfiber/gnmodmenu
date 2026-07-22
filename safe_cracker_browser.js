@@ -117,6 +117,14 @@
   .miss-stage{font-size:10px;color:#4a7a9b;margin-top:4px;line-height:1.4}
   .miss-stage.done{color:#3a6040;text-decoration:line-through}
   .miss-stage.active-stage{color:#c8962a}
+  .miss-refresh-btn{font-size:10px;font-weight:700;padding:3px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s}
+  .miss-refresh-btn:hover{background:#1e2d4a;color:#cdd9e5}
+  .miss-action-btn{font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;cursor:pointer;border:1px solid;transition:background .15s,color .15s}
+  .miss-action-btn.start{background:#0d2218;border-color:#1b4d2e;color:#4caf6e}
+  .miss-action-btn.start:hover{background:#1b4d2e;color:#a0e8b8}
+  .miss-action-btn.fulfill{background:#1a2d4d;border-color:#2a4d7a;color:#5b9bd5}
+  .miss-action-btn.fulfill:hover{background:#2a4d7a;color:#9aceff}
+  .miss-action-btn:disabled{opacity:.45;cursor:default}
   .buy-panel{margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a}
   .buy-panel-label{font-size:10px;color:#c8962a;margin-bottom:5px}
   .buy-btns{display:flex;gap:5px;flex-wrap:wrap}
@@ -334,16 +342,14 @@
       <div class="tab-content" id="tab-missions">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#127981; Auto-Missions</span>
+            <span class="feat-name">&#127981; Missions</span>
             <div class="feat-right">
-              <span class="timer" id="miss-timer"></span>
-              <span class="status" id="miss-stat">OFF</span>
-              <label class="toggle"><input type="checkbox" id="miss-tog"><span class="slider"></span></label>
+              <button class="miss-refresh-btn" id="miss-refresh">&#8635; Refresh</button>
             </div>
           </div>
-          <div class="feat-desc">Auto-starts, progresses, and claims all available missions. Handles supply, item, and vehicle stages. Skips navigate-only stages.</div>
+          <div class="feat-desc">Start available missions or fulfill an active one. Press Refresh to load the list.</div>
         </div>
-        <div id="miss-list"></div>
+        <div id="miss-list"><div style="font-size:10px;color:#4a607a;padding:4px 2px">Press Refresh to load missions.</div></div>
       </div>
 
     </div><!-- #body -->
@@ -380,7 +386,6 @@
   const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
   const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
-  const missStat  = ref('miss-stat'),  missTimer = ref('miss-timer'),  missTog  = ref('miss-tog');
   const missList  = ref('miss-list');
 
   // ─── Tab switching ────────────────────────────────────────────────────────
@@ -499,7 +504,7 @@
   const stop = {
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
-    pris: false, frau: false, loot: false, rob: false, miss: false,
+    pris: false, frau: false, loot: false, rob: false,
   };
   let paused = false;
 
@@ -1018,6 +1023,7 @@
           const cancel = startCountdown(bombTimer, ms); await sleep(ms); cancel();
           setStat(bombStat, 'RUNNING'); continue;
         }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(bombStat, 'WAITING'); const cancel = startCountdown(bombTimer, 60_000); await sleep(60_000); cancel(); setStat(bombStat, 'RUNNING'); continue; }
         log('ERR (wire): ' + (msg || 'unknown'), 'err'); return 'stop';
       }
       const p = res.payload ?? {};
@@ -1599,8 +1605,10 @@
     ref('rob-buy').style.display = 'none';
   }
 
-  // ── Auto-Missions ─────────────────────────────────────────────────────────
-  // Render the mission list panel inside the Missions tab
+  // ── Missions ──────────────────────────────────────────────────────────────
+  // Render mission cards with Start / Fulfill buttons (no auto-loop).
+  let _cachedMissions = [];
+
   function renderMissionList(missions) {
     missList.innerHTML = '';
     if (!missions || !missions.length) {
@@ -1624,251 +1632,176 @@
         <span class="miss-card-name" title="${m.name}">${m.name}</span>
         <span class="miss-card-badge ${badgeCls}">${badge}</span>
       </div>`;
-      // Show stages if in-progress
+      // Show stages if mid-fulfill
       if (m._stages && m._stages.length) {
         m._stages.forEach(s => {
           const sd = document.createElement('div');
-          const cls = s.complete ? 'miss-stage done' : s._active ? 'miss-stage active-stage' : 'miss-stage';
-          sd.className = cls;
+          sd.className = s.complete ? 'miss-stage done' : s._active ? 'miss-stage active-stage' : 'miss-stage';
           const prog = s.progress ? ` (${s.progress})` : '';
-          const ck = s.complete ? '✓ ' : s._active ? '▶ ' : '· ';
-          sd.textContent = ck + s.title + prog;
+          sd.textContent = (s.complete ? '✓ ' : s._active ? '▶ ' : '· ') + s.title + prog;
           card.appendChild(sd);
         });
+      }
+      // Action buttons
+      if (!m.locked_message && !m.wait_until) {
+        const btnRow = document.createElement('div');
+        btnRow.style.cssText = 'margin-top:6px;display:flex;gap:5px';
+        if (!m.attempt_id) {
+          // Available — Start button
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn start';
+          btn.textContent = '▶ Start';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Starting…';
+            await startMission(m);
+          };
+          btnRow.appendChild(btn);
+        } else {
+          // In progress — Fulfill button
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn fulfill';
+          btn.textContent = '⚡ Fulfill';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Working…';
+            await fulfillMission(m);
+          };
+          btnRow.appendChild(btn);
+        }
+        card.appendChild(btnRow);
       }
       missList.appendChild(card);
     });
   }
 
-  async function runMissions() {
-    log('Auto-Missions started', 'info');
-    // Cached inventory and garage — refreshed when needed
-    let _items = null;
-    let _vehicles = null;
+  async function loadMissions() {
+    missList.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:4px 2px">Loading…</div>';
+    const listRes = await GET('missions');
+    if (listRes.type === 'error') {
+      const msg = listRes.context?.message ?? 'failed';
+      missList.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:4px 2px">ERR: ${msg}</div>`;
+      log('Missions load ERR: ' + msg, 'err');
+      return;
+    }
+    _cachedMissions = listRes.payload?.missions ?? [];
+    renderMissionList(_cachedMissions);
+  }
 
+  async function startMission(m) {
+    log(`Starting mission: ${m.name}`);
+    const startRes = await POST('missions', { type_id: m.type_id });
+    if (startRes.type === 'error') {
+      log(`Cannot start ${m.name}: ${startRes.context?.message ?? 'error'}`, 'err');
+      await loadMissions(); return;
+    }
+    const attemptId = startRes.payload?.attempt_id ?? startRes.payload?.mission?.attempt_id;
+    if (!attemptId) { log(`No attempt_id returned for ${m.name}`, 'warn'); await loadMissions(); return; }
+    log(`Mission started: ${m.name}`, 'good');
+    await loadMissions();
+  }
+
+  async function fulfillMission(m) {
+    const attemptId = m.attempt_id;
+    if (!attemptId) { log('No active attempt for ' + m.name, 'warn'); await loadMissions(); return; }
+    log(`Fulfilling: ${m.name}`);
+
+    let _items = null, _vehicles = null;
     async function fetchItems() {
       const r = await GET('items');
-      if (r.type === 'error') return null;
-      _items = (r.payload?.items ?? r.payload ?? []);
+      _items = r.type === 'error' ? null : (r.payload?.items ?? r.payload ?? []);
       return _items;
     }
     async function fetchGarage() {
       const r = await GET('garage');
-      if (r.type === 'error') return null;
-      _vehicles = (r.payload?.vehicles ?? r.payload ?? []);
+      _vehicles = r.type === 'error' ? null : (r.payload?.vehicles ?? r.payload ?? []);
       return _vehicles;
     }
 
-    while (!stop.miss) {
-      setStat(missStat, 'RUNNING');
+    const attRes = await GET(`missions/${attemptId}`);
+    if (attRes.type === 'error') {
+      log(`ERR loading ${m.name}: ${attRes.context?.message ?? 'failed'}`, 'err');
+      await loadMissions(); return;
+    }
+    const mission = attRes.payload ?? {};
+    const stages = mission.stages ?? [];
+    m._stages = stages.map(s => ({ ...s, _active: false }));
+    renderMissionList(_cachedMissions);
 
-      // ── 1. Fetch mission list ────────────────────────────────────────────
-      const listRes = await GET('missions');
-      if (listRes.type === 'error') {
-        const msg = listRes.context?.message ?? '';
-        const wait = parseWait(msg);
-        if (wait !== null) {
-          const ms = Math.max(wait, 2000);
-          setStat(missStat, 'WAITING');
-          log(`Missions cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-          const cancel = startCountdown(missTimer, ms); await sleep(ms); cancel();
-          continue;
-        }
-        if (isPrisonError(msg)) {
-          setStat(missStat, 'WAITING');
-          const cancel = startCountdown(missTimer, 60_000); await sleep(60_000); cancel();
-          continue;
-        }
-        log('ERR (missions list): ' + (msg || 'failed'), 'err');
-        missTog.checked = false; setStat(missStat, 'ERROR'); return;
+    for (const stage of stages) {
+      if (stage.complete || stage.failed) continue;
+      const entry = m._stages.find(s => s.id === stage.id);
+      if (entry) { entry._active = true; renderMissionList(_cachedMissions); }
+
+      const act = stage.action;
+      if (!act) {
+        log(`${m.name} → "${stage.title}" needs manual action${stage.progress ? ` (${stage.progress})` : ''}`, 'warn');
+        if (entry) { entry._active = false; }
+        continue;
       }
 
-      const missions = listRes.payload?.missions ?? [];
-      renderMissionList(missions);
+      log(`${m.name} → "${stage.title}" [${act.type}]${stage.progress ? ` (${stage.progress})` : ''}`);
 
-      // ── 2. Work through each mission ────────────────────────────────────
-      let anyWork = false;
-      for (const m of missions) {
-        if (stop.miss) break;
-        if (m.locked_message) continue;  // can't do anything
-        if (m.wait_until) continue;      // on cooldown
+      if (act.type === 'supply') {
+        const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id });
+        if (r.type === 'error') { log(`Supply ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+        else { log(`Supplied: ${stage.title}`, 'good'); if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
 
-        let attemptId = m.attempt_id;
-
-        // Start if not yet started
-        if (!attemptId) {
-          log(`Starting mission: ${m.name}`);
-          const startRes = await POST('missions', { type_id: m.type_id });
-          if (startRes.type === 'error') {
-            const msg = startRes.context?.message ?? '';
-            const wait = parseWait(msg);
-            if (wait !== null) {
-              log(`Mission start cooldown ${Math.ceil(wait / 1000)}s`, 'warn');
-              await sleep(Math.max(wait, 2000));
-            } else {
-              log(`Cannot start ${m.name}: ${msg || 'error'}`, 'warn');
-            }
-            continue;
-          }
-          attemptId = startRes.payload?.attempt_id ?? startRes.payload?.mission?.attempt_id;
-          if (!attemptId) { log(`No attempt_id for ${m.name}`, 'warn'); continue; }
-          anyWork = true;
+      } else if (act.type === 'item') {
+        if (!_items) await fetchItems();
+        const validSet = new Set(act.valid_items ?? []);
+        let item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count > 0));
+        if (!item) {
+          log(`No matching item for "${stage.title}" (need: ${[...validSet].join(', ') || 'any'}) — refreshing`, 'warn');
+          await fetchItems();
+          item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count > 0));
+        }
+        if (!item) { log(`Still no item — skipping stage`, 'warn'); }
+        else {
+          log(`Supplying item: ${item.name ?? item.type_id}`);
+          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, item_type: item.type_id });
+          if (r.type === 'error') { log(`Item ERR: ${r.context?.message ?? 'failed'}`, 'warn'); _items = null; }
+          else { log(`Item supplied: ${item.name ?? item.type_id}`, 'good'); _items = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
         }
 
-        // ── 3. Load attempt ─────────────────────────────────────────────
-        const attRes = await GET(`missions/${attemptId}`);
-        if (attRes.type === 'error') {
-          log(`ERR loading ${m.name} attempt: ${attRes.context?.message ?? 'failed'}`, 'warn');
-          continue;
-        }
-        const mission = attRes.payload ?? attRes.payload?.mission ?? attRes;
-        const stages = mission.stages ?? [];
-
-        // Annotate for render
-        m._stages = stages.map(s => ({ ...s, _active: false }));
-        renderMissionList(missions);
-
-        // ── 4. Process incomplete stages ────────────────────────────────
-        for (const stage of stages) {
-          if (stop.miss) break;
-          if (stage.complete || stage.failed) continue;
-          if (!stage.action) {
-            // Navigate-only stage — log and skip, can't automate
-            if (stage.action === null || stage.action === undefined) {
-              const entry = m._stages.find(s => s.id === stage.id);
-              if (entry) { entry._active = true; renderMissionList(missions); }
-              log(`${m.name} → "${stage.title}" needs manual action${stage.progress ? ` (${stage.progress})` : ''}`, 'warn');
-            }
-            continue;
-          }
-
-          const entry = m._stages.find(s => s.id === stage.id);
-          if (entry) { entry._active = true; renderMissionList(missions); }
-
-          const act = stage.action;
-          log(`${m.name} → "${stage.title}" [${act.type}]${stage.progress ? ` (${stage.progress})` : ''}`);
-
-          if (act.type === 'supply') {
-            // Simple supply — no extra args
-            const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id });
-            if (r.type === 'error') {
-              const msg = r.context?.message ?? '';
-              const wait = parseWait(msg);
-              if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
-              log(`Supply ERR: ${msg || 'failed'}`, 'warn'); continue;
-            }
-            log(`Supplied: ${stage.title}`, 'good');
-            anyWork = true;
-            // Update mission from response
-            if (r.payload?.mission) Object.assign(mission, r.payload.mission);
-
-          } else if (act.type === 'item') {
-            // Item supply — match from inventory
-            if (!_items) await fetchItems();
-            const validSet = new Set(act.valid_items ?? []);
-            const match = _items?.find(i => validSet.size === 0 || validSet.has(i.type_id) && i.count > 0);
-            if (!match) {
-              log(`No matching item for "${stage.title}" (need: ${[...validSet].join(', ') || 'any'})`, 'warn');
-              // Refresh items and retry once
-              await fetchItems();
-              const match2 = _items?.find(i => validSet.size === 0 || validSet.has(i.type_id) && i.count > 0);
-              if (!match2) { log(`Still no item — skipping stage`, 'warn'); continue; }
-            }
-            const item = _items?.find(i => validSet.size === 0 || validSet.has(i.type_id) && i.count > 0);
-            if (!item) continue;
-            log(`Supplying item: ${item.name ?? item.type_id}`);
-            const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, item_type: item.type_id });
-            if (r.type === 'error') {
-              const msg = r.context?.message ?? '';
-              const wait = parseWait(msg);
-              if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
-              log(`Item supply ERR: ${msg || 'failed'}`, 'warn');
-              _items = null; // force refresh next time
-              continue;
-            }
-            log(`Item supplied: ${item.name ?? item.type_id}`, 'good');
-            anyWork = true;
-            _items = null; // item used, refresh inventory next time
-            if (r.payload?.mission) Object.assign(mission, r.payload.mission);
-
-          } else if (act.type === 'vehicle') {
-            // Vehicle supply — match from garage
-            if (!_vehicles) await fetchGarage();
-            const validNames = act.valid_vehicle_names ?? [];
-            const match = _vehicles?.find(v =>
-              !v.in_use && (validNames.length === 0 || validNames.includes(v.name))
-            );
-            if (!match) {
-              log(`No matching vehicle for "${stage.title}" (need: ${validNames.join(', ') || 'any'})`, 'warn');
-              _vehicles = null; continue;
-            }
-            log(`Supplying vehicle: ${match.name}`);
-            const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, vehicle_id: match.id });
-            if (r.type === 'error') {
-              const msg = r.context?.message ?? '';
-              const wait = parseWait(msg);
-              if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
-              log(`Vehicle supply ERR: ${msg || 'failed'}`, 'warn');
-              _vehicles = null; continue;
-            }
-            log(`Vehicle supplied: ${match.name}`, 'good');
-            anyWork = true;
-            _vehicles = null; // refresh
-            if (r.payload?.mission) Object.assign(mission, r.payload.mission);
-
-          } else if (act.type === 'withdraw') {
-            // Withdraw/remove from a stage
-            const r = await POST(`missions/${attemptId}/remove`, { stage_id: stage.id });
-            if (r.type === 'error') {
-              const msg = r.context?.message ?? '';
-              const wait = parseWait(msg);
-              if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
-              log(`Remove ERR: ${msg || 'failed'}`, 'warn'); continue;
-            }
-            log(`Removed stage: ${stage.title}`, 'good');
-            anyWork = true;
-            if (r.payload?.mission) Object.assign(mission, r.payload.mission);
-
-          } else if (act.type === 'navigate') {
-            // Can't automate navigation — just note it
-            log(`${m.name} → "${stage.title}" needs manual navigation to ${act.target ?? '?'}`, 'warn');
-          }
-
-          await sleep(400);
+      } else if (act.type === 'vehicle') {
+        if (!_vehicles) await fetchGarage();
+        const validNames = act.valid_vehicle_names ?? [];
+        const match = _vehicles?.find(v => !v.in_use && (validNames.length === 0 || validNames.includes(v.name)));
+        if (!match) { log(`No matching vehicle for "${stage.title}" (need: ${validNames.join(', ') || 'any'})`, 'warn'); }
+        else {
+          log(`Supplying vehicle: ${match.name}`);
+          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, vehicle_id: match.id });
+          if (r.type === 'error') { log(`Vehicle ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+          else { log(`Vehicle supplied: ${match.name}`, 'good'); _vehicles = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
         }
 
-        // ── 5. Claim if ready ────────────────────────────────────────────
-        // Re-fetch attempt to get latest can_claim state
-        const rechk = await GET(`missions/${attemptId}`);
-        const freshMission = rechk.type === 'error' ? mission : (rechk.payload ?? mission);
-        if (freshMission.can_claim) {
-          log(`Claiming: ${m.name}...`);
-          const claimRes = await POST(`missions/${attemptId}/claim`, {});
-          if (claimRes.type === 'error') {
-            log(`Claim ERR: ${claimRes.context?.message ?? 'failed'}`, 'warn');
-          } else {
-            log(`Claimed: ${m.name}! Reward: ${freshMission.current_reward ?? 'done'}`, 'good');
-            anyWork = true;
-            m.attempt_id = null; m._stages = null;
-            renderMissionList(missions);
-          }
-        }
+      } else if (act.type === 'withdraw') {
+        const r = await POST(`missions/${attemptId}/remove`, { stage_id: stage.id });
+        if (r.type === 'error') { log(`Remove ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+        else { log(`Removed: ${stage.title}`, 'good'); if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+
+      } else if (act.type === 'navigate') {
+        log(`"${stage.title}" needs manual navigation to ${act.target ?? '?'}`, 'warn');
       }
 
-      // ── 6. Back-off if nothing was done ─────────────────────────────────
-      if (!anyWork) {
-        setStat(missStat, 'WAITING');
-        log('All missions idle — waiting 60s', 'info');
-        const cancel = startCountdown(missTimer, 60_000);
-        await sleep(60_000); cancel();
-      } else {
-        await sleep(1000); // brief pause before re-scanning
-      }
+      if (entry) { entry._active = false; }
+      await sleep(400);
     }
 
-    log('Auto-Missions stopped', 'info');
-    setStat(missStat, 'OFF');
-    missList.innerHTML = '';
+    // Try to claim
+    const rechk = await GET(`missions/${attemptId}`);
+    const fresh = rechk.type === 'error' ? mission : (rechk.payload ?? mission);
+    if (fresh.can_claim) {
+      log(`Claiming: ${m.name}…`);
+      const claimRes = await POST(`missions/${attemptId}/claim`, {});
+      if (claimRes.type === 'error') {
+        log(`Claim ERR: ${claimRes.context?.message ?? 'failed'}`, 'warn');
+      } else {
+        log(`Claimed: ${m.name}! Reward: ${fresh.current_reward ?? 'done'}`, 'good');
+      }
+    } else {
+      log(`${m.name} — not yet claimable; some stages may need manual steps`, 'warn');
+    }
+    await loadMissions();
   }
 
   // ─── Toggle listeners ─────────────────────────────────────────────────────
@@ -1894,7 +1827,7 @@
   wire(frauTog, frauStat, 'frau', runFraud);
   wire(lootTog, lootStat, 'loot', runLooting);
   wire(robTog,  robStat,  'rob',  runRobbery);
-  wire(missTog, missStat, 'miss', runMissions);
+  ref('miss-refresh').addEventListener('click', loadMissions);
 
   log('Ready — press ` to hide/show', 'good');
 })();
