@@ -79,8 +79,8 @@
   .status.error{background:#3a0a0a;color:#c84a4a}
   #log-wrap{background:#060b14;border:1px solid #1e2d4a;border-radius:6px;overflow:hidden}
   #log-hdr{padding:6px 10px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#4a607a;border-bottom:1px solid #0d1526;display:flex;justify-content:space-between;align-items:center}
-  #clear-log{cursor:pointer;color:#2a3f5a;font-size:10px;background:none;border:none;padding:0}
-  #clear-log:hover{color:#8899aa}
+  #clear-log,#copy-log{cursor:pointer;color:#2a3f5a;font-size:10px;background:none;border:none;padding:0}
+  #clear-log:hover,#copy-log:hover{color:#8899aa}
   #log{height:130px;overflow-y:auto;padding:6px 10px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent}
   .ll{font-size:11px;line-height:1.4;color:#8899aa;font-family:monospace;white-space:pre-wrap;word-break:break-all}
   .ll.good{color:#4caf6e}.ll.warn{color:#c8962a}.ll.err{color:#c84a4a}.ll.info{color:#4a8fc8}
@@ -172,7 +172,7 @@
         <div class="feat-desc">Keeps driving until escape chance &gt; 50%, then abandons vehicle. Waits out cooldown automatically.</div>
       </div>
       <div id="log-wrap">
-        <div id="log-hdr"><span>Activity Log</span><button id="clear-log">clear</button></div>
+        <div id="log-hdr"><span>Activity Log</span><div style="display:flex;gap:8px"><button id="copy-log">copy</button><button id="clear-log">clear</button></div></div>
         <div id="log"></div>
       </div>
     </div>
@@ -204,6 +204,14 @@
   const poliTimer = shadow.getElementById('poli-timer');
 
   shadow.getElementById('clear-log').onclick = () => { logEl.innerHTML = ''; };
+  shadow.getElementById('copy-log').onclick = () => {
+    const text = [...logEl.querySelectorAll('.ll')].map(el => el.textContent).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = shadow.getElementById('copy-log');
+      btn.textContent = 'copied!'; btn.style.color = '#4caf6e';
+      setTimeout(() => { btn.textContent = 'copy'; btn.style.color = ''; }, 1500);
+    });
+  };
   shadow.getElementById('btn-close').onclick  = () => host.remove();
   let minimised = false;
   shadow.getElementById('btn-min').onclick = () => {
