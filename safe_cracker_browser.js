@@ -33,7 +33,7 @@
   function apiRequest(url, opts) {
     const p = _queue.then(async () => {
       while (paused) await sleep(200);
-      const r = await fetch(url, opts);
+      const r = await fetch(url, { credentials: 'include', ...opts });
       await sleep(MIN_GAP);
       return r.json();
     });
@@ -104,6 +104,12 @@
   #acct-buf.visible{display:flex}
   #acct-buf-label{font-size:11px;font-weight:700;color:#c8962a;letter-spacing:.5px;flex:1}
   #acct-buf-cd{font-size:11px;font-family:monospace;font-weight:700;color:#c8962a;min-width:30px;text-align:right}
+  .buy-panel{margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a}
+  .buy-panel-label{font-size:10px;color:#c8962a;margin-bottom:5px}
+  .buy-btns{display:flex;gap:5px;flex-wrap:wrap}
+  .buy-btn{font-size:10px;font-weight:700;padding:4px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+  .buy-btn:hover{background:#1e2d4a;color:#cdd9e5;border-color:#2a3f5a}
+  .buy-btn:disabled{opacity:.45;cursor:default}
 
   /* Log */
   #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
@@ -244,6 +250,25 @@
           </div>
           <div class="feat-desc">Reads clues, solves wire order, defuses continuously.</div>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">&#128296; Armed Robbery</span>
+            <div class="feat-right">
+              <span class="timer" id="rob-timer"></span>
+              <span class="status" id="rob-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">Targets the richest victim. Requires shotgun or higher.</div>
+          <div id="rob-buy" style="display:none" class="buy-panel">
+            <div class="buy-panel-label">&#9888; No qualifying weapon &#8212; buy from black market:</div>
+            <div class="buy-btns">
+              <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
+              <button class="buy-btn" data-weapon="shotgun">Shotgun</button>
+              <button class="buy-btn" data-weapon="assault_rifle">Assault Rifle</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- ── PRISON TAB ── -->
@@ -324,6 +349,7 @@
   const prisStat  = ref('pris-stat'),  prisTimer = ref('pris-timer'),  prisTog  = ref('pris-tog');
   const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
+  const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
 
   // ─── Tab switching ────────────────────────────────────────────────────────
   shadow.querySelectorAll('.tab').forEach(btn => {
@@ -441,7 +467,7 @@
   const stop = {
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
-    pris: false, frau: false, loot: false,
+    pris: false, frau: false, loot: false, rob: false,
   };
   let paused = false;
 
@@ -453,26 +479,54 @@
   async function runDeposit() {
     log('Auto-Deposit started', 'info');
     while (!stop.depo) {
-      const res = await POST('bank/deposit', { amount: 1_000_000_000 });
+      setStat(depoStat, 'RUNNING');
+      // Fetch cash balance from character profile first
+      const char = await GET('character');
+      let cash = 0;
+      if (char.type === 'error') {
+        const msg = char.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(depoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(depoTimer, ms); await sleep(ms); cancel();
+          continue;
+        }
+        if (isPrisonError(msg)) { setStat(depoStat, 'WAITING'); const cancel = startCountdown(depoTimer, 60_000); await sleep(60_000); cancel(); continue; }
+        log('ERR (profile): ' + (msg || 'could not fetch character'), 'err');
+        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
+      } else {
+        const p = char.payload ?? {};
+        // Try common field paths for cash balance
+        cash = p.money ?? p.cash ?? p.character?.money ?? p.character?.cash ?? 0;
+      }
+      if (!cash || cash <= 0) {
+        log('No cash to deposit — retrying in 1m', 'info');
+        setStat(depoStat, 'WAITING');
+        const cancel = startCountdown(depoTimer, 60_000); await sleep(60_000); cancel();
+        continue;
+      }
+      log(`Balance $${Number(cash).toLocaleString()} — depositing...`);
+      const res = await POST('bank/deposit', { amount: cash });
       if (res.type === 'error') {
         const msg = res.context?.message ?? '';
         const wait = parseWait(msg);
         if (wait !== null) {
-          const ms = Math.max(wait * 1000, 2000);
+          const ms = Math.max(wait, 2000);
           setStat(depoStat, 'WAITING');
           log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
-          const cancel = startCountdown(depoTimer, ms);
-          await sleep(ms); cancel();
-          setStat(depoStat, 'RUNNING'); continue;
+          const cancel = startCountdown(depoTimer, ms); await sleep(ms); cancel();
+          continue;
         }
-        log('Nothing to deposit — waiting 10m', 'info');
+        log('Deposit ERR: ' + msg, 'err');
       } else {
-        const deposited = res.payload?.amount;
-        log(deposited ? `Deposited $${Number(deposited).toLocaleString()}` : 'Deposited cash', 'good');
+        const deposited = res.payload?.amount ?? cash;
+        log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
       }
       setStat(depoStat, 'WAITING');
-      const cancel = startCountdown(depoTimer, 600000);
-      await sleep(600000); cancel();
+      const cancel = startCountdown(depoTimer, 600_000);
+      await sleep(600_000); cancel();
       if (!stop.depo) setStat(depoStat, 'RUNNING');
     }
     log('Auto-Deposit stopped', 'info');
@@ -1327,6 +1381,192 @@
     setStat(lootStat, 'OFF');
   }
 
+  // ── Armed Robbery ─────────────────────────────────────────────────────────
+  // Weapons that qualify (shotgun tier and above)
+  const ROB_QUALIFYING = new Set([
+    'shotgun', 'assault_rifle', 'sniper_rifle', 'machine_gun',
+    'rocket_launcher', 'grenade_launcher',
+  ]);
+  // Black market buy options
+  const BM_WEAPONS = [
+    { slug: 'submachine_gun', label: 'Submachine Gun' },
+    { slug: 'shotgun',        label: 'Shotgun' },
+    { slug: 'assault_rifle',  label: 'Assault Rifle' },
+  ];
+
+  // Wire up buy buttons once (idempotent — only runs when first needed)
+  let _buyBtnsWired = false;
+  function wireRobBuyButtons() {
+    if (_buyBtnsWired) return;
+    _buyBtnsWired = true;
+    ref('rob-buy').querySelectorAll('.buy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const slug = btn.dataset.weapon;
+        const weapon = BM_WEAPONS.find(w => w.slug === slug);
+        if (!weapon || btn.disabled) return;
+        ref('rob-buy').querySelectorAll('.buy-btn').forEach(b => { b.disabled = true; });
+        btn.textContent = 'Buying…';
+        log(`Black market: looking up ${weapon.label}...`, 'info');
+
+        // 1. Find item in black market
+        const bm = await GET('blackmarket');
+        if (bm.type === 'error') {
+          log('ERR (blackmarket): ' + (bm.context?.message ?? 'failed'), 'err');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        const items = bm.payload?.items ?? bm.payload ?? [];
+        const item = [].concat(items).find(i =>
+          (i.slug ?? i.type ?? i.id ?? '').toLowerCase().includes(slug.replace(/_/g, ' ').split(' ')[0])
+          || (i.name ?? '').toLowerCase().includes(weapon.label.toLowerCase().split(' ')[0])
+        );
+        if (!item) {
+          log(`${weapon.label} not found in black market`, 'warn');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        const price = item.price ?? item.cost ?? 0;
+        log(`${weapon.label} costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
+
+        // 2. Withdraw funds
+        if (price > 0) {
+          const wRes = await POST('bank/withdraw', { amount: price });
+          if (wRes.type === 'error') {
+            log('ERR (withdraw): ' + (wRes.context?.message ?? 'failed'), 'err');
+            ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+            return;
+          }
+          log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
+        }
+
+        // 3. Buy the weapon
+        const buyRes = await POST('blackmarket', { item_id: item.id, slug: item.slug ?? slug });
+        if (buyRes.type === 'error') {
+          log('ERR (buy): ' + (buyRes.context?.message ?? 'failed'), 'err');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        log(`Bought ${weapon.label}!`, 'good');
+        ref('rob-buy').style.display = 'none';
+        ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+      });
+    });
+  }
+
+  async function runRobbery() {
+    log('Armed Robbery started', 'info');
+    wireRobBuyButtons();
+
+    while (!stop.rob) {
+      const data = await GET('robbery');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(robStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
+          setStat(robStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(robStat, 'WAITING'); const cancel = startCountdown(robTimer, 60_000); await sleep(60_000); cancel(); setStat(robStat, 'RUNNING'); continue; }
+        // Weapon-related rejection — show buy UI and poll until fixed or stopped
+        if (/weapon|gun|arm/i.test(msg)) {
+          log('No qualifying weapon — enable buy panel and waiting', 'warn');
+          ref('rob-buy').style.display = '';
+          setStat(robStat, 'WAITING');
+          while (!stop.rob) {
+            await sleep(5000);
+            const rechk = await GET('robbery');
+            if (rechk.type !== 'error') { ref('rob-buy').style.display = 'none'; break; }
+            if (!/weapon|gun|arm/i.test(rechk.context?.message ?? '')) { ref('rob-buy').style.display = 'none'; break; }
+          }
+          setStat(robStat, 'RUNNING'); continue;
+        }
+        log('ERR: ' + (msg || 'failed to load robbery'), 'err');
+        robTog.checked = false; setStat(robStat, 'ERROR'); return;
+      }
+
+      const p = data.payload ?? {};
+
+      // Check player's equipped weapon
+      const equippedSlug = (
+        p.weapon?.slug ?? p.weapon?.type ?? p.weapon?.name ??
+        p.character?.weapon?.slug ?? p.character?.weapon?.type ??
+        p.equipped_weapon?.slug ?? p.equipped_weapon ?? ''
+      ).toLowerCase().replace(/[\s-]/g, '_');
+
+      if (!equippedSlug || !ROB_QUALIFYING.has(equippedSlug)) {
+        log(`Weapon "${equippedSlug || 'none'}" doesn't qualify — need shotgun or higher`, 'warn');
+        ref('rob-buy').style.display = '';
+        setStat(robStat, 'WAITING');
+        // Poll every 5s until a qualifying weapon appears
+        while (!stop.rob) {
+          await sleep(5000);
+          const rechk = await GET('robbery');
+          if (rechk.type === 'error') continue;
+          const rp = rechk.payload ?? {};
+          const rSlug = (
+            rp.weapon?.slug ?? rp.weapon?.type ?? rp.weapon?.name ??
+            rp.character?.weapon?.slug ?? rp.character?.weapon?.type ??
+            rp.equipped_weapon?.slug ?? rp.equipped_weapon ?? ''
+          ).toLowerCase().replace(/[\s-]/g, '_');
+          if (ROB_QUALIFYING.has(rSlug)) { log(`Weapon updated to ${rSlug} — resuming`, 'good'); break; }
+        }
+        ref('rob-buy').style.display = 'none';
+        setStat(robStat, 'RUNNING'); continue;
+      }
+
+      ref('rob-buy').style.display = 'none';
+
+      // Pick richest available target
+      const targets = p.targets ?? p.victims ?? p.characters ?? [];
+      if (!targets.length) {
+        log('No robbery targets — retry in 15s', 'warn');
+        setStat(robStat, 'WAITING');
+        const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
+        setStat(robStat, 'RUNNING'); continue;
+      }
+
+      const withMoney = targets.filter(t => t.money != null && t.money > 0);
+      const target = withMoney.length
+        ? withMoney.reduce((b, t) => t.money > b.money ? t : b)
+        : targets[Math.floor(Math.random() * targets.length)];
+      const targetName = target.username ?? target.name ?? `#${target.id}`;
+      const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
+      log(`Robbing ${targetName} ${targetMoney}...`);
+
+      const res = await POST('robbery', { character_id: target.id ?? target.character_id });
+
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(robStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch`, 'warn');
+          const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
+          setStat(robStat, 'RUNNING'); break; // re-fetch targets
+        }
+        if (isPrisonError(msg)) { log('In prison — retrying in 60s', 'warn'); setStat(robStat, 'WAITING'); const cancel = startCountdown(robTimer, 60_000); await sleep(60_000); cancel(); setStat(robStat, 'RUNNING'); continue; }
+        if (/weapon|gun|arm/i.test(msg)) { log('Weapon not accepted: ' + msg, 'warn'); ref('rob-buy').style.display = ''; continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err'); robTog.checked = false; setStat(robStat, 'ERROR'); return;
+      }
+
+      const rp = res.payload ?? {};
+      if (rp.success) {
+        const earned = rp.money != null ? `$${Number(rp.money).toLocaleString()}` : 'cash';
+        log(`Robbed ${targetName} for ${earned}!`, 'good');
+      } else {
+        log(`${targetName} resisted`, 'warn');
+      }
+      await sleep(600);
+    }
+    log('Armed Robbery stopped', 'info');
+    setStat(robStat, 'OFF');
+    ref('rob-buy').style.display = 'none';
+  }
+
   // ─── Toggle listeners ─────────────────────────────────────────────────────
   function wire(tog, stat, key, fn) {
     tog.addEventListener('change', () => {
@@ -1349,6 +1589,7 @@
   wire(prisTog, prisStat, 'pris', runPrison);
   wire(frauTog, frauStat, 'frau', runFraud);
   wire(lootTog, lootStat, 'loot', runLooting);
+  wire(robTog,  robStat,  'rob',  runRobbery);
 
   log('Ready — press ` to hide/show', 'good');
 })();

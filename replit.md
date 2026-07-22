@@ -55,12 +55,13 @@ This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere
 ### Crime tab
 | Feature | What it does |
 |---|---|
-| 🔐 Safe Cracker | Binary-searches the current safe (≤14 guesses). Loops continuously. |
+| 🔐 Safe Cracker | Binary-searches the current safe (≤14 guesses). Null-clue guesses are recorded and skipped — steps to adjacent number for a real direction. Loops continuously. |
 | 🐎 Horse Auto-Bet | 3-horse races only — bets max on the 2 highest-odds horses. |
 | 💰 Extortion | Targets the richest available victim continuously. |
 | 🚔 Police Chase | Completes at first step where escape chance > 40%. |
 | 💣 Bomb Defusal | Solves wire-order constraints and defuses continuously. |
 | 🔫 Small Crimes | Farms the highest unlocked small crime continuously. |
+| 🔨 Armed Robbery | Targets richest victim. Requires shotgun or higher. If no qualifying weapon, shows in-panel black market buy buttons (Submachine Gun / Shotgun / Assault Rifle — auto-withdraw + buy). |
 
 ### Prison tab
 | Feature | What it does |
@@ -82,9 +83,16 @@ This injects a draggable floating panel (Shadow DOM, so game CSS can't interfere
 - Toggle switches to start/stop each feature independently
 - Status badge: `OFF` / `RUNNING` / `WAITING` / `ERROR`
 - Countdown timer appears next to the badge during cooldowns (format `M:SS`)
+- `‖` (pause) button in titlebar — freezes all API calls instantly; toggles preserved. Click `▶` to resume.
+- `⏳ Account Buffer` banner appears below the titlebar whenever any module hits the "played on different device" error, with a live countdown. Auto-dismisses.
 - Press `` ` `` (backtick) to hide/show the panel
 - `–` button to minimise; ✕ button to remove entirely
 - Panel is draggable; clamped so it can't be dragged above the viewport top
+
+**Known API quirks:**
+- All fetch calls use `credentials: 'include'` so session cookies are forwarded correctly.
+- Auto-Deposit GETs `api/character` first to read the live cash balance, then POSTs the exact amount to `api/bank/deposit`.
+- Black market buy: GET `api/blackmarket` to find item + price, withdraw from bank, POST `api/blackmarket` to purchase.
 
 **Why the browser script, not Python?** GN's API blocks POST requests from datacenter IPs (Replit, VPS, etc.) with a VPN/proxy error. The browser script runs on the user's real IP as a same-origin request, so it's not blocked. GET requests work fine from Python but POSTs (submitting guesses, placing bets) are blocked.
 
