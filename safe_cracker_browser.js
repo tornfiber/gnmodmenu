@@ -78,13 +78,13 @@
   while (lo <= hi) {
     const guess = Math.floor((lo + hi) / 2);
     attempts++;
-    console.log(`[${attempts}] Guessing ${guess}…`);
+     console.log(`[${attempts}] Guessing ${guess}…`);
 
     const res = await submitGuess(safeId, guess);
 
     if (res.type === "error") {
       const code = res.context?.code;
-      const msg  = res.context?.message;
+      const msg  = res.context?.message ?? "";
       if (code === "safe_cracked") {
         console.warn("💀 Someone else cracked it! Loading next safe…");
         const nd = await getSafe();
@@ -94,6 +94,15 @@
         attempts = 0;
         console.log(`New safe ${safeId} | Range ${lo}–${hi}`);
         continue;
+      }
+      // Rate-limit: "You must wait before performing this action (N seconds)."
+      const waitMatch = msg.match(/(\d+)\s*second/);
+      if (waitMatch) {
+        const secs = parseInt(waitMatch[1], 10);
+        console.warn(`⏳ Rate limited — waiting ${secs}s then retrying…`);
+        await new Promise(r => setTimeout(r, secs * 1000));
+        attempts--; // don't count this as a used guess
+        continue;   // retry the same guess
       }
       console.error("❌", msg);
       return;
