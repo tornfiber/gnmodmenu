@@ -683,15 +683,24 @@
         continue;
       }
 
-      // Parse the chance sequence and find the best step to complete at
-      const chances     = p.reference.split(':').map(Number);
-      const unitsStart  = p.units_start ?? chances.length;
-      // Pick first step where chance > 50, or last step if none qualifies
-      let step = chances.findIndex(c => c > 50);
-      if (step === -1) step = chances.length - 1;
-      const unitsLeft = unitsStart - step;
+      // Parse the chance sequence — some slots may be null/empty and parse as NaN
+      const chances    = p.reference.split(':').map(Number);
+      const unitsStart = p.units_start ?? chances.length;
 
-      log(`Chase: steps [${chances.join('%, ')}%] — completing at step ${step} (chance ${chances[step]}%, units left ${unitsLeft})`);
+      // Build list of valid (non-NaN) steps
+      const validSteps = chances
+        .map((c, i) => ({ c, i }))
+        .filter(x => !isNaN(x.c) && x.c > 0);
+
+      // Prefer first step where escape chance > 40% (preserves more units than 50%
+      // which is rarely reached, causing a constant 1-unit fallback).
+      // If no step clears 40%, use the step with the highest recorded chance.
+      let chosen = validSteps.find(x => x.c > 40);
+      if (!chosen) chosen = validSteps.reduce((best, x) => x.c > best.c ? x : best, validSteps[0]);
+      const step      = chosen ? chosen.i : chances.length - 1;
+      const unitsLeft = Math.max(1, unitsStart - step);
+
+      log(`Chase: steps [${chances.map(c => isNaN(c) ? 'NaN' : c).join('%, ')}%] — completing at step ${step} (chance ${chances[step]}%, units left ${unitsLeft})`);
 
       const res = await POST('chase/complete', { units: unitsLeft });
       if (res.type === 'error') {
@@ -732,12 +741,14 @@
       wirePerms([...arr.slice(0, i), ...arr.slice(i + 1)]).map(p => [v, ...p])
     );
   }
+  // Converts ordinal words/numbers to 0-based index (1st→0, 2nd→1, …)
+  const ORDINAL_IDX = { '1st':0,'first':0,'2nd':1,'second':1,'3rd':2,'third':2,'4th':3,'fourth':3 };
   function parseClues(clues) {
     // Returns array of constraint functions: (perm: string[]) => boolean
     // perm is the full 4-wire order being tested
     const fns = [];
     for (const raw of clues) {
-      const c = raw.toLowerCase();
+      const c = raw.toLowerCase().replace(/\.$/, ''); // strip trailing period
       let m;
       // "the X wire must be cut immediately after the Y wire"  → pos(X) = pos(Y)+1
       if ((m = c.match(/the (\w+) wire must be cut immediately after the (\w+) wire/))) {
@@ -755,7 +766,25 @@
       } else if ((m = c.match(/the (\w+) wire must be cut after the (\w+) wire/))) {
         const [, a, b] = m;
         fns.push(p => p.indexOf(a) > p.indexOf(b));
-      // "the X wire must be cut first"
+      // "the X wire must be cut Nth" (ordinal position: 1st/2nd/3rd/4th/first/last/etc.)
+      } else if ((m = c.match(/the (\w+) wire must be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/))) {
+        const [, a, ord] = m;
+        const pos = ord === 'last' ? WIRES.length - 1 : ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) === pos);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
+      // "the X wire must not be cut Nth" (ordinal position)
+      } else if ((m = c.match(/the (\w+) wire must not be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/))) {
+        const [, a, ord] = m;
+        const pos = ord === 'last' ? WIRES.length - 1 : ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) !== pos);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
+      // "the Nth wire is never X" (positional: the wire at position N is not color X)
+      } else if ((m = c.match(/the (1st|2nd|3rd|4th|first|second|third|fourth) wire is never (\w+)$/))) {
+        const [, ord, a] = m;
+        const pos = ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p[pos] !== a);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
+      // "the X wire must be cut first" (kept for completeness — also covered above)
       } else if ((m = c.match(/the (\w+) wire must be cut first/))) {
         const [, a] = m;
         fns.push(p => p.indexOf(a) === 0);
