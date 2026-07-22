@@ -1,0 +1,77 @@
+[13:15:10] Ready - press ` to hide/show
+[13:15:15] Safe Cracker started
+[13:15:15] Fetching safe...
+[13:15:16] Safe #81159 | $2,754,161 | 9015-9083
+[13:15:16] [1] -> 9049
+[13:15:16] Cooldown 80s
+[13:15:28] Scratch & Win started
+[13:15:28] Cards: 5 free, 0 bonus
+[13:15:30] Scratched (no win)
+[13:15:31] Scratched (no win)
+[13:15:33] Scratched (no win)
+[13:15:35] Scratched (no win)
+[13:15:37] Scratched (no win)
+[13:15:38] All cards done — next refill in 644m
+[13:16:36] [1] -> 9049
+[13:16:37]   v lower  (9015-9048)
+[13:16:37] [2] -> 9031
+[13:16:38] Cooldown 148s
+[13:18:42] Small Crimes started
+[13:18:42] Attempting: Steal a pushbike and sell it on Gumtree (50%)
+[13:18:43] Steal a pushbike and sell it on Gumtree → 51%
+[13:18:44] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:18:45] Cooldown 27s
+[13:18:48] Police Chase started
+[13:18:49] Chase: steps [1%, 5%, 9%, -, 13%, -, 21%, 24%, 29%, -, 32%, 39%, 40%, 46%, -] — completing at step 13 (chance 46%, units left 2)
+[13:18:49] Escaped! +2 units
+[13:18:50] Chase: steps [1%, 6%, -, 11%, 17%, -, 23%, -, -, 34%, -, -, 45%, -, -] — completing at step 12 (chance 45%, units left 3)
+[13:18:51] Cooldown 297s
+[13:19:02] Extortion started
+[13:19:03] Extorting Alice (money hidden — random pick)...
+[13:19:04] Alice refused — waiting for list reset
+[13:19:05] Extorting Drivebygirl (money hidden — random pick)...
+[13:19:06] Cooldown 297s
+[13:19:06] [2] -> 9031
+[13:19:06]   ^ higher (9032-9048)
+[13:19:07] [3] -> 9040
+[13:19:07] Cooldown 149s
+[13:19:11] Bullets Auto-Buy started
+[13:19:12] Out of stock — restock in 2451s
+[13:19:13] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:19:13] Steal a pushbike and sell it on Gumtree → 51%
+[13:19:15] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:19:15] Cooldown 28s
+[13:19:18] Horse Auto-Bet started
+[13:19:19] No new 3-horse races - retry in 10m
+[13:19:23] Bomb Defusal started
+[13:19:23] Clues: 1) The yellow wire must be cut 2nd. | 2) The blue wire must be cut 3rd.
+[13:19:23] 2 possible orders — using first: red → yellow → blue → green
+[13:19:23] Cutting red...
+[13:19:24] Unexpected bomb response for red
+[13:19:24] Cutting yellow...
+[13:19:25] Unexpected bomb response for yellow
+[13:19:25] Cutting blue...
+[13:19:26] Unexpected bomb response for blue
+[13:19:26] Cutting green...
+[13:19:27] DEFUSED! +$59,036
+[13:19:28] Clues: 1) The red wire is always 4th or 3rd.
+[13:19:28] Unrecognized clue: "The red wire is always 4th or 3rd."
+[13:19:28] 24 possible orders — using first: blue → red → yellow → green
+[13:19:28] Cutting blue...
+[13:19:29] Cooldown 297s
+[13:19:44] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:19:44] Steal a pushbike and sell it on Gumtree → 51%
+[13:19:46] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:19:46] Cooldown 28s
+[13:20:15] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:20:16] Steal a pushbike and sell it on Gumtree → 51%
+[13:20:17] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:20:17] Cooldown 28s
+[13:20:46] Attempting: Steal a pushbike and sell it on Gumtree (51%)
+[13:20:47] Steal a pushbike and sell it on Gumtree → 52%
+[13:20:48] Attempting: Steal a pushbike and sell it on Gumtree (52%)
+[13:20:49] Cooldown 27s
+[13:21:16] Attempting: Steal a pushbike and sell it on Gumtree (52%)
+[13:21:17] Steal a pushbike and sell it on Gumtree → 52%
+[13:21:18] Attempting: Steal a pushbike and sell it on Gumtree (52%)
+[13:21:19] Cooldown 27s

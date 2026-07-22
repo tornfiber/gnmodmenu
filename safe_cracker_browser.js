@@ -860,6 +860,24 @@
       } else if ((m = c.match(/the (\w+) wire must not be cut last/))) {
         const [, a] = m;
         fns.push(p => p.indexOf(a) !== WIRES.length - 1);
+      // "the X wire is always Nth or Mth" — wire must be at one of two positions
+      } else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth) or (1st|2nd|3rd|4th|first|second|third|fourth)$/))) {
+        const [, a, ord1, ord2] = m;
+        const pos1 = ORDINAL_IDX[ord1], pos2 = ORDINAL_IDX[ord2];
+        if (pos1 !== undefined && pos2 !== undefined) fns.push(p => p.indexOf(a) === pos1 || p.indexOf(a) === pos2);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
+      // "the X wire is never Nth" — wire must not be at position N
+      } else if ((m = c.match(/the (\w+) wire is never (1st|2nd|3rd|4th|first|second|third|fourth)$/))) {
+        const [, a, ord] = m;
+        const pos = ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) !== pos);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
+      // "the X wire is always Nth" — wire must be at position N
+      } else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth)$/))) {
+        const [, a, ord] = m;
+        const pos = ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) === pos);
+        else log(`Unrecognized ordinal in clue: "${raw}"`, 'warn');
       } else {
         log(`Unrecognized clue: "${raw}"`, 'warn');
       }
