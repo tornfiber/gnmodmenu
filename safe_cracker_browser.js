@@ -23,9 +23,23 @@
     if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
     return h;
   }
-  const GET  = p => fetch(`${API}/${p}`, { headers: hdrs() }).then(r => r.json());
-  const POST = (p, d) => fetch(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) }).then(r => r.json());
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Global request queue — serialises all API calls across every module
+  // so simultaneous features don't pile up and trigger 429s.
+  const MIN_GAP = 400; // ms between any two requests
+  let _queue = Promise.resolve();
+  function apiRequest(url, opts) {
+    const p = _queue.then(async () => {
+      const r = await fetch(url, opts);
+      await sleep(MIN_GAP);
+      return r.json();
+    });
+    _queue = p.then(() => {}, () => {}); // advance queue even on error
+    return p;
+  }
+  const GET  = p => apiRequest(`${API}/${p}`, { headers: hdrs() });
+  const POST = (p, d) => apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
   const parseWait = (msg = '') => { const m = msg.match(/(\d+)\s*second/); return m ? parseInt(m[1], 10) * 1000 : null; };
 
   // Shadow DOM panel
