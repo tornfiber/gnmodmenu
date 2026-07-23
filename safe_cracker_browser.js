@@ -871,10 +871,9 @@
           const wMsg = wRes.context?.message ?? 'withdrawal failed';
           if (isPrisonError(wMsg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
           if (isMoneyError(wMsg)) {
-            log('Not enough money to withdraw — retrying in 2m', 'warn');
-            setStat(bullStat, 'WAITING');
-            const cancel = startCountdown(bullTimer, 120000); await sleep(120000); cancel();
-            setStat(bullStat, 'RUNNING'); break;
+            log('Not enough cash — depositing to bank then retrying...', 'warn');
+            await doDeposit();
+            continue; // retry this batch: withdraw → buy
           }
           log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
@@ -895,10 +894,9 @@
           }
           if (isPrisonError(msg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
           if (isMoneyError(msg)) {
-            log('Not enough money to buy bullets — retrying in 2m', 'warn');
-            setStat(bullStat, 'WAITING');
-            const cancel = startCountdown(bullTimer, 120000); await sleep(120000); cancel();
-            setStat(bullStat, 'RUNNING'); break;
+            log('Not enough cash to buy bullets — depositing then retrying...', 'warn');
+            await doDeposit();
+            continue; // retry: withdraw → buy
           }
           log('ERR (buy): ' + msg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
