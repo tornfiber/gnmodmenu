@@ -1916,12 +1916,14 @@
       const att = await GET(`missions/${vinny.attempt_id}`);
       if (att.type === 'error') return [];
       const stages = att.payload?.stages ?? [];
+      const names = [];
       for (const stage of stages) {
         if (stage.complete || stage.failed) continue;
         if (stage.action?.type === 'vehicle') {
-          return stage.action.valid_vehicle_names ?? [];
+          names.push(...(stage.action.valid_vehicle_names ?? []));
         }
       }
+      return names;
     } catch (e) { /* non-critical */ }
     return [];
   }
