@@ -2267,6 +2267,8 @@
     const profile = GN_HEIST_PROFILES[heistKey];
     log(`Heist optimize: ${profile.label} on vehicle ${vehicleId}`, 'info');
 
+    // Use the real game API origin directly — /gn-api/ only works on the local proxy
+    const GN_ORIGIN = 'https://www.gangsternation.net/api';
     const sessKey = localStorage.getItem('gn-session-key');
     const sessH = {
       'Authorization':  `Bearer ${sessKey}`,
@@ -2277,27 +2279,33 @@
       'Origin':          'https://www.gangsternation.net',
       'Referer':         'https://www.gangsternation.net/app/',
     };
+    const liveCid = localStorage.getItem('gn-client-id') || localStorage.getItem('gn-cid');
+    if (liveCid) sessH['GN-CID'] = liveCid;
     const jsonH = { ...sessH, 'Content-Type': 'application/json;charset=UTF-8' };
 
     // 1. Fetch vehicle data to get mod list + limit
-    const vRes  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}`, { headers: sessH });
+    // Response: { payload: { vehicle, mod_options: [...], mod_groups: [...] } }
+    const vRes  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}`, {
+      headers: sessH, credentials: 'include',
+    });
     const vData = await vRes.json();
     if (vData.type === 'error') {
       log(`Heist optimize fetch: ${vData.context?.message ?? 'unknown error'}`, 'err');
       return false;
     }
-    const vehicle   = vData.payload.vehicle;
-    const modLimit  = vehicle.mod_limit ?? 6;
-    const allMods   = vData.payload.mods ?? [];
+    const vehicle  = vData.payload.vehicle;
+    const modLimit = vehicle.mod_limit ?? 6;
+    // The endpoint returns mod_options (all available mods), not "mods" (installed mods)
+    const allMods  = vData.payload.mod_options ?? vData.payload.mods ?? [];
 
     if (!vehicle.can_edit_mods) {
       log('Heist optimize: cannot edit mods on this vehicle right now.', 'err');
       return false;
     }
 
-    // 2. Clear all installed mods
-    const clrRes  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}/clear-mods`, {
-      method: 'POST', headers: jsonH, body: JSON.stringify({}),
+    // 2. Clear all installed mods (no body — matches what the game sends)
+    const clrRes  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}/clear-mods`, {
+      method: 'POST', headers: jsonH, credentials: 'include',
     });
     const clrData = await clrRes.json();
     if (clrData.type === 'error') {
@@ -2305,6 +2313,7 @@
       return false;
     }
     log('  Mods cleared.', 'info');
+    // clear-mods response returns the refreshed mod_options
     const freshMods = clrData.payload?.mod_options ?? clrData.payload?.mods ?? allMods;
 
     // 3. Rank by heist profile score, install best mods up to mod_limit
@@ -2312,8 +2321,9 @@
     const toInstall = ranked.slice(0, modLimit);
 
     for (const mod of toInstall) {
-      const r  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}/change-mod`, {
-        method: 'POST', headers: jsonH,
+      // mod.id is the string key (e.g. "sports_suspension") — confirmed from DevTools
+      const r  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}/change-mod`, {
+        method: 'POST', headers: jsonH, credentials: 'include',
         body: JSON.stringify({ mod: mod.id, installed: true }),
       });
       const rd = await r.json();
