@@ -672,11 +672,11 @@
 
       // ── Binary search ──
       while (lo <= hi && !stop.safe) {
-        // In final ranges (≤200), use 70/30 split for a riskier but potentially faster finish.
+        // In final ranges (≤500), use 70/30 split for a riskier but potentially faster finish.
         // use70 toggles to 50/50 on a null clue, then back to 70/30 — resets to 70/30 on any real clue.
         const rangeSize = hi - lo + 1;
         let guess;
-        if (rangeSize <= 200) {
+        if (rangeSize <= 500) {
           guess = lo + Math.floor((hi - lo) * (use70 ? 0.7 : 0.5));
           log(`  [${use70 ? '70/30' : '50/50'}] range=${rangeSize}`);
         } else {
@@ -872,6 +872,9 @@
         setStat(bullStat, 'RUNNING'); continue;
       }
       let remaining = stock;
+      let moneyRetries = 0;
+      const MONEY_RETRY_MAX = 2;
+      const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
       while (remaining > 0 && !stop.bull) {
         const buyQty   = Math.min(100, remaining);
         const totalCost = buyQty * price;
@@ -881,12 +884,19 @@
           const wMsg = wRes.context?.message ?? 'withdrawal failed';
           if (isPrisonError(wMsg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
           if (isMoneyError(wMsg)) {
+            if (moneyRetries >= MONEY_RETRY_MAX) {
+              log(`Still not enough funds after ${MONEY_RETRY_MAX} deposit attempts — waiting 2m`, 'warn');
+              setStat(bullStat, 'WAITING');
+              const cancel = startCountdown(bullTimer, MONEY_RETRY_WAIT); await sleep(MONEY_RETRY_WAIT); cancel();
+              setStat(bullStat, 'RUNNING'); moneyRetries = 0; break;
+            }
             log('Not enough cash — depositing to bank then retrying...', 'warn');
-            await doDeposit();
+            await doDeposit(); moneyRetries++;
             continue; // retry this batch: withdraw → buy
           }
           log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
+        moneyRetries = 0; // successful withdraw resets the counter
         log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
         const bRes = await POST('bullets', { amount: buyQty });
         if (bRes.type === 'error' || bRes.success === false) {
@@ -904,12 +914,19 @@
           }
           if (isPrisonError(msg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
           if (isMoneyError(msg)) {
+            if (moneyRetries >= MONEY_RETRY_MAX) {
+              log(`Still not enough funds after ${MONEY_RETRY_MAX} deposit attempts — waiting 2m`, 'warn');
+              setStat(bullStat, 'WAITING');
+              const cancel = startCountdown(bullTimer, MONEY_RETRY_WAIT); await sleep(MONEY_RETRY_WAIT); cancel();
+              setStat(bullStat, 'RUNNING'); moneyRetries = 0; break;
+            }
             log('Not enough cash to buy bullets — depositing then retrying...', 'warn');
-            await doDeposit();
+            await doDeposit(); moneyRetries++;
             continue; // retry: withdraw → buy
           }
           log('ERR (buy): ' + msg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
+        moneyRetries = 0;
         remaining = bRes.payload?.stock ?? 0;
         log(`Bought ${buyQty} bullets! Store stock left: ${remaining.toLocaleString()}`, 'good');
         if (remaining > 0 && !stop.bull) {
@@ -2208,6 +2225,182 @@
     await doDeposit();
     btn.disabled = false; btn.textContent = '💰 Deposit Now';
   });
+
+  // ── Garage Heist Optimizer ──────────────────────────────────────────────────
+  // Intercept window.fetch to capture which vehicle ID the game just opened.
+  // The VehicleModal calls GET /gn-api/vehicles/{id} synchronously on open,
+  // so _gnHoVehicleId is set before Vue renders the modal DOM.
+  let _gnHoVehicleId = null;
+  const _gnHoOrigFetch = window.fetch.bind(window);
+  window.fetch = function(input, init, ...rest) {
+    const url = typeof input === 'string' ? input : (input?.url ?? '');
+    const m = url.match(/\/gn-api\/vehicles\/(\d+)$/);
+    if (m && (!init?.method || init.method.toUpperCase() === 'GET')) {
+      _gnHoVehicleId = m[1];
+    }
+    return _gnHoOrigFetch(input, init, ...rest);
+  };
+
+  // Heist profiles — stat priority arrays (index 0 = most important).
+  // Stats available per mod: speed, acceleration, capacity, bullets, susp.
+  const GN_HEIST_PROFILES = {
+    traphouse: { label: '🏠 Traphouse', stats: ['speed', 'acceleration'], tip: 'Speed + Acceleration' },
+    bank:      { label: '🏦 Bank',      stats: ['capacity', 'speed'],      tip: 'Capacity + Speed'     },
+    dh:        { label: '💎 DH',        stats: ['bullets', 'susp'],         tip: 'Bullets + Susp'      },
+  };
+
+  // Score a mod for a profile: first stat weighted 3×, second 2×.
+  function gnHoScore(mod, stats) {
+    return stats.reduce((s, k, i) => s + (mod[k] ?? 0) * (3 - i), 0);
+  }
+
+  async function gnHoApply(vehicleId, heistKey) {
+    const profile = GN_HEIST_PROFILES[heistKey];
+    log(`Heist optimize: ${profile.label} on vehicle ${vehicleId}`, 'info');
+
+    const sessKey = localStorage.getItem('gn-session-key');
+    const sessH = {
+      'Authorization':  `Bearer ${sessKey}`,
+      'Accept':          'application/json',
+      'GN-Version':      '2',
+      'GN-Interface':    'desktop',
+      'GN-Platform':     'website',
+      'Origin':          'https://www.gangsternation.net',
+      'Referer':         'https://www.gangsternation.net/app/',
+    };
+    const jsonH = { ...sessH, 'Content-Type': 'application/json;charset=UTF-8' };
+
+    // 1. Fetch vehicle data to get mod list + limit
+    const vRes  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}`, { headers: sessH });
+    const vData = await vRes.json();
+    if (vData.type === 'error') {
+      log(`Heist optimize fetch: ${vData.context?.message ?? 'unknown error'}`, 'err');
+      return false;
+    }
+    const vehicle   = vData.payload.vehicle;
+    const modLimit  = vehicle.mod_limit ?? 6;
+    const allMods   = vData.payload.mods ?? [];
+
+    if (!vehicle.can_edit_mods) {
+      log('Heist optimize: cannot edit mods on this vehicle right now.', 'err');
+      return false;
+    }
+
+    // 2. Clear all installed mods
+    const clrRes  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}/clear-mods`, {
+      method: 'POST', headers: jsonH, body: JSON.stringify({}),
+    });
+    const clrData = await clrRes.json();
+    if (clrData.type === 'error') {
+      log(`Heist optimize clear: ${clrData.context?.message ?? 'failed'}`, 'err');
+      return false;
+    }
+    log('  Mods cleared.', 'info');
+    const freshMods = clrData.payload?.mod_options ?? clrData.payload?.mods ?? allMods;
+
+    // 3. Rank by heist profile score, install best mods up to mod_limit
+    const ranked    = [...freshMods].sort((a, b) => gnHoScore(b, profile.stats) - gnHoScore(a, profile.stats));
+    const toInstall = ranked.slice(0, modLimit);
+
+    for (const mod of toInstall) {
+      const r  = await _gnHoOrigFetch(`/gn-api/vehicles/${vehicleId}/change-mod`, {
+        method: 'POST', headers: jsonH,
+        body: JSON.stringify({ mod: mod.id, installed: true }),
+      });
+      const rd = await r.json();
+      if (rd.type === 'error') {
+        log(`  Install mod ${mod.id}: ${rd.context?.message ?? 'failed'}`, 'err');
+        return false;
+      }
+      await new Promise(res => setTimeout(res, 250));
+    }
+
+    log(`✅ ${toInstall.length} mods applied (${profile.tip}). Refresh the modal to see updated stats.`, 'good');
+    return true;
+  }
+
+  // Inject the "Optimize for Heist" button row into the VehicleModal.
+  function gnHoInjectButton(anchor) {
+    // Walk up from anchor to find a container that has the action buttons (Sell, Scrap, etc.)
+    let btnContainer = null;
+    let el = anchor;
+    for (let i = 0; i < 8 && el; i++) {
+      const btns = Array.from(el.querySelectorAll('button'));
+      if (btns.some(b => /Sell|Scrap|Crush|Repair|Mods/i.test(b.textContent))) {
+        btnContainer = el;
+        break;
+      }
+      el = el.parentElement;
+    }
+    if (!btnContainer) return;
+    if (btnContainer.querySelector('[data-gn-ho]')) return; // already injected
+
+    const vehicleId = _gnHoVehicleId;
+    if (!vehicleId) return;
+
+    // Outer wrapper
+    const wrap = document.createElement('div');
+    wrap.setAttribute('data-gn-ho', vehicleId);
+    wrap.style.cssText = 'margin-top:8px;display:flex;flex-direction:column;gap:5px;';
+
+    // Main toggle button — matches game's own .button.primary style
+    const mainBtn = document.createElement('button');
+    mainBtn.className = 'button primary';
+    mainBtn.style.cssText = 'width:100%;display:flex;align-items:center;justify-content:center;gap:6px;';
+    mainBtn.innerHTML = '<span class="label">🎯 Optimize for Heist</span><span style="font-size:10px;opacity:.7;">▼</span>';
+
+    // Heist picker row (hidden by default)
+    const picker = document.createElement('div');
+    picker.style.cssText = 'display:none;gap:5px;';
+
+    Object.entries(GN_HEIST_PROFILES).forEach(([key, profile]) => {
+      const btn = document.createElement('button');
+      btn.className = 'button primary';
+      btn.title = profile.tip;
+      btn.style.cssText = 'flex:1;font-size:11px;padding:6px 4px;';
+      btn.innerHTML = `<span class="label">${profile.label}</span>`;
+      btn.onclick = async () => {
+        picker.style.display = 'none';
+        mainBtn.disabled = true;
+        mainBtn.querySelector('.label').textContent = `Applying ${profile.label}…`;
+        try {
+          const ok = await gnHoApply(vehicleId, key);
+          mainBtn.querySelector('.label').textContent = ok
+            ? `✅ ${profile.label} applied`
+            : `❌ Error — check log`;
+        } catch(e) {
+          mainBtn.querySelector('.label').textContent = '❌ Error — check log';
+          log('Heist optimize error: ' + e.message, 'err');
+        } finally {
+          mainBtn.disabled = false;
+        }
+      };
+      picker.appendChild(btn);
+    });
+
+    mainBtn.onclick = () => {
+      const open = picker.style.display !== 'none';
+      picker.style.display = open ? 'none' : 'flex';
+    };
+
+    wrap.appendChild(mainBtn);
+    wrap.appendChild(picker);
+    btnContainer.appendChild(wrap);
+  }
+
+  // Watch for VehicleModal appearing — detect by img.vehicle-image being added.
+  const _gnHoObserver = new MutationObserver(muts => {
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        // Node itself is the img, or contains it
+        const isImg = node.tagName === 'IMG' && node.classList.contains('vehicle-image');
+        const img   = isImg ? node : node.querySelector?.('img.vehicle-image');
+        if (img) { gnHoInjectButton(img); }
+      }
+    }
+  });
+  _gnHoObserver.observe(document.body, { childList: true, subtree: true });
 
   log('Ready — press ` to hide/show', 'good');
 })();
