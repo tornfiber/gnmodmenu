@@ -2086,37 +2086,43 @@
       }
 
       const p = res.payload ?? {};
-      // Any non-error response means the theft succeeded (vehicletheft payload has no
-      // "success" field — it returns the updated vehicle list, streak, etc.)
-      const earned = p.value != null ? `$${Number(p.value).toLocaleString()}`
-                   : p.money  != null ? `$${Number(p.money).toLocaleString()}`
-                   : p.reward != null ? `$${Number(p.reward).toLocaleString()}`
-                   : p.amount != null ? `$${Number(p.amount).toLocaleString()}`
-                   : 'done';
-      log(`Stole ${target.name}! (+${earned})`, 'good');
+      // Success indicator: the API includes a `vehicle` object (the stolen vehicle)
+      // on a successful steal; on a failed attempt the payload has no `vehicle` field.
+      // `p.vehicle?.id` is also used below to get the garage ID directly.
+      const stolenVehicle = p.vehicle ?? null;
+      if (!stolenVehicle) {
+        log(`${target.name} — attempt failed`, 'warn');
+      } else {
+        const earned = p.value  != null ? `$${Number(p.value).toLocaleString()}`
+                     : p.money  != null ? `$${Number(p.money).toLocaleString()}`
+                     : p.reward != null ? `$${Number(p.reward).toLocaleString()}`
+                     : p.amount != null ? `$${Number(p.amount).toLocaleString()}`
+                     : '';
+        log(`Stole ${target.name}!${earned ? ` (+${earned})` : ''}`, 'good');
 
-      // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
-      const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
-      const isViper = target.name?.toLowerCase().includes(VT_VIPER);
-      const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
-      if (tVal < 750000 && !isVan && !isViper && !isVinny) {
-        log(`${target.name} is low-value — selling...`, 'info');
-        // Try to get the garage ID from the theft response first, then fall back to GET garage
-        let garageId = p.vehicle?.id ?? null;
-        if (!garageId) {
-          const garageRes = await GET('garage');
-          const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
-          garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
-        }
-        if (garageId) {
-          const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
-          if (sellRes.type === 'error') {
-            log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
-          } else {
-            log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
+        // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
+        const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
+        const isViper = target.name?.toLowerCase().includes(VT_VIPER);
+        const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
+        if (tVal < 750000 && !isVan && !isViper && !isVinny) {
+          log(`${target.name} is low-value — selling...`, 'info');
+          // Use garage ID from the theft response; fall back to GET garage if absent
+          let garageId = stolenVehicle.id ?? null;
+          if (!garageId) {
+            const garageRes = await GET('garage');
+            const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
+            garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
           }
-        } else {
-          log(`Could not find ${target.name} in garage to sell`, 'warn');
+          if (garageId) {
+            const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
+            if (sellRes.type === 'error') {
+              log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
+            } else {
+              log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
+            }
+          } else {
+            log(`Could not find ${target.name} in garage to sell`, 'warn');
+          }
         }
       }
       await sleep(500);
