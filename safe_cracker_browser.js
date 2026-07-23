@@ -635,7 +635,7 @@
   // expiring on the server never widen our binary search progress.
   async function runSafe() {
     log('Safe Cracker started', 'info');
-    let knownId = null, lo = 0, hi = 9999, n = 0;
+    let knownId = null, lo = 0, hi = 9999, n = 0, use70 = true;
     const nullGuesses = new Set(); // persists across cooldown re-fetches; cleared only on new safe
 
     while (!stop.safe) {
@@ -662,6 +662,7 @@
           if (a.clue === 'down' && g - 1 < hi) hi = g - 1;
         }
         n = 0;
+        use70 = true;
         log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${lo}-${hi}`, 'info');
       } else {
         // Same safe — only NARROW our bounds from server range, never widen
@@ -671,8 +672,16 @@
 
       // ── Binary search ──
       while (lo <= hi && !stop.safe) {
-        // Compute midpoint, then step away from any null-clue numbers so we get a real direction
-        let guess = Math.floor((lo + hi) / 2);
+        // In final ranges (≤200), use 70/30 split for a riskier but potentially faster finish.
+        // use70 toggles to 50/50 on a null clue, then back to 70/30 — resets to 70/30 on any real clue.
+        const rangeSize = hi - lo + 1;
+        let guess;
+        if (rangeSize <= 200) {
+          guess = lo + Math.floor((hi - lo) * (use70 ? 0.7 : 0.5));
+          log(`  [${use70 ? '70/30' : '50/50'}] range=${rangeSize}`);
+        } else {
+          guess = Math.floor((lo + hi) / 2);
+        }
         if (nullGuesses.has(guess)) {
           let found = false;
           for (let d = 1; d <= hi - lo; d++) {
@@ -717,13 +726,14 @@
           }
           break;
         }
-        if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); }
-        else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); }
+        if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); use70 = true; }
+        else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); use70 = true; }
         else {
-          // clue:null, success:false — server confirmed this number is wrong but gave no direction.
-          // Record it and let the midpoint picker step to an adjacent number for a real clue.
+          // clue:null, success:false — toggle 70↔50 so we go 70/30 → 50/50 → 70/30 on repeated nulls.
+          // Any real directional clue resets back to 70/30.
           log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — noted, trying adjacent`, 'warn');
           nullGuesses.add(guess);
+          use70 = !use70;
         }
         await sleep(400);
       }
