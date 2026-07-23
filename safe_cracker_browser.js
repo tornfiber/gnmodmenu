@@ -1571,6 +1571,7 @@
     log('Armed Robbery started', 'info');
     wireRobBuyButtons();
 
+    const robBlocklist = new Set(); // target ids confirmed locked this session
     while (!stop.rob) {
       setStat(robStat, 'RUNNING');
       const data = await GET('armed');
@@ -1611,17 +1612,16 @@
       }
       ref('rob-buy').style.display = 'none';
 
-      // Pick highest unlocked target (server returns targets ordered lowest→highest;
-      // filter locked, take the last = highest tier unlocked)
-      const unlocked = targets.filter(t => !t.locked);
-      if (!unlocked.length) {
-        log('No unlocked robbery targets — retry in 15s', 'warn');
+      // Pick highest available target — filter API-locked flag and session blocklist,
+      // take the last entry (highest tier)
+      const available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+      if (!available.length) {
+        log('No available robbery targets — retry in 15s', 'warn');
         setStat(robStat, 'WAITING');
         const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
         setStat(robStat, 'RUNNING'); continue;
       }
-      // Prefer highest-index (highest rank) unlocked target
-      const target = unlocked[unlocked.length - 1];
+      const target = available[available.length - 1];
       const targetName = target.username ?? target.name ?? `#${target.id}`;
       const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
       log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
@@ -1639,6 +1639,10 @@
           setStat(robStat, 'RUNNING'); break; // re-fetch
         }
         if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
+        if (msg.toLowerCase().includes("haven't unlocked") || msg.toLowerCase().includes('not unlocked')) {
+          log(`${targetName} is locked — skipping permanently this session`, 'warn');
+          robBlocklist.add(target.id); continue;
+        }
         log('ERR: ' + (msg || 'unknown'), 'err'); robTog.checked = false; setStat(robStat, 'ERROR'); return;
       }
 
