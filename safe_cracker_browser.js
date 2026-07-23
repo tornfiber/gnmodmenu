@@ -52,6 +52,7 @@
     return ms;
   };
   const isPrisonError = (msg = '') => /prison/i.test(msg);
+  const isMoneyError  = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
 
   // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
   async function waitOutPrison(stat, timer) {
@@ -869,6 +870,12 @@
         if (wRes.type === 'error') {
           const wMsg = wRes.context?.message ?? 'withdrawal failed';
           if (isPrisonError(wMsg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
+          if (isMoneyError(wMsg)) {
+            log('Not enough money to withdraw — retrying in 2m', 'warn');
+            setStat(bullStat, 'WAITING');
+            const cancel = startCountdown(bullTimer, 120000); await sleep(120000); cancel();
+            setStat(bullStat, 'RUNNING'); break;
+          }
           log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
         log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
@@ -887,6 +894,12 @@
             log('Stock ran out mid-purchase — waiting for restock', 'warn'); remaining = 0; break;
           }
           if (isPrisonError(msg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
+          if (isMoneyError(msg)) {
+            log('Not enough money to buy bullets — retrying in 2m', 'warn');
+            setStat(bullStat, 'WAITING');
+            const cancel = startCountdown(bullTimer, 120000); await sleep(120000); cancel();
+            setStat(bullStat, 'RUNNING'); break;
+          }
           log('ERR (buy): ' + msg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
         remaining = bRes.payload?.stock ?? 0;
@@ -1551,17 +1564,29 @@
         if (price > 0) {
           const wRes = await POST('bank/withdraw', { amount: price });
           if (wRes.type === 'error') {
-            log('ERR (withdraw): ' + (wRes.context?.message ?? 'failed'), 'err');
-            ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-            return;
+            const wMsg = wRes.context?.message ?? 'failed';
+            if (isMoneyError(wMsg)) {
+              log('Not enough in bank — trying anyway with cash on hand...', 'warn');
+            } else {
+              log('ERR (withdraw): ' + wMsg, 'err');
+              ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+              return;
+            }
+          } else {
+            log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
           }
-          log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
         }
 
         // 3. Buy the weapon — real API: {store_id, deal_id, hash}
         const buyRes = await POST('blackmarket', { store_id: foundStore.id, deal_id: foundDeal.id, hash: foundDeal.hash });
         if (buyRes.type === 'error') {
-          log('ERR (buy): ' + (buyRes.context?.message ?? 'failed'), 'err');
+          const buyMsg = buyRes.context?.message ?? 'failed';
+          if (isMoneyError(buyMsg)) {
+            log('Not enough money to buy — withdraw more funds and try again', 'warn');
+            ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+            return;
+          }
+          log('ERR (buy): ' + buyMsg, 'err');
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
           return;
         }
