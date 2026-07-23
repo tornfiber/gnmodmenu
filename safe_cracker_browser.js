@@ -324,7 +324,7 @@
               <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then Dodge Viper SRT, then Sprinter &gt; Nissan NV &gt; Savanna GMC, then best-chance (skips &ge;90%). Cars under 750k that aren't a van or Viper are sold immediately.</div>
+          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then My Cousin Vinny mission car, then Sprinter &gt; Nissan NV &gt; Savanna GMC vans, then Dodge Viper SRT, then best-chance (skips &ge;90%). Cars under 750k that aren't a van, Viper, or Vinny car are sold immediately.</div>
         </div>
       </div>
 
@@ -1892,21 +1892,45 @@
   //
   // Priority rules:
   //  1. Any car with value >= 750 000 → pick the most expensive one.
-  //  2. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
-  //  3. Dodge Viper SRT (kept regardless of value).
-  //  4. Highest-chance car; if that chance >= 90% skip it and try the next,
+  //  2. Any car needed for the active My Cousin Vinny mission stage.
+  //  3. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
+  //  4. Dodge Viper SRT (kept regardless of value).
+  //  5. Highest-chance car; if that chance >= 90% skip it and try the next,
   //     continuing until below 90%. If all are >= 90%, pick the most expensive.
   //     Tie-break on chance → most expensive wins.
   //
-  // After a successful theft: if the car is under 750k, not a van, and not a
-  // Dodge Viper SRT, it is sold immediately via garage/action.
+  // After a successful theft: if the car is under 750k, not a van, not a
+  // Dodge Viper SRT, and not a Vinny mission car, it is sold immediately.
   const VT_PRIORITY_VANS = ['mercedes sprinter', 'nissan nv', 'savanna gmc'];
   const VT_VIPER = 'dodge viper srt';
 
-  function pickVehicle(vehicles) {
+  // Returns vehicle names currently needed by the active My Cousin Vinny mission.
+  // Returns [] if the mission is not active or has no pending vehicle stage.
+  async function getVinnyVehicleNames() {
+    try {
+      const ms = await GET('missions');
+      if (ms.type === 'error') return [];
+      const missions = ms.payload?.missions ?? ms.payload ?? [];
+      const vinny = missions.find(m => m.name?.toLowerCase().includes('vinny'));
+      if (!vinny || !vinny.attempt_id) return [];
+      const att = await GET(`missions/${vinny.attempt_id}`);
+      if (att.type === 'error') return [];
+      const stages = att.payload?.stages ?? [];
+      for (const stage of stages) {
+        if (stage.complete || stage.failed) continue;
+        if (stage.action?.type === 'vehicle') {
+          return stage.action.valid_vehicle_names ?? [];
+        }
+      }
+    } catch (e) { /* non-critical */ }
+    return [];
+  }
+
+  function pickVehicle(vehicles, vinnyNames = []) {
     if (!vehicles || !vehicles.length) return null;
     const val = v => v.value ?? v.price ?? v.reward ?? 0;
     const pct = v => v.chance ?? 0;
+    const vinnySet = new Set(vinnyNames.map(n => n.toLowerCase()));
 
     // Priority 1: 750k+ car — pick most expensive
     const expensive = vehicles.filter(v => val(v) >= 750000);
@@ -1914,17 +1938,23 @@
       return expensive.reduce((best, v) => val(v) > val(best) ? v : best);
     }
 
-    // Priority 2: named priority vans in order
+    // Priority 2: My Cousin Vinny mission car
+    if (vinnySet.size) {
+      const vinnyMatch = vehicles.find(v => vinnySet.has(v.name?.toLowerCase()));
+      if (vinnyMatch) return vinnyMatch;
+    }
+
+    // Priority 3: named priority vans in order
     for (const vanKey of VT_PRIORITY_VANS) {
       const match = vehicles.find(v => v.name?.toLowerCase().includes(vanKey));
       if (match) return match;
     }
 
-    // Priority 3: Dodge Viper SRT
+    // Priority 4: Dodge Viper SRT
     const viper = vehicles.find(v => v.name?.toLowerCase().includes(VT_VIPER));
     if (viper) return viper;
 
-    // Priority 4: highest chance, skipping >= 90%; tie-break by value
+    // Priority 5: highest chance, skipping >= 90%; tie-break by value
     const sorted = [...vehicles].sort((a, b) => {
       const dc = pct(b) - pct(a);
       return dc !== 0 ? dc : val(b) - val(a);
@@ -1964,7 +1994,9 @@
         setStat(vtftStat, 'RUNNING'); continue;
       }
 
-      const target = pickVehicle(vehicles);
+      const vinnyNames = await getVinnyVehicleNames();
+      if (vinnyNames.length) log(`Vinny needs: ${vinnyNames.join(', ')}`, 'info');
+      const target = pickVehicle(vehicles, vinnyNames);
       if (!target) {
         log('Could not pick a target vehicle — retry in 30s', 'warn');
         setStat(vtftStat, 'WAITING');
@@ -1997,10 +2029,11 @@
         const earned = p.value != null ? `$${Number(p.value).toLocaleString()}` : (p.money != null ? `$${Number(p.money).toLocaleString()}` : 'done');
         log(`Stole ${target.name}! (+${earned})`, 'good');
 
-        // Auto-sell if under 750k, not a van, and not a Viper
+        // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
         const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
         const isViper = target.name?.toLowerCase().includes(VT_VIPER);
-        if (tVal < 750000 && !isVan && !isViper) {
+        const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
+        if (tVal < 750000 && !isVan && !isViper && !isVinny) {
           log(`${target.name} is low-value — selling...`, 'info');
           // Try to get the garage ID from the theft response first, then fall back to GET garage
           let garageId = p.vehicle?.id ?? null;
