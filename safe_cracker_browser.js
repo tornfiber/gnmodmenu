@@ -15,6 +15,28 @@
   const cid = localStorage.getItem('gn-cid');
   if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
 
+  // ─── Fetch interceptor ────────────────────────────────────────────────────
+  // Aligns every GN API request the game makes to the same device fingerprint
+  // as the mod script, preventing the "played on a different device" buffer.
+  const _origFetch = window.fetch;
+  window.fetch = function(input, init) {
+    init = init ? { ...init } : {};
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('gangsternation.net/api')) {
+      // Merge onto whatever headers the game already set
+      const h = new Headers(
+        input instanceof Request ? input.headers : (init.headers ?? {})
+      );
+      h.set('GN-Version', '2');
+      h.set('GN-Interface', 'desktop');
+      h.set('GN-Platform', 'website');
+      if (cid) h.set('GN-CID', cid);
+      init.headers = h;
+      if (input instanceof Request) input = new Request(input, { headers: h });
+    }
+    return _origFetch.call(this, input, init);
+  };
+
   // ─── API helpers ──────────────────────────────────────────────────────────
   const API = 'https://www.gangsternation.net/api';
   function hdrs(body = false) {
