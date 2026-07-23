@@ -2086,36 +2086,38 @@
       }
 
       const p = res.payload ?? {};
-      if (p.success) {
-        const earned = p.value != null ? `$${Number(p.value).toLocaleString()}` : (p.money != null ? `$${Number(p.money).toLocaleString()}` : 'done');
-        log(`Stole ${target.name}! (+${earned})`, 'good');
+      // Any non-error response means the theft succeeded (vehicletheft payload has no
+      // "success" field — it returns the updated vehicle list, streak, etc.)
+      const earned = p.value != null ? `$${Number(p.value).toLocaleString()}`
+                   : p.money  != null ? `$${Number(p.money).toLocaleString()}`
+                   : p.reward != null ? `$${Number(p.reward).toLocaleString()}`
+                   : p.amount != null ? `$${Number(p.amount).toLocaleString()}`
+                   : 'done';
+      log(`Stole ${target.name}! (+${earned})`, 'good');
 
-        // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
-        const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
-        const isViper = target.name?.toLowerCase().includes(VT_VIPER);
-        const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
-        if (tVal < 750000 && !isVan && !isViper && !isVinny) {
-          log(`${target.name} is low-value — selling...`, 'info');
-          // Try to get the garage ID from the theft response first, then fall back to GET garage
-          let garageId = p.vehicle?.id ?? null;
-          if (!garageId) {
-            const garageRes = await GET('garage');
-            const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
-            garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
-          }
-          if (garageId) {
-            const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
-            if (sellRes.type === 'error') {
-              log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
-            } else {
-              log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
-            }
-          } else {
-            log(`Could not find ${target.name} in garage to sell`, 'warn');
-          }
+      // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
+      const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
+      const isViper = target.name?.toLowerCase().includes(VT_VIPER);
+      const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
+      if (tVal < 750000 && !isVan && !isViper && !isVinny) {
+        log(`${target.name} is low-value — selling...`, 'info');
+        // Try to get the garage ID from the theft response first, then fall back to GET garage
+        let garageId = p.vehicle?.id ?? null;
+        if (!garageId) {
+          const garageRes = await GET('garage');
+          const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
+          garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
         }
-      } else {
-        log(`Theft attempt done (${target.name}) — ${p.message ?? 'no reward info'}`, 'warn');
+        if (garageId) {
+          const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
+          if (sellRes.type === 'error') {
+            log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
+          } else {
+            log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
+          }
+        } else {
+          log(`Could not find ${target.name} in garage to sell`, 'warn');
+        }
       }
       await sleep(500);
     }
@@ -2228,13 +2230,14 @@
 
   // ── Garage Heist Optimizer ──────────────────────────────────────────────────
   // Intercept window.fetch to capture which vehicle ID the game just opened.
-  // The VehicleModal calls GET /gn-api/vehicles/{id} synchronously on open,
-  // so _gnHoVehicleId is set before Vue renders the modal DOM.
+  // The VehicleModal calls GET /gn-api/vehicles/{id} (or /api/vehicles/{id})
+  // when userOwned=true, so _gnHoVehicleId is set before Vue renders the modal DOM.
   let _gnHoVehicleId = null;
   const _gnHoOrigFetch = window.fetch.bind(window);
   window.fetch = function(input, init, ...rest) {
     const url = typeof input === 'string' ? input : (input?.url ?? '');
-    const m = url.match(/\/gn-api\/vehicles\/(\d+)$/);
+    // Match both /gn-api/vehicles/{id} and /api/vehicles/{id} (absolute or relative)
+    const m = url.match(/\/(?:gn-api|api)\/vehicles\/(\d+)(?:[/?#].*)?$/);
     if (m && (!init?.method || init.method.toUpperCase() === 'GET')) {
       _gnHoVehicleId = m[1];
     }
@@ -2320,13 +2323,23 @@
   }
 
   // Inject the "Optimize for Heist" button row into the VehicleModal.
+  // Called with a small delay so Vue finishes rendering action buttons after the img.
   function gnHoInjectButton(anchor) {
-    // Walk up from anchor to find a container that has the action buttons (Sell, Scrap, etc.)
+    const vehicleId = _gnHoVehicleId;
+    if (!vehicleId) return;
+
+    // Walk up from anchor (up to 20 levels) to find a container that has
+    // the modal action buttons (Sell, Scrap, Crush, Repair, Mods, etc.).
+    // querySelectorAll on each ancestor searches ALL descendants, so sibling
+    // branches of the DOM tree are included once we reach a common ancestor.
     let btnContainer = null;
     let el = anchor;
-    for (let i = 0; i < 8 && el; i++) {
+    for (let i = 0; i < 20 && el; i++) {
       const btns = Array.from(el.querySelectorAll('button'));
-      if (btns.some(b => /Sell|Scrap|Crush|Repair|Mods/i.test(b.textContent))) {
+      // Match known action button labels OR any cluster of ≥2 primary buttons
+      const hasSellBtn = btns.some(b => /Sell|Scrap|Crush|Repair|Mods|Insure|Recover/i.test(b.textContent));
+      const hasPrimaryCluster = el.querySelectorAll('button.button.primary, button.button.secondary').length >= 2;
+      if (hasSellBtn || hasPrimaryCluster) {
         btnContainer = el;
         break;
       }
@@ -2334,9 +2347,6 @@
     }
     if (!btnContainer) return;
     if (btnContainer.querySelector('[data-gn-ho]')) return; // already injected
-
-    const vehicleId = _gnHoVehicleId;
-    if (!vehicleId) return;
 
     // Outer wrapper
     const wrap = document.createElement('div');
@@ -2389,6 +2399,8 @@
   }
 
   // Watch for VehicleModal appearing — detect by img.vehicle-image being added.
+  // We delay the inject by 120 ms so Vue has time to finish rendering the action
+  // buttons (Sell/Scrap/etc.) which are siblings of the img in the template.
   const _gnHoObserver = new MutationObserver(muts => {
     for (const mut of muts) {
       for (const node of mut.addedNodes) {
@@ -2396,7 +2408,13 @@
         // Node itself is the img, or contains it
         const isImg = node.tagName === 'IMG' && node.classList.contains('vehicle-image');
         const img   = isImg ? node : node.querySelector?.('img.vehicle-image');
-        if (img) { gnHoInjectButton(img); }
+        if (img) {
+          // First try immediately; if the action buttons aren't rendered yet,
+          // retry after a short delay to let Vue finish the render cycle.
+          gnHoInjectButton(img);
+          setTimeout(() => gnHoInjectButton(img), 150);
+          setTimeout(() => gnHoInjectButton(img), 500);
+        }
       }
     }
   });
