@@ -1512,35 +1512,35 @@
         btn.textContent = 'Buying…';
         log(`Black market: looking up ${weapon.label}...`, 'info');
 
-        // 1. Find item in black market
+        // 1. Find deal in black market (GET returns payload.stores[].deals[])
         const bm = await GET('blackmarket');
         if (bm.type === 'error') {
           log('ERR (blackmarket): ' + (bm.context?.message ?? 'failed'), 'err');
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
           return;
         }
-        const items = [].concat(bm.payload?.items ?? bm.payload ?? []);
-        log(`Black market: ${items.length} items — ${items.map(i => i.name ?? i.slug ?? i.type_id ?? i.id).join(', ')}`, 'info');
-        const slugWords = slug.split('_');                        // ['submachine','gun'] etc.
+        const stores = bm.payload?.stores ?? [];
+        const slugHyphen = slug.replace(/_/g, '-');           // 'submachine_gun' → 'submachine-gun'
         const labelLower = weapon.label.toLowerCase();
-        const item = items.find(i => {
-          const n = (i.name ?? '').toLowerCase();
-          const s = (i.slug ?? i.type ?? i.type_id ?? '').toLowerCase().replace(/-/g, '_');
-          // exact slug match
-          if (s === slug) return true;
-          // slug contains all words of our slug
-          if (slugWords.every(w => s.includes(w))) return true;
-          // name contains all words of the label
-          if (labelLower.split(' ').every(w => n.includes(w))) return true;
-          return false;
-        });
-        if (!item) {
-          log(`${weapon.label} not found in black market (slug="${slug}")`, 'warn');
+        let foundStore = null, foundDeal = null;
+        for (const st of stores) {
+          for (const deal of (st.deals ?? [])) {
+            const did = (deal.id ?? '').toLowerCase();
+            const dname = (deal.name ?? '').toLowerCase();
+            if (did.startsWith(slugHyphen) || labelLower.split(' ').every(w => dname.includes(w))) {
+              foundStore = st; foundDeal = deal; break;
+            }
+          }
+          if (foundDeal) break;
+        }
+        log(`Black market: ${stores.length} stores — ${stores.map(s => s.id).join(', ')}`, 'info');
+        if (!foundDeal) {
+          log(`${weapon.label} not found in black market (slug="${slug}", looked for deal id starting with "${slugHyphen}")`, 'warn');
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
           return;
         }
-        const price = item.price ?? item.cost ?? 0;
-        log(`${weapon.label} found (id=${item.id}, slug=${item.slug ?? item.type_id}) costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
+        const price = foundDeal.price ?? foundDeal.cost ?? 0;
+        log(`${weapon.label} found — store="${foundStore.id}" deal="${foundDeal.id}" costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
 
         // 2. Withdraw funds
         if (price > 0) {
@@ -1553,8 +1553,8 @@
           log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
         }
 
-        // 3. Buy the weapon
-        const buyRes = await POST('blackmarket', { item_id: item.id, slug: item.slug ?? slug });
+        // 3. Buy the weapon — real API: {store_id, deal_id, hash}
+        const buyRes = await POST('blackmarket', { store_id: foundStore.id, deal_id: foundDeal.id, hash: foundDeal.hash });
         if (buyRes.type === 'error') {
           log('ERR (buy): ' + (buyRes.context?.message ?? 'failed'), 'err');
           ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
@@ -1611,17 +1611,17 @@
       }
       ref('rob-buy').style.display = 'none';
 
-      // Pick richest available target
-      if (!targets.length) {
-        log('No robbery targets — retry in 15s', 'warn');
+      // Pick highest unlocked target (server returns targets ordered lowest→highest;
+      // filter locked, take the last = highest tier unlocked)
+      const unlocked = targets.filter(t => !t.locked);
+      if (!unlocked.length) {
+        log('No unlocked robbery targets — retry in 15s', 'warn');
         setStat(robStat, 'WAITING');
         const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
         setStat(robStat, 'RUNNING'); continue;
       }
-      const withMoney = targets.filter(t => t.money != null && t.money > 0);
-      const target = withMoney.length
-        ? withMoney.reduce((b, t) => t.money > b.money ? t : b)
-        : targets[Math.floor(Math.random() * targets.length)];
+      // Prefer highest-index (highest rank) unlocked target
+      const target = unlocked[unlocked.length - 1];
       const targetName = target.username ?? target.name ?? `#${target.id}`;
       const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
       log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
