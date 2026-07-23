@@ -1,0 +1,139 @@
+{
+    "type": "action",
+    "context": {
+        "result": "success",
+        "message": "You drove off in the Luxen IS F. You're on a streak of 2!"
+    },
+    "payload": {
+        "vehicles": [
+            {
+                "name": "Chevrolet Suburban",
+                "damage": 15,
+                "cost": 50600,
+                "value": 43010,
+                "speed": 108,
+                "acceleration": 7.4,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/chevrolet_suburban.webp",
+                "chance": 15,
+                "chance_modifiers": 0,
+                "highlight": null
+            },
+            {
+                "name": "Dodge Dart",
+                "damage": 45,
+                "cost": 15995,
+                "value": 8797,
+                "speed": 130,
+                "acceleration": 9,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/dodge_dart.webp",
+                "chance": 15,
+                "chance_modifiers": 0,
+                "highlight": null
+            },
+            {
+                "name": "Ford F-350",
+                "damage": 45,
+                "cost": 34320,
+                "value": 18876,
+                "speed": 97,
+                "acceleration": 7.2,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/ford_f350.webp",
+                "chance": 20,
+                "chance_modifiers": 0,
+                "highlight": null
+            },
+            {
+                "name": "Jeep Patriot",
+                "damage": 70,
+                "cost": 15995,
+                "value": 4799,
+                "speed": 127,
+                "acceleration": 8.3,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/jeep_patriot.webp",
+                "chance": 15,
+                "chance_modifiers": 0,
+                "highlight": null
+            },
+            {
+                "name": "Kia Optima",
+                "damage": 25,
+                "cost": 21200,
+                "value": 15900,
+                "speed": 125,
+                "acceleration": 7.6,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/kia_optima.webp",
+                "chance": 15,
+                "chance_modifiers": 0,
+                "highlight": null
+            },
+            {
+                "name": "Kia Sorento",
+                "damage": 0,
+                "cost": 23150,
+                "value": 23150,
+                "speed": 118,
+                "acceleration": 9.5,
+                "image_url": "https:\/\/www.gangsternation.net\/images\/vehicles\/originals\/kia_sorento.webp",
+                "chance": 15,
+                "chance_modifiers": 0,
+                "highlight": null
+            }
+        ],
+        "vehicle_group": 1,
+        "vehicle_group_max": 1,
+        "streak": 2,
+        "reloads": 32,
+        "reloads_bonus": 0,
+        "can_search_back": false,
+        "can_use_milli_finder": false,
+        "garage_full": false,
+        "attempt": {
+            "id": 362151,
+            "created_at": "2026-07-23T20:50:27.000000Z",
+            "chance": 20,
+            "success": true,
+            "streak": 2,
+            "level_points": 4,
+            "wait_until": "2026-07-23T21:10:40.000000Z",
+            "vehicle_name": "Luxen IS F",
+            "vehicle_abandoned": null
+        },
+        "vehicle": {
+            "id": 211054,
+            "name": "Luxen IS F",
+            "cost": 61600,
+            "value": 12320,
+            "damage": 80,
+            "speed": 170,
+            "acceleration": "4.7",
+            "capacity": 378
+        }
+    },
+    "state": {
+        "character": {
+            "prison_heat_percent": 50,
+            "prison_until": "2026-07-23T20:34:19.000000Z",
+            "level": {
+                "points": 6640,
+                "number": 19,
+                "prestige_number": null,
+                "points_start": 6092,
+                "points_end": 7044,
+                "points_total": 952,
+                "points_progress": 548,
+                "percent": "57.56",
+                "last": false,
+                "group": 4,
+                "name": "Car Thief"
+            }
+        },
+        "timers": {
+            "vehicletheft": {
+                "timestamp": "2026-07-23 21:10:40",
+                "reset_cost": null,
+                "resets_max": null,
+                "resets_remaining": null
+            }
+        }
+    }
+}
