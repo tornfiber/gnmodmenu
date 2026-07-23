@@ -2086,19 +2086,18 @@
       }
 
       const p = res.payload ?? {};
-      // Success indicator: the API includes a `vehicle` object (the stolen vehicle)
-      // on a successful steal; on a failed attempt the payload has no `vehicle` field.
-      // `p.vehicle?.id` is also used below to get the garage ID directly.
-      const stolenVehicle = p.vehicle ?? null;
-      if (!stolenVehicle) {
+      // Real success indicator: payload.attempt.success (confirmed from API response).
+      // payload.vehicle is also present on success and contains id + value.
+      const attempt = p.attempt ?? {};
+      if (!attempt.success) {
         log(`${target.name} — attempt failed`, 'warn');
+      } else if (attempt.vehicle_abandoned) {
+        log(`Stole ${target.name} but garage is full — vehicle abandoned`, 'warn');
       } else {
-        const earned = p.value  != null ? `$${Number(p.value).toLocaleString()}`
-                     : p.money  != null ? `$${Number(p.money).toLocaleString()}`
-                     : p.reward != null ? `$${Number(p.reward).toLocaleString()}`
-                     : p.amount != null ? `$${Number(p.amount).toLocaleString()}`
-                     : '';
-        log(`Stole ${target.name}!${earned ? ` (+${earned})` : ''}`, 'good');
+        const stolenVehicle = p.vehicle ?? {};
+        const earned = stolenVehicle.value != null
+          ? `$${Number(stolenVehicle.value).toLocaleString()}` : '';
+        log(`Stole ${target.name}!${earned ? ` (value ${earned})` : ''}`, 'good');
 
         // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
         const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
@@ -2106,22 +2105,18 @@
         const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
         if (tVal < 750000 && !isVan && !isViper && !isVinny) {
           log(`${target.name} is low-value — selling...`, 'info');
-          // Use garage ID from the theft response; fall back to GET garage if absent
-          let garageId = stolenVehicle.id ?? null;
-          if (!garageId) {
-            const garageRes = await GET('garage');
-            const garageList = garageRes.payload?.vehicles ?? (Array.isArray(garageRes.payload) ? garageRes.payload : []);
-            garageId = garageList.find(v => v.name?.toLowerCase() === target.name?.toLowerCase())?.id ?? null;
-          }
+          // garage ID comes directly from payload.vehicle.id
+          const garageId = stolenVehicle.id ?? null;
           if (garageId) {
             const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
             if (sellRes.type === 'error') {
               log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
             } else {
-              log(`Sold ${target.name} for $${Number(tVal).toLocaleString()}`, 'good');
+              const sellAmt = sellRes.payload?.amount ?? sellRes.payload?.vehicles?.[0]?.value;
+              log(`Sold ${target.name} for $${Number(sellAmt ?? tVal).toLocaleString()}`, 'good');
             }
           } else {
-            log(`Could not find ${target.name} in garage to sell`, 'warn');
+            log(`No garage ID in response for ${target.name} — skipping sell`, 'warn');
           }
         }
       }
