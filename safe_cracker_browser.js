@@ -1118,7 +1118,12 @@
       let outerDone = false;
       while (!stop.bomb && !outerDone) {
         const solutions = solveBomb(cluesRef.v, snippedRef.v);
-        if (!solutions.length) { log('No valid wire order found', 'err'); bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
+        if (!solutions.length) {
+          const allPerms = wirePerms(WIRES.filter(w => !snippedRef.v.includes(w)));
+          const fallback = allPerms[Math.floor(Math.random() * allPerms.length)];
+          log('No valid wire order found — falling back to random: ' + fallback.join(' → '), 'warn');
+          solutions.push(fallback);
+        }
         if (solutions.length > 1) log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
         else log(`Order: ${solutions[0].join(' → ')}`, 'info');
         let exploded = false;
