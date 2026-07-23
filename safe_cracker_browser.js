@@ -12,7 +12,7 @@
   }
 
   const key = localStorage.getItem('gn-session-key');
-  const cid = localStorage.getItem('gn-cid');
+  const cid = localStorage.getItem('gn-client-id');
   if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
 
   // ─── API helpers ──────────────────────────────────────────────────────────
@@ -21,7 +21,7 @@
     const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
       Authorization: `Bearer ${key}`, 'GN-Version': '2',
       'GN-Interface': 'desktop', 'GN-Platform': 'website' };
-    const liveCid = localStorage.getItem('gn-cid');
+    const liveCid = localStorage.getItem('gn-client-id');
     if (liveCid) h['GN-CID'] = liveCid;
     if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
     return h;
