@@ -15,30 +15,6 @@
   const cid = localStorage.getItem('gn-cid');
   if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
 
-  // ─── Fetch interceptor ────────────────────────────────────────────────────
-  // Aligns every GN API request the game makes to the same device fingerprint
-  // as the mod script, preventing the "played on a different device" buffer.
-  // Passes init.headers as an override — fetch() gives init priority over a
-  // Request object, so no cloning needed (cloning loses credentials/mode/body).
-  const _origFetch = window.fetch;
-  window.fetch = function(input, init) {
-    init = init ? { ...init } : {};
-    const url = input instanceof Request ? input.url : String(input);
-    if (url.includes('gangsternation.net/api')) {
-      // Start from whatever headers the caller already set
-      const base = init.headers
-        ? new Headers(init.headers)
-        : input instanceof Request ? new Headers(input.headers) : new Headers();
-      base.set('GN-Version', '2');
-      base.set('GN-Interface', 'desktop');
-      base.set('GN-Platform', 'website');
-      const liveCid = localStorage.getItem('gn-cid');
-      if (liveCid) base.set('GN-CID', liveCid);
-      init.headers = base;  // init takes precedence over Request; no clone needed
-    }
-    return _origFetch.call(this, input, init);
-  };
-
   // ─── API helpers ──────────────────────────────────────────────────────────
   const API = 'https://www.gangsternation.net/api';
   function hdrs(body = false) {
