@@ -30,7 +30,8 @@
       h.set('GN-Version', '2');
       h.set('GN-Interface', 'desktop');
       h.set('GN-Platform', 'website');
-      if (cid) h.set('GN-CID', cid);
+      const liveCid = localStorage.getItem('gn-cid');
+      if (liveCid) h.set('GN-CID', liveCid);
       init.headers = h;
       if (input instanceof Request) input = new Request(input, { headers: h });
     }
@@ -43,7 +44,8 @@
     const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
       Authorization: `Bearer ${key}`, 'GN-Version': '2',
       'GN-Interface': 'desktop', 'GN-Platform': 'website' };
-    if (cid) h['GN-CID'] = cid;
+    const liveCid = localStorage.getItem('gn-cid');
+    if (liveCid) h['GN-CID'] = liveCid;
     if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
     return h;
   }
