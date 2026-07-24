@@ -27,6 +27,37 @@
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+  // ── Interruptible sleep ───────────────────────────────────────────────────
+  // makeWakeToken() → { promise, wake }
+  //   Await the promise in a Promise.race([sleep(ms), token.promise]) so that
+  //   the background state poller can resolve it early when the wait condition
+  //   clears — without touching any of the loop logic in each run* function.
+  function makeWakeToken() {
+    let _resolve;
+    const promise = new Promise(r => { _resolve = r; });
+    return { promise, wake: _resolve };
+  }
+  function sleepOrWake(ms, token) {
+    return token ? Promise.race([sleep(ms), token.promise]) : sleep(ms);
+  }
+  // Registry of currently-active wake signals, keyed by condition name.
+  // Each key maps to a Set of wake callbacks — multiple modules can be waiting
+  // on the same condition simultaneously (e.g., several modules in prison at
+  // once) and ALL of them must be woken when the condition clears.
+  const _wakeMap = {}; // { [key: string]: Set<() => void> }
+  function addWake(key, fn) {
+    if (!_wakeMap[key]) _wakeMap[key] = new Set();
+    _wakeMap[key].add(fn);
+  }
+  function removeWake(key, fn) {
+    _wakeMap[key]?.delete(fn);
+    if (_wakeMap[key]?.size === 0) delete _wakeMap[key];
+  }
+  function fireWake(key) {
+    _wakeMap[key]?.forEach(fn => fn());
+    delete _wakeMap[key];
+  }
+
   // Global request queue — serialises all API calls so features don't pile up 429s.
   const MIN_GAP = 400;
   let _queue = Promise.resolve();
@@ -63,11 +94,17 @@
       return;
     }
     const why = res.context?.message ?? res.payload?.message ?? 'no bribes available';
-    log(`Bribe failed (${why}) — waiting 60s`, 'warn');
+    log(`Bribe failed (${why}) — waiting 60s (or until released)`, 'warn');
     setStat(stat, 'WAITING');
+    const _prisTok = makeWakeToken();
+    addWake('prison', _prisTok.wake);
     const cancel = startCountdown(timer, 60_000);
-    await sleep(60_000);
-    cancel();
+    try {
+      await sleepOrWake(60_000, _prisTok);
+    } finally {
+      cancel();
+      removeWake('prison', _prisTok.wake);
+    }
     setStat(stat, 'RUNNING');
   }
 
@@ -872,9 +909,12 @@
       if (stock == null || price == null) { log('ERR: unexpected bullet store response', 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return; }
       if (stock <= 0) {
         const ms = msUntilNextHour();
-        log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s`, 'warn');
+        log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'warn');
         setStat(bullStat, 'WAITING');
-        const cancel = startCountdown(bullTimer, ms); await sleep(ms); cancel();
+        const _bullTok = makeWakeToken();
+        addWake('bull', _bullTok.wake);
+        const cancel = startCountdown(bullTimer, ms);
+        try { await sleepOrWake(ms, _bullTok); } finally { cancel(); removeWake('bull', _bullTok.wake); }
         setStat(bullStat, 'RUNNING'); continue;
       }
       let remaining = stock;
@@ -944,9 +984,12 @@
       }
       if (!stop.bull) {
         const ms = msUntilNextHour();
-        log(`Next restock in ${Math.ceil(ms / 1000)}s`, 'info');
+        log(`Next restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'info');
         setStat(bullStat, 'WAITING');
-        const cancel = startCountdown(bullTimer, ms); await sleep(ms); cancel();
+        const _bullTok2 = makeWakeToken();
+        addWake('bull', _bullTok2.wake);
+        const cancel = startCountdown(bullTimer, ms);
+        try { await sleepOrWake(ms, _bullTok2); } finally { cancel(); removeWake('bull', _bullTok2.wake); }
         setStat(bullStat, 'RUNNING');
       }
     }
@@ -2461,6 +2504,56 @@
     }
   });
   _gnHoObserver.observe(document.body, { childList: true, subtree: true });
+
+  // ── Background state poller ──────────────────────────────────────────────
+  // Every 30 s this checks the actual API state for any modules currently
+  // sitting in a timed wait, and fires their wake token early when the
+  // blocking condition has already cleared — no more waiting for the clock
+  // when the game has already moved on.
+  //
+  // Covered conditions:
+  //   'prison' — any module paused by waitOutPrison()
+  //              Probe: GET crimes. If the response is NOT a prison error the
+  //              character is free, so the 60 s blind wait is cancelled.
+  //   'bull'   — runBullets() waiting for the hourly restock
+  //              Probe: GET bullets. If stock > 0 a special restock already
+  //              happened; no need to wait until the top of the hour.
+  (function startStatePoll() {
+    const POLL_MS = 30_000;
+    async function poll() {
+      if (paused) return;
+
+      // 1. Prison release check
+      if (_wakeMap['prison']) {
+        try {
+          const data = await GET('crimes');
+          const msg = data.context?.message ?? data.error?.message ?? '';
+          // If we're still imprisoned the server returns a prison-flavoured error.
+          // Any other response (success OR a non-prison error) means we're free.
+          if (!isPrisonError(msg)) {
+            log('[Poll] No longer in prison — resuming early', 'good');
+            fireWake('prison');
+          }
+        } catch (e) { /* network blip — try again next tick */ }
+      }
+
+      // 2. Bullets restock check
+      if (_wakeMap['bull']) {
+        try {
+          const data = await GET('bullets');
+          if (data.type !== 'error') {
+            const stock = data.payload?.purchase?.stock ?? 0;
+            if (stock > 0) {
+              log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
+              fireWake('bull');
+            }
+          }
+        } catch (e) { /* network blip — try again next tick */ }
+      }
+    }
+    setInterval(poll, POLL_MS);
+    log('[Poll] State poller active (30 s interval)', 'info');
+  })();
 
   log('Ready — press ` to hide/show', 'good');
 })();
