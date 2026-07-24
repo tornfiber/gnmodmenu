@@ -1,0 +1,102 @@
+[22:07:45] Ready — press ` to hide/show
+[22:07:51] Bullets Auto-Buy started
+[22:07:52] Buying 88 of 88 bullets @ $140 = $12,320
+[22:07:53] Withdrew $12,320
+[22:07:53] Cooldown 39000s
+[22:08:07] Bullets Auto-Buy started
+[22:08:08] Buying 88 of 88 bullets @ $140 = $12,320
+[22:08:09] Withdrew $12,320
+[22:08:09] Cooldown 23000s
+[22:08:43] Small Crimes started
+[22:08:43] Attempting: Set up skimming equipment on an ATM (25%)
+[22:08:44] Safe Cracker started
+[22:08:44] Fetching safe...
+[22:08:44] Set up skimming equipment on an ATM → 25%
+[22:08:45] Horse Auto-Bet started
+[22:08:45] New safe #81235 | $105,219 | range 9376-9999
+[22:08:45] [1] -> 9687
+[22:08:45] Extortion started
+[22:08:45] Attempting: Set up skimming equipment on an ATM (25%)
+[22:08:46] Police Chase started
+[22:08:46] No new 3-horse races — retry in 10m
+[22:08:46] Bomb Defusal started
+[22:08:46] Cooldown 57s — will re-fetch safe then retry
+[22:08:47] Extorting YappinDawg (money hidden — random pick)...
+[22:08:47] Armed Robbery started
+[22:08:48] Cooldown 26s
+[22:08:48] Vehicle Theft started
+[22:08:48] Chase: [1%, 7%, -, -, 16%, -, 21%, 25%, -, -, 32%, 39%, -, 42%, 45%] — step 13 (42%, units left 2)
+[22:08:49] Clues: 1) The green wire is always 3rd or 2nd.
+[22:08:49] Bomb Defusal stopped
+[22:08:49] Cooldown 36s
+[22:08:50] Bomb Defusal started
+[22:08:50] No qualifying weapon (need shotgun / submachine gun / assault rifle) — check buy panel
+[22:08:51] Cooldown 24s
+[22:08:52] Clues: 1) The green wire is always 3rd or 2nd.
+[22:08:52] 12 possible orders — using first: blue → red → green → yellow
+[22:08:52] Cutting blue...
+[22:08:52] Stealing Jaguar XJ (40% | $62,220)...
+[22:08:53] Cooldown 43s
+[22:08:53] [sync] connection error
+[22:08:53] [sync] disconnected — reconnecting in 3s
+[22:08:53] Cooldown 185s
+[22:08:55] Armed Robbery stopped
+[22:08:57] [sync] connection error
+[22:08:57] [sync] disconnected — reconnecting in 3s
+[22:09:00] [sync] connection error
+[22:09:00] [sync] disconnected — reconnecting in 3s
+[22:09:05] [sync] connection error
+[22:09:05] [sync] disconnected — reconnecting in 3s
+[22:09:09] [sync] connection error
+[22:09:09] [sync] disconnected — reconnecting in 3s
+[22:09:13] [sync] connection error
+[22:09:13] [sync] disconnected — reconnecting in 3s
+[22:09:15] Attempting: Set up skimming equipment on an ATM (25%)
+[22:09:16] Chase: [1%, 7%, -, -, 16%, -, 21%, 25%, -, -, 32%, 39%, -, 42%, 45%] — step 13 (42%, units left 2)
+[22:09:17] [sync] connection error
+[22:09:17] [sync] disconnected — reconnecting in 3s
+[22:09:17] Set up skimming equipment on an ATM → 25%
+[22:09:18] Chase complete — done
+[22:09:19] Attempting: Set up skimming equipment on an ATM (25%)
+[22:09:20] Chase: [1%, 7%, -, 13%, 19%, -, 20%, 24%, -, -, 35%, 38%, -, 41%, 44%] — step 13 (41%, units left 2)
+[22:09:21] [sync] connection error
+[22:09:21] [sync] disconnected — reconnecting in 3s
+[22:09:21] Cooldown 25s
+[22:09:22] Cooldown 295s
+[22:09:25] [sync] connection error
+[22:09:25] [sync] disconnected — reconnecting in 3s
+[22:09:26] Extorting kerlex2 (money hidden — random pick)...
+[22:09:27] kerlex2 refused — waiting for list reset
+[22:09:29] [sync] connection error
+[22:09:29] [sync] disconnected — reconnecting in 3s
+[22:09:29] Extorting DoubleTap (money hidden — random pick)...
+[22:09:30] Cooldown 266s
+[22:09:33] [sync] connection error
+[22:09:33] [sync] disconnected — reconnecting in 3s
+[22:09:37] [sync] connection error
+[22:09:37] [sync] disconnected — reconnecting in 3s
+[22:09:37] Wrong wire (blue)! Bomb exploded
+[22:09:37] 4 possible orders — using first: blue → red → green → yellow
+[22:09:37] Cutting red...
+[22:09:38] Cooldown 298s
+[22:09:41] [sync] connection error
+[22:09:41] [sync] disconnected — reconnecting in 3s
+[22:09:45] [sync] connection error
+[22:09:45] [sync] disconnected — reconnecting in 3s
+[22:09:45] Fetching safe...
+[22:09:46] Same safe #81235 | $107,393 | keeping 9376-9999
+[22:09:46] [2] -> 9687
+[22:09:47]   ^ higher (9688-9999)
+[22:09:48]   [70/30] range=312
+[22:09:48] [3] -> 9905
+[22:09:48] Attempting: Set up skimming equipment on an ATM (25%)
+[22:09:49] [sync] connection error
+[22:09:49] [sync] disconnected — reconnecting in 3s
+[22:09:49] Cooldown 297s — will re-fetch safe then retry
+[22:09:50] Set up skimming equipment on an ATM → 26%
+[22:09:52] Attempting: Set up skimming equipment on an ATM (26%)
+[22:09:53] [sync] connection error
+[22:09:53] [sync] disconnected — reconnecting in 3s
+[22:09:53] Cooldown 26s
+[22:09:57] [sync] connection error
+[22:09:57] [sync] disconnected — reconnecting in 3s

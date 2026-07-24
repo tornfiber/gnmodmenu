@@ -256,6 +256,7 @@
               <label class="toggle"><input type="checkbox" id="sync-tog"><span class="slider"></span></label>
             </div>
           </div>
+          <input id="sync-url" type="text" placeholder="https://your-replit-url.replit.dev" style="margin-top:5px;width:100%;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#8899aa;font-size:10px;padding:4px 7px;outline:none" />
         </div>
         <div class="feature">
           <div class="feat-row">
@@ -444,7 +445,7 @@
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
-  const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog');
+  const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
 
   shadow.querySelectorAll('.tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2187,8 +2188,12 @@
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
   function startSync() {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const wsUrl = `${proto}://${location.host}/sync-ws`;
+    const base = (syncUrl.value || '').trim().replace(/\/+$/, '');
+    if (!base) {
+      log('[sync] paste your Replit URL into the sync box first', 'err');
+      syncTog.checked = false; setStat(syncStat, 'OFF'); return;
+    }
+    const wsUrl = base.replace(/^http/, 'ws') + '/sync-ws';
     _syncWs = new WebSocket(wsUrl);
 
     _syncWs.onopen = () => {
