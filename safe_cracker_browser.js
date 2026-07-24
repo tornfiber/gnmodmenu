@@ -15,7 +15,6 @@
   const cid = localStorage.getItem('gn-client-id');
   if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
 
-  // ─── API helpers ──────────────────────────────────────────────────────────
   const API = 'https://www.gangsternation.net/api';
   function hdrs(body = false) {
     const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
@@ -72,7 +71,6 @@
     setStat(stat, 'RUNNING');
   }
 
-  // ─── Shadow DOM panel ─────────────────────────────────────────────────────
   const host = document.createElement('div');
   host.id = 'gn-mod-host';
   host.style.cssText = 'position:fixed;top:0;right:16px;z-index:2147483647;font-family:sans-serif;';
@@ -417,7 +415,6 @@
     </div>
   </div>`;
 
-  // ─── Element refs ─────────────────────────────────────────────────────────
   const body$     = shadow.getElementById('body');
   const titlebar  = shadow.getElementById('titlebar');
   const logEl     = shadow.getElementById('log');
@@ -441,7 +438,6 @@
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
 
-  // ─── Tab switching ────────────────────────────────────────────────────────
   shadow.querySelectorAll('.tab').forEach(btn => {
     btn.addEventListener('click', () => {
       shadow.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -451,7 +447,6 @@
     });
   });
 
-  // ─── Log utils ────────────────────────────────────────────────────────────
   ref('clear-log').onclick = () => { logEl.innerHTML = ''; };
   ref('copy-log').onclick  = () => {
     const text = [...logEl.querySelectorAll('.ll')].map(el => el.textContent).join('\n');
@@ -504,7 +499,6 @@
     return () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; };
   }
 
-  // ─── Account buffer banner ────────────────────────────────────────────────
   let _acctBufCleanup = null;
   function showAccountBuffer(ms) {
     if (_acctBufCleanup) { _acctBufCleanup(); _acctBufCleanup = null; }
@@ -526,7 +520,6 @@
     _acctBufCleanup = () => { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; };
   }
 
-  // ─── Pause button ─────────────────────────────────────────────────────────
   ref('btn-pause').onclick = () => {
     paused = !paused;
     const btn = ref('btn-pause');
@@ -535,7 +528,6 @@
     log(paused ? '\u23f8 Paused — toggles preserved, no server calls until resumed' : '\u25b6 Resumed', 'warn');
   };
 
-  // ─── Drag ─────────────────────────────────────────────────────────────────
   let drag = false, ox = 0, oy = 0;
   titlebar.addEventListener('mousedown', e => {
     drag = true;
@@ -553,7 +545,6 @@
     if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none';
   });
 
-  // ─── Stop flags & pause ───────────────────────────────────────────────────
   const stop = {
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
@@ -562,13 +553,7 @@
   };
   let paused = false;
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // MODULES
-  // ──────────────────────────────────────────────────────────────────────────
-
-  // ── Auto-Deposit ──────────────────────────────────────────────────────────
-  // Probe with an obscene amount; the server replies with "you only have $X",
-  // parse X from the error, then deposit that exact amount.
+  // probe with a huge amount — server replies "you only have $X", parse that, deposit it
   async function doDeposit() {
     const PROBE = 999999999999;
     const probe = await POST('bank/deposit', { amount: PROBE });
@@ -630,16 +615,13 @@
     setStat(depoStat, 'OFF');
   }
 
-  // ── Safe Cracker ──────────────────────────────────────────────────────────
-  // lo/hi are preserved across re-fetches for the same safe_id so range hints
-  // expiring on the server never widen our binary search progress.
+  // lo/hi survive re-fetches for the same safe_id — server range expiry never widens our progress
   async function runSafe() {
     log('Safe Cracker started', 'info');
     let knownId = null, lo = 0, hi = 9999, n = 0, use70 = true;
     const nullGuesses = new Set(); // persists across cooldown re-fetches; cleared only on new safe
 
     while (!stop.safe) {
-      // ── Fetch current safe state ──
       log('Fetching safe...');
       const init = await GET('safe');
       if (init.type === 'error') {
@@ -670,7 +652,6 @@
         log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${lo}-${hi}`, 'info');
       }
 
-      // ── Binary search ──
       while (lo <= hi && !stop.safe) {
         // In final ranges (≤500), use 70/30 split for a riskier but potentially faster finish.
         // use70 toggles to 50/50 on a null clue, then back to 70/30 — resets to 70/30 on any real clue.
@@ -744,7 +725,6 @@
     setStat(safeStat, 'OFF');
   }
 
-  // ── Horse Auto-Bet ────────────────────────────────────────────────────────
   async function runHorses() {
     log('Horse Auto-Bet started', 'info');
     const checked = new Set();
@@ -804,7 +784,6 @@
     setStat(horsStat, 'OFF');
   }
 
-  // ── Small Crimes ──────────────────────────────────────────────────────────
   async function runCrimes() {
     log('Small Crimes started', 'info');
     while (!stop.crim) {
@@ -847,7 +826,6 @@
     setStat(crimStat, 'OFF');
   }
 
-  // ── Bullets Auto-Buy ──────────────────────────────────────────────────────
   async function runBullets() {
     log('Bullets Auto-Buy started', 'info');
     function msUntilNextHour() {
@@ -948,7 +926,6 @@
     setStat(bullStat, 'OFF');
   }
 
-  // ── Extortion ─────────────────────────────────────────────────────────────
   async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
@@ -1009,7 +986,6 @@
     setStat(extoStat, 'OFF');
   }
 
-  // ── Police Chase ──────────────────────────────────────────────────────────
   async function runPoliceChase() {
     log('Police Chase started', 'info');
     while (!stop.poli) {
@@ -1067,7 +1043,6 @@
     setStat(poliStat, 'OFF');
   }
 
-  // ── Bomb Defusal ──────────────────────────────────────────────────────────
   const WIRES = ['blue', 'red', 'yellow', 'green'];
   function wirePerms(arr) {
     if (arr.length <= 1) return [arr.slice()];
@@ -1183,7 +1158,6 @@
     setStat(bombStat, 'OFF');
   }
 
-  // ── Scratch & Win ─────────────────────────────────────────────────────────
   async function scratchClaimCard(c) {
     if (!c?.id) { log('No card id to claim', 'warn'); return; }
     const cr = await POST(`scratch/${c.id}/claim`);
@@ -1263,10 +1237,6 @@
     setStat(scraStat, 'OFF');
   }
 
-  // ── Prison Busting ────────────────────────────────────────────────────────
-  // GET api/prison → payload.prisoners[] with {chance, npc:{id,name}, character:{id}, left, leaves_at}
-  // Sorted by chance descending; we target the highest-chance (easiest) prisoner.
-  // POST api/prison with {npc_id} or {character_id}
   async function runPrison() {
     log('Prison Busting started', 'info');
     while (!stop.pris) {
@@ -1334,10 +1304,6 @@
     setStat(prisStat, 'OFF');
   }
 
-  // ── Fraud Planner ─────────────────────────────────────────────────────────
-  // GET api/fraud → array of types; current = the one where chance !== null
-  // POST api/fraud {action:"plan", type_id} → {chance}
-  // POST api/fraud {action:"attempt"}       → {success, money}
   async function runFraud() {
     log('Fraud Planner started', 'info');
     while (!stop.frau) {
@@ -1424,12 +1390,6 @@
     setStat(frauStat, 'OFF');
   }
 
-  // ── Auto-Loot ─────────────────────────────────────────────────────────────
-  // GET api/looting → payload.current = {options:[{id, chance_deduction, name, taken}]}
-  // Chance formula: start=100, subtract each taken option's chance_deduction. Floor at 0.
-  // Strategy: sort options by chance_deduction ascending (cheapest first),
-  //   greedily take items as long as remaining chance stays >= LOOT_CHANCE_FLOOR.
-  // POST api/looting {taken:[ids], assured_loot_perk_expected:false} → {payload.next}
   const LOOT_CHANCE_FLOOR = 70;
 
   async function runLooting() {
@@ -1519,10 +1479,6 @@
     setStat(lootStat, 'OFF');
   }
 
-  // ── Armed Robbery ─────────────────────────────────────────────────────────
-  // GET api/armed → payload.weapons[], payload.targets[]
-  // POST api/armed → {target_id, weapon_id}
-  // Weapon selection priority (matched against payload.weapons[].name)
   const ROB_WEAPON_PRIORITY = ['shotgun', 'submachine gun', 'assault rifle'];
   // Black market buy options — same priority order
   const BM_WEAPONS = [
@@ -1715,8 +1671,6 @@
     ref('rob-buy').style.display = 'none';
   }
 
-  // ── Missions ──────────────────────────────────────────────────────────────
-  // Render mission cards with Start / Fulfill buttons (no auto-loop).
   let _cachedMissions = [];
 
   function renderMissionList(missions) {
@@ -1945,21 +1899,8 @@
     await loadMissions();
   }
 
-  // ── Vehicle Theft ─────────────────────────────────────────────────────────
-  // GET api/vehicletheft → payload.vehicles[{name, value/price, chance, ...}]
-  // POST api/vehicletheft {vehicle_name} → result
-  //
-  // Priority rules:
-  //  1. Any car with value >= 750 000 → pick the most expensive one.
-  //  2. Any car needed for the active My Cousin Vinny mission stage.
-  //  3. Named priority vans (Sprinter > Nissan NV > Savanna GMC).
-  //  4. Dodge Viper SRT (kept regardless of value).
-  //  5. Highest-chance car; if that chance >= 90% skip it and try the next,
-  //     continuing until below 90%. If all are >= 90%, pick the most expensive.
-  //     Tie-break on chance → most expensive wins.
-  //
-  // After a successful theft: if the car is under 750k, not a van, not a
-  // Dodge Viper SRT, and not a Vinny mission car, it is sold immediately.
+  // theft priority: 750k+ (most expensive) → Vinny mission car → named vans → Viper → best chance (skip ≥90%)
+  // stolen car auto-sold unless it's 750k+, a van, viper, or vinny target
   const VT_PRIORITY_VANS = ['mercedes sprinter', 'nissan nv', 'savanna gmc'];
   const VT_VIPER = 'dodge viper srt';
 
@@ -2126,10 +2067,6 @@
     setStat(vtftStat, 'OFF');
   }
 
-  // ── BM Exchange ───────────────────────────────────────────────────────────
-  // GET api/blackmarket/exchange → payload.deals[{id, multiplier, ...}]
-  // POST api/blackmarket/exchange {deal_id, multiplier} → take a deal
-  // Loops through all available deals, then waits 30 s before rechecking.
   async function runExchange() {
     log('BM Exchange started', 'info');
     while (!stop.exch) {
@@ -2196,7 +2133,6 @@
     setStat(exchStat, 'OFF');
   }
 
-  // ─── Toggle listeners ─────────────────────────────────────────────────────
   function wire(tog, stat, key, fn) {
     tog.addEventListener('change', () => {
       if (tog.checked) {
@@ -2229,10 +2165,7 @@
     btn.disabled = false; btn.textContent = '💰 Deposit Now';
   });
 
-  // ── Garage Heist Optimizer ──────────────────────────────────────────────────
-  // Intercept window.fetch to capture which vehicle ID the game just opened.
-  // The VehicleModal calls GET /gn-api/vehicles/{id} (or /api/vehicles/{id})
-  // when userOwned=true, so _gnHoVehicleId is set before Vue renders the modal DOM.
+  // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
   let _gnHoVehicleId = null;
   const _gnHoOrigFetch = window.fetch.bind(window);
   window.fetch = function(input, init, ...rest) {
