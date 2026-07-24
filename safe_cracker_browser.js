@@ -82,14 +82,14 @@
   #panel{width:420px;background:#0a0e1a;border:1px solid #1e2d4a;border-bottom-left-radius:8px;border-bottom-right-radius:8px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
   #titlebar{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
   #titlebar:active{cursor:grabbing}
-  #title{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#4caf6e}
+  #title{font-size:13px;font-weight:600;color:#4caf6e}
   #tbright{display:flex;gap:6px}
   .tbtn{width:22px;height:22px;border-radius:4px;border:1px solid #1e2d4a;background:#111928;color:#8899aa;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
   .tbtn:hover{background:#1e2d4a;color:#fff}
 
   /* Tab bar */
   #tabs{display:flex;background:#080c18;border-bottom:1px solid #1e2d4a}
-  .tab{flex:1;padding:7px 4px;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#4a607a;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+  .tab{flex:1;padding:7px 4px;font-size:10px;font-weight:600;color:#4a607a;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
   .tab:hover{color:#8899aa}
   .tab.active{color:#4caf6e;border-bottom-color:#4caf6e}
 
@@ -113,21 +113,21 @@
   .slider::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:#4a607a;border-radius:50%;transition:transform .2s,background .2s}
   .toggle input:checked+.slider{background:#1b4d2e}
   .toggle input:checked+.slider::before{transform:translateX(18px);background:#4caf6e}
-  .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:700;letter-spacing:.5px;background:#1e2d4a;color:#4a607a;transition:background .2s,color .2s}
+  .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;background:#1e2d4a;color:#4a607a;transition:background .2s,color .2s}
   .status.running{background:#1b4d2e;color:#4caf6e}
   .status.waiting{background:#3a2d0a;color:#c8962a}
   .status.error{background:#3a0a0a;color:#c84a4a}
   .tbtn.paused{background:#3a2d0a;color:#c8962a}
   #acct-buf{display:none;padding:5px 12px;background:#120d00;border-bottom:1px solid #3a2505;align-items:center;gap:8px}
   #acct-buf.visible{display:flex}
-  #acct-buf-label{font-size:11px;font-weight:700;color:#c8962a;letter-spacing:.5px;flex:1}
+  #acct-buf-label{font-size:11px;font-weight:600;color:#c8962a;flex:1}
   #acct-buf-cd{font-size:11px;font-family:monospace;font-weight:700;color:#c8962a;min-width:30px;text-align:right}
   /* Mission list cards */
   #miss-list{display:flex;flex-direction:column;gap:5px;margin-top:4px}
   .miss-card{background:#080c18;border:1px solid #1a2840;border-radius:5px;padding:7px 9px}
   .miss-card-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
   .miss-card-name{font-size:11px;font-weight:600;color:#cdd9e5;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .miss-card-badge{font-size:9px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:8px;white-space:nowrap;flex-shrink:0}
+  .miss-card-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:8px;white-space:nowrap;flex-shrink:0}
   .miss-badge-ok{background:#1b4d2e;color:#4caf6e}
   .miss-badge-prog{background:#1a2d4d;color:#5b9bd5}
   .miss-badge-wait{background:#3a2d0a;color:#c8962a}
@@ -152,7 +152,7 @@
 
   /* Log */
   #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
-  #log-hdr{padding:5px 10px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#4a607a;border-bottom:1px solid #0d1526;display:flex;justify-content:space-between;align-items:center}
+  #log-hdr{padding:5px 10px;font-size:10px;color:#4a607a;border-bottom:1px solid #0d1526;display:flex;justify-content:space-between;align-items:center}
   #clear-log,#copy-log{cursor:pointer;color:#2a3f5a;font-size:10px;background:none;border:none;padding:0}
   #clear-log:hover,#copy-log:hover{color:#8899aa}
   #log{height:110px;overflow-y:auto;padding:5px 10px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent}
@@ -161,7 +161,7 @@
   </style>
   <div id="panel">
     <div id="titlebar">
-      <span id="title">&#9889; GN Mod Menu</span>
+      <span id="title">gn mod</span>
       <div id="tbright">
         <button class="tbtn" id="btn-pause">&#9646;&#9646;</button>
         <button class="tbtn" id="btn-min">&#8211;</button>
@@ -170,18 +170,18 @@
     </div>
 
     <div id="acct-buf">
-      <span id="acct-buf-label">&#9203; Account Buffer</span>
+      <span id="acct-buf-label">account buffer</span>
       <span id="acct-buf-cd"></span>
     </div>
 
     <div id="tabs">
-      <button class="tab active" data-tab="general">General</button>
-      <button class="tab" data-tab="crime">Crime</button>
-      <button class="tab" data-tab="prison">Prison</button>
-      <button class="tab" data-tab="fraud">Fraud</button>
-      <button class="tab" data-tab="loot">Loot</button>
-      <button class="tab" data-tab="missions">Missions</button>
-      <button class="tab" data-tab="market">Market</button>
+      <button class="tab active" data-tab="general">general</button>
+      <button class="tab" data-tab="crime">crime</button>
+      <button class="tab" data-tab="prison">prison</button>
+      <button class="tab" data-tab="fraud">fraud</button>
+      <button class="tab" data-tab="loot">loot</button>
+      <button class="tab" data-tab="missions">missions</button>
+      <button class="tab" data-tab="market">market</button>
     </div>
 
     <div id="body">
@@ -190,39 +190,39 @@
       <div class="tab-content active" id="tab-general">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#127970; Auto-Deposit</span>
+            <span class="feat-name">Auto-Deposit</span>
             <div class="feat-right">
               <span class="timer" id="depo-timer"></span>
               <span class="status" id="depo-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="depo-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Deposits your full cash balance to the bank every 10 minutes.</div>
+          <div class="feat-desc">dumps cash to bank every 10m</div>
           <div style="margin-top:6px">
-            <button class="miss-action-btn fulfill" id="depo-now-btn">&#128176; Deposit Now</button>
+            <button class="miss-action-btn fulfill" id="depo-now-btn">deposit now</button>
           </div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128299; Bullets Auto-Buy</span>
+            <span class="feat-name">Bullets</span>
             <div class="feat-right">
               <span class="timer" id="bull-timer"></span>
               <span class="status" id="bull-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="bull-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Withdraws exact cost from bank, buys all available stock, waits for hourly restock.</div>
+          <div class="feat-desc">buys all stock, waits for hourly restock</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#127921; Scratch &amp; Win</span>
+            <span class="feat-name">🎰 Scratch &amp; Win</span>
             <div class="feat-right">
               <span class="timer" id="scra-timer"></span>
               <span class="status" id="scra-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="scra-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Claims all free &amp; bonus scratch cards, then waits for midnight refill.</div>
+          <div class="feat-desc">claims all cards, waits for midnight refill</div>
         </div>
       </div>
 
@@ -230,83 +230,83 @@
       <div class="tab-content" id="tab-crime">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128299; Small Crimes</span>
+            <span class="feat-name">Small Crimes</span>
             <div class="feat-right">
               <span class="timer" id="crim-timer"></span>
               <span class="status" id="crim-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="crim-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Farms the highest unlocked small crime continuously.</div>
+          <div class="feat-desc">highest unlocked crime, loops</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128274; Safe Cracker</span>
+            <span class="feat-name">🔐 Safe Cracker</span>
             <div class="feat-right">
               <span class="timer" id="safe-timer"></span>
               <span class="status" id="safe-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="safe-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Binary-searches the safe continuously. Auto-waits on rate limits.</div>
+          <div class="feat-desc">binary search, handles cooldowns</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128014; Horse Auto-Bet</span>
+            <span class="feat-name">🐎 Horses</span>
             <div class="feat-right">
               <span class="timer" id="hors-timer"></span>
               <span class="status" id="hors-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="hors-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">3-horse races only &#8212; bets max on the 2 highest-odds horses.</div>
+          <div class="feat-desc">3-horse races, max bet on top 2 odds</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128176; Extortion</span>
+            <span class="feat-name">Extortion</span>
             <div class="feat-right">
               <span class="timer" id="exto-timer"></span>
               <span class="status" id="exto-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="exto-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Targets the richest available victim continuously.</div>
+          <div class="feat-desc">richest target, loops</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128664; Police Chase</span>
+            <span class="feat-name">🚔 Police Chase</span>
             <div class="feat-right">
               <span class="timer" id="poli-timer"></span>
               <span class="status" id="poli-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="poli-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Completes at first step where escape chance &gt; 40%. Auto-waits cooldowns.</div>
+          <div class="feat-desc">escapes at first step &gt;40%</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128163; Bomb Defusal</span>
+            <span class="feat-name">💣 Bomb</span>
             <div class="feat-right">
               <span class="timer" id="bomb-timer"></span>
               <span class="status" id="bomb-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="bomb-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Reads clues, solves wire order, defuses continuously.</div>
+          <div class="feat-desc">solves wire order from clues, loops</div>
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128296; Armed Robbery</span>
+            <span class="feat-name">Armed Robbery</span>
             <div class="feat-right">
               <span class="timer" id="rob-timer"></span>
               <span class="status" id="rob-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Targets the richest victim. Uses shotgun first, then submachine gun, then assault rifle. Shows buy panel if none owned.</div>
+          <div class="feat-desc">richest target, shotgun &gt; smg &gt; ar</div>
           <div id="rob-buy" style="display:none" class="buy-panel">
 
-            <div class="buy-panel-label">&#9888; No qualifying weapon &#8212; buy from black market:</div>
+            <div class="buy-panel-label">no weapon — buy from BM:</div>
             <div class="buy-btns">
               <button class="buy-btn" data-weapon="shotgun">Shotgun</button>
               <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
@@ -316,14 +316,14 @@
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128664; Vehicle Theft</span>
+            <span class="feat-name">🚗 Vehicle Theft</span>
             <div class="feat-right">
               <span class="timer" id="vtft-timer"></span>
               <span class="status" id="vtft-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Steals vehicles using smart priority: 750k+ car first, then My Cousin Vinny mission car, then Sprinter &gt; Nissan NV &gt; Savanna GMC vans, then Dodge Viper SRT, then best-chance (skips &ge;90%). Cars under 750k that aren't a van, Viper, or Vinny car are sold immediately.</div>
+          <div class="feat-desc">750k+ &gt; vinny car &gt; vans &gt; viper &gt; best chance. auto-sells junk</div>
         </div>
       </div>
 
@@ -331,14 +331,14 @@
       <div class="tab-content" id="tab-prison">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128275; Prison Busting</span>
+            <span class="feat-name">🔓 Prison Busting</span>
             <div class="feat-right">
               <span class="timer" id="pris-timer"></span>
               <span class="status" id="pris-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="pris-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Busts the easiest available prisoner (highest success chance). Loops continuously.</div>
+          <div class="feat-desc">highest-chance prisoner, loops</div>
         </div>
       </div>
 
@@ -346,14 +346,14 @@
       <div class="tab-content" id="tab-fraud">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#129431; Fraud Planner</span>
+            <span class="feat-name">Fraud</span>
             <div class="feat-right">
               <span class="timer" id="frau-timer"></span>
               <span class="status" id="frau-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="frau-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Plans the most advanced fraud stage until chance &ge; 70%, then attempts. Loops.</div>
+          <div class="feat-desc">plans to 70% then attempts, loops</div>
         </div>
       </div>
 
@@ -361,14 +361,14 @@
       <div class="tab-content" id="tab-loot">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128220; Auto-Loot</span>
+            <span class="feat-name">Auto-Loot</span>
             <div class="feat-right">
               <span class="timer" id="loot-timer"></span>
               <span class="status" id="loot-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="loot-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Selects items greedily (cheapest chance_deduction first) keeping chance &ge; 70%, then attempts. Loops.</div>
+          <div class="feat-desc">greedy pick, keeps chance &ge;70%</div>
         </div>
       </div>
 
@@ -376,14 +376,14 @@
       <div class="tab-content" id="tab-market">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#128257; BM Exchange</span>
+            <span class="feat-name">BM Exchange</span>
             <div class="feat-right">
               <span class="timer" id="exch-timer"></span>
               <span class="status" id="exch-stat">OFF</span>
               <label class="toggle"><input type="checkbox" id="exch-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">Takes all available black market exchange deals continuously. Checks every 30 seconds.</div>
+          <div class="feat-desc">all exchange deals, checks every 30s</div>
         </div>
       </div>
 
@@ -391,21 +391,21 @@
       <div class="tab-content" id="tab-missions">
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">&#127981; Missions</span>
+            <span class="feat-name">Missions</span>
             <div class="feat-right">
               <button class="miss-refresh-btn" id="miss-refresh">&#8635; Refresh</button>
             </div>
           </div>
-          <div class="feat-desc">Start available missions or fulfill an active one. Press Refresh to load the list.</div>
+          <div class="feat-desc">start or fulfill missions</div>
         </div>
-        <div id="miss-list"><div style="font-size:10px;color:#4a607a;padding:4px 2px">Press Refresh to load missions.</div></div>
+        <div id="miss-list"><div style="font-size:10px;color:#4a607a;padding:4px 2px">press refresh to load</div></div>
       </div>
 
     </div><!-- #body -->
 
     <div id="log-wrap">
       <div id="log-hdr">
-        <span>Activity Log</span>
+        <span>log</span>
         <div style="display:flex;gap:8px">
           <button id="copy-log">copy</button>
           <button id="clear-log">clear</button>
