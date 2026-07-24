@@ -2188,12 +2188,14 @@
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
   function startSync() {
-    const base = (syncUrl.value || '').trim().replace(/\/+$/, '');
-    if (!base) {
+    const raw = (syncUrl.value || '').trim();
+    if (!raw) {
       log('[sync] paste your Replit URL into the sync box first', 'err');
       syncTog.checked = false; setStat(syncStat, 'OFF'); return;
     }
-    const wsUrl = base.replace(/^http/, 'ws') + '/sync-ws';
+    let origin;
+    try { origin = new URL(raw).origin; } catch (e) { origin = raw.replace(/\/+$/, ''); }
+    const wsUrl = origin.replace(/^http/, 'ws') + '/sync-ws';
     _syncWs = new WebSocket(wsUrl);
 
     _syncWs.onopen = () => {
