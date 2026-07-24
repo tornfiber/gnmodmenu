@@ -2543,7 +2543,9 @@
           const data = await GET('bullets');
           if (data.type !== 'error') {
             const stock = data.payload?.purchase?.stock ?? 0;
-            if (stock > 0) {
+            // Only wake when there's enough for at least one full batch (100).
+            // A partial stock below 100 would cause the buy POST to error out.
+            if (stock >= 100) {
               log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
               fireWake('bull');
             }
