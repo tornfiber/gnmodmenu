@@ -119,6 +119,8 @@ async def handle_sync_ws(request):
     ws = web.WebSocketResponse()
     await ws.prepare(request)
     _sync_clients.add(ws)
+    ip = request.headers.get("X-Forwarded-For", request.remote)
+    print(f"[sync] connected:    {ip}  ({len(_sync_clients)} total)", flush=True)
     try:
         async for msg in ws:
             if msg.type == aiohttp.WSMsgType.TEXT:
@@ -129,6 +131,7 @@ async def handle_sync_ws(request):
                 break
     finally:
         _sync_clients.discard(ws)
+        print(f"[sync] disconnected: {ip}  ({len(_sync_clients)} total)", flush=True)
     return ws
 
 
