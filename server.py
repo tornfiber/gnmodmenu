@@ -110,6 +110,28 @@ async def handle_api_proxy(request):
             )
 
 
+# --- Cross-device sync relay ---
+
+_sync_clients: set = set()
+
+async def handle_sync_ws(request):
+    """Broadcast relay: each message from one client is forwarded to all others."""
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    _sync_clients.add(ws)
+    try:
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.TEXT:
+                for peer in list(_sync_clients):
+                    if peer is not ws and not peer.closed:
+                        await peer.send_str(msg.data)
+            elif msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.ERROR):
+                break
+    finally:
+        _sync_clients.discard(ws)
+    return ws
+
+
 async def handle_ws_proxy(request):
     """Bidirectional WebSocket proxy: /gn-ws → wss://www.gangsternation.net/ws"""
     ws_client = web.WebSocketResponse()
@@ -152,6 +174,7 @@ async def handle_ws_proxy(request):
 
 app = web.Application()
 app.router.add_get("/", handle_root)
+app.router.add_get("/sync-ws", handle_sync_ws)
 app.router.add_get("/gn-ws", handle_ws_proxy)
 app.router.add_route("*", "/gn-api", handle_api_proxy)
 app.router.add_route("*", r"/gn-api/{sub:.+}", handle_api_proxy)

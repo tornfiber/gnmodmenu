@@ -249,6 +249,13 @@
             </div>
           </div>
           <div class="feat-desc">binary search, handles cooldowns</div>
+          <div class="feat-row" style="margin-top:6px">
+            <span class="feat-name" style="font-size:10px;color:#4a607a">🔗 Sync</span>
+            <div class="feat-right">
+              <span class="status" id="sync-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="sync-tog"><span class="slider"></span></label>
+            </div>
+          </div>
         </div>
         <div class="feature">
           <div class="feat-row">
@@ -437,6 +444,7 @@
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
+  const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog');
 
   shadow.querySelectorAll('.tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -553,6 +561,15 @@
   };
   let paused = false;
 
+  // Shared safe search bounds — written by runSafe(), read/written by the sync module
+  const safeRange = { id: null, lo: 0, hi: 9999 };
+  let _syncWs = null;
+  function syncBroadcast(msg) {
+    if (_syncWs && _syncWs.readyState === WebSocket.OPEN) {
+      try { _syncWs.send(JSON.stringify(msg)); } catch (e) {}
+    }
+  }
+
   // probe with a huge amount — server replies "you only have $X", parse that, deposit it
   async function doDeposit() {
     const PROBE = 999999999999;
@@ -615,10 +632,12 @@
     setStat(depoStat, 'OFF');
   }
 
-  // lo/hi survive re-fetches for the same safe_id — server range expiry never widens our progress
+  // safeRange is a shared object so the sync module can read/write bounds in real time.
+  // lo/hi survive re-fetches for the same safe_id — server range expiry never widens our progress.
   async function runSafe() {
     log('Safe Cracker started', 'info');
-    let knownId = null, lo = 0, hi = 9999, n = 0, use70 = true;
+    safeRange.id = null; safeRange.lo = 0; safeRange.hi = 9999;
+    let n = 0, use70 = true;
     const nullGuesses = new Set(); // persists across cooldown re-fetches; cleared only on new safe
 
     while (!stop.safe) {
@@ -632,42 +651,43 @@
 
       const { safe_id, holding, range, last_attempts = [] } = init.payload;
 
-      if (safe_id !== knownId) {
+      if (safe_id !== safeRange.id) {
         // New safe — reset search bounds from server range + history
-        knownId = safe_id;
-        lo = range?.[0] ?? 0;
-        hi = range?.[1] ?? 9999;
+        safeRange.id = safe_id;
+        safeRange.lo = range?.[0] ?? 0;
+        safeRange.hi = range?.[1] ?? 9999;
         nullGuesses.clear();
         for (const a of last_attempts) {
           const g = Number(a.guess);
-          if (a.clue === 'up'   && g + 1 > lo) lo = g + 1;
-          if (a.clue === 'down' && g - 1 < hi) hi = g - 1;
+          if (a.clue === 'up'   && g + 1 > safeRange.lo) safeRange.lo = g + 1;
+          if (a.clue === 'down' && g - 1 < safeRange.hi) safeRange.hi = g - 1;
         }
         n = 0;
         use70 = true;
-        log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${lo}-${hi}`, 'info');
+        syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+        log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${safeRange.lo}-${safeRange.hi}`, 'info');
       } else {
         // Same safe — only NARROW our bounds from server range, never widen
-        if (range) { lo = Math.max(lo, range[0]); hi = Math.min(hi, range[1]); }
-        log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${lo}-${hi}`, 'info');
+        if (range) { safeRange.lo = Math.max(safeRange.lo, range[0]); safeRange.hi = Math.min(safeRange.hi, range[1]); }
+        log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${safeRange.lo}-${safeRange.hi}`, 'info');
       }
 
-      while (lo <= hi && !stop.safe) {
+      while (safeRange.lo <= safeRange.hi && !stop.safe) {
         // In final ranges (≤500), use 70/30 split for a riskier but potentially faster finish.
         // use70 toggles to 50/50 on a null clue, then back to 70/30 — resets to 70/30 on any real clue.
-        const rangeSize = hi - lo + 1;
+        const rangeSize = safeRange.hi - safeRange.lo + 1;
         let guess;
         if (rangeSize <= 500) {
-          guess = lo + Math.floor((hi - lo) * (use70 ? 0.7 : 0.5));
+          guess = safeRange.lo + Math.floor((safeRange.hi - safeRange.lo) * (use70 ? 0.7 : 0.5));
           log(`  [${use70 ? '70/30' : '50/50'}] range=${rangeSize}`);
         } else {
-          guess = Math.floor((lo + hi) / 2);
+          guess = Math.floor((safeRange.lo + safeRange.hi) / 2);
         }
         if (nullGuesses.has(guess)) {
           let found = false;
-          for (let d = 1; d <= hi - lo; d++) {
-            if (guess - d >= lo && !nullGuesses.has(guess - d)) { guess = guess - d; found = true; break; }
-            if (guess + d <= hi && !nullGuesses.has(guess + d)) { guess = guess + d; found = true; break; }
+          for (let d = 1; d <= safeRange.hi - safeRange.lo; d++) {
+            if (guess - d >= safeRange.lo && !nullGuesses.has(guess - d)) { guess = guess - d; found = true; break; }
+            if (guess + d <= safeRange.hi && !nullGuesses.has(guess + d)) { guess = guess + d; found = true; break; }
           }
           if (!found) { log('All guesses in range gave null clue — re-fetching safe', 'warn'); break; }
         }
@@ -677,7 +697,7 @@
 
         if (res.type === 'error') {
           const msg = res.context?.message ?? '';
-          if (res.context?.code === 'safe_cracked') { log('Someone cracked it — fetching next safe', 'warn'); knownId = null; break; }
+          if (res.context?.code === 'safe_cracked') { log('Someone cracked it — fetching next safe', 'warn'); safeRange.id = null; break; }
           const wait = parseWait(msg);
           if (wait !== null) {
             const ms = Math.max(wait, 2000);
@@ -695,11 +715,12 @@
         const att = res.payload?.attempt ?? {};
         const rng = res.payload?.range;
         // Only let the server range NARROW our bounds
-        if (rng) { lo = Math.max(lo, rng[0]); hi = Math.min(hi, rng[1]); }
+        if (rng) { safeRange.lo = Math.max(safeRange.lo, rng[0]); safeRange.hi = Math.min(safeRange.hi, rng[1]); }
 
         if (att.success) {
           log(`CRACKED! ${guess} | $${holding?.toLocaleString()}`, 'good');
-          knownId = null; // force fresh start for next safe
+          safeRange.id = null; // force fresh start for next safe
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
           if (holding > 0) {
             const dRes = await POST('bank/deposit', { amount: holding });
             if (dRes.type === 'error') log(`Deposit failed: ${dRes.context?.message ?? 'unknown'}`, 'warn');
@@ -707,9 +728,15 @@
           }
           break;
         }
-        if (att.clue === 'up')        { lo = Math.max(lo, guess + 1); log(`  ^ higher (${lo}-${hi})`); use70 = true; }
-        else if (att.clue === 'down') { hi = Math.min(hi, guess - 1); log(`  v lower  (${lo}-${hi})`); use70 = true; }
-        else {
+        if (att.clue === 'up') {
+          safeRange.lo = Math.max(safeRange.lo, guess + 1);
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+          log(`  ^ higher (${safeRange.lo}-${safeRange.hi})`); use70 = true;
+        } else if (att.clue === 'down') {
+          safeRange.hi = Math.min(safeRange.hi, guess - 1);
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+          log(`  v lower  (${safeRange.lo}-${safeRange.hi})`); use70 = true;
+        } else {
           // clue:null, success:false — toggle 70↔50 so we go 70/30 → 50/50 → 70/30 on repeated nulls.
           // Any real directional clue resets back to 70/30.
           log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — noted, trying adjacent`, 'warn');
@@ -2157,6 +2184,70 @@
   wire(robTog,  robStat,  'rob',  runRobbery);
   wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
   wire(exchTog, exchStat, 'exch', runExchange);
+
+  // ── Cross-device safe sync ──────────────────────────────────────────────────
+  function startSync() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const wsUrl = `${proto}://${location.host}/sync-ws`;
+    _syncWs = new WebSocket(wsUrl);
+
+    _syncWs.onopen = () => {
+      setStat(syncStat, 'RUNNING');
+      log('[sync] connected — sharing safe ranges cross-device', 'info');
+    };
+
+    _syncWs.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type !== 'safe_range') return;
+        const { safe_id, lo, hi } = msg;
+
+        if (safe_id === safeRange.id) {
+          // Same safe currently being worked — narrow our bounds immediately
+          const prevLo = safeRange.lo, prevHi = safeRange.hi;
+          safeRange.lo = Math.max(safeRange.lo, lo);
+          safeRange.hi = Math.min(safeRange.hi, hi);
+          if (safeRange.lo !== prevLo || safeRange.hi !== prevHi) {
+            log(`[sync] range narrowed → ${safeRange.lo}-${safeRange.hi}`, 'info');
+          }
+        } else if (safeRange.id === null) {
+          // No safe loaded yet — accept the incoming range so we start pre-narrowed
+          safeRange.id = safe_id;
+          safeRange.lo = lo;
+          safeRange.hi = hi;
+          log(`[sync] pre-loaded safe #${safe_id} range ${lo}-${hi}`, 'info');
+        }
+        // Different safe_id and we already have one — ignore (their safe, not ours)
+      } catch (err) {}
+    };
+
+    _syncWs.onclose = () => {
+      _syncWs = null;
+      if (syncTog.checked) {
+        setStat(syncStat, 'WAITING');
+        log('[sync] disconnected — reconnecting in 3s', 'warn');
+        setTimeout(startSync, 3000);
+      } else {
+        setStat(syncStat, 'OFF');
+      }
+    };
+
+    _syncWs.onerror = () => {
+      log('[sync] connection error', 'err');
+    };
+  }
+
+  syncTog.addEventListener('change', () => {
+    if (syncTog.checked) {
+      startSync();
+    } else {
+      if (_syncWs) { _syncWs.close(); _syncWs = null; }
+      setStat(syncStat, 'OFF');
+      log('[sync] disabled', 'info');
+    }
+  });
+  // ───────────────────────────────────────────────────────────────────────────
+
   ref('miss-refresh').addEventListener('click', loadMissions);
   ref('depo-now-btn').addEventListener('click', async () => {
     const btn = ref('depo-now-btn');
