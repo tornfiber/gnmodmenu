@@ -469,6 +469,7 @@
                 <option value="flat">Flat (same bet)</option>
                 <option value="martingale">Martingale (double loss)</option>
                 <option value="dalembert">D'Alembert (+1/-1 unit)</option>
+                <option value="trio">Trio Spread (3×⅓ rotating numbers)</option>
               </select>
             </div>
             <div style="display:flex;gap:6px;align-items:center">
@@ -2381,6 +2382,16 @@
       return { strategy, target, baseBet, stopProfit, stopLoss };
     }
 
+    // Trio Spread: three rotating sets of 3 numbers, each spread across the wheel.
+    // Each spin uses one set, betting ⅓ of currentBet on each number.
+    // A hit pays 35:1 on ⅓ = 11.67× total bet; chance ≈ 8.1% per spin.
+    const TRIO_SETS = [
+      [2,  14, 26],
+      [6,  18, 30],
+      [10, 22, 34],
+    ];
+    let trioIdx = 0; // which set is active; advances every spin
+
     log('Roulette Bot started', 'info');
     let sessionProfit = 0;
     let { baseBet: initBase } = getParams();
@@ -2389,10 +2400,12 @@
     while (!stop.roul) {
       const { strategy, target, baseBet, stopProfit, stopLoss } = getParams();
 
-      // Re-anchor flat/martingale base if the user changed the input mid-run
-      if (strategy === 'flat') currentBet = baseBet;
+      // Re-anchor flat/trio base if the user changed the input mid-run
+      if (strategy === 'flat' || strategy === 'trio') currentBet = baseBet;
 
-      setInfo(`net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()} | bet: $${currentBet.toLocaleString()} | ${strategy} on ${target}`);
+      const trioNums = TRIO_SETS[trioIdx % TRIO_SETS.length];
+      const displayTarget = strategy === 'trio' ? `[${trioNums.join(',')}]` : target;
+      setInfo(`net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()} | bet: $${currentBet.toLocaleString()} | ${strategy} on ${displayTarget}`);
 
       // Stop-condition checks
       if (stopProfit > 0 && sessionProfit >= stopProfit) {
@@ -2435,9 +2448,23 @@
         }
       }
 
+      // Build the bets object — trio splits into three equal number bets, others use a single target
+      let betsObj;
+      if (strategy === 'trio') {
+        const third = Math.floor(currentBet / 3);
+        const rem   = currentBet - third * 2; // remainder goes on last number
+        betsObj = {
+          [`number-${trioNums[0]}`]: third,
+          [`number-${trioNums[1]}`]: third,
+          [`number-${trioNums[2]}`]: rem,
+        };
+      } else {
+        betsObj = { [target]: currentBet };
+      }
+
       // Place the bet
       setStat(roulStat, 'RUNNING');
-      const betRes = await POST('roulette', { bets: { [target]: currentBet } });
+      const betRes = await POST('roulette', { bets: betsObj });
 
       if (betRes.type === 'error') {
         const msg = betRes.context?.message ?? '';
@@ -2470,6 +2497,9 @@
         currentBet = won
           ? Math.max(baseBet, currentBet - baseBet)  // -1 unit on win, floor at base
           : currentBet + baseBet;                     // +1 unit on loss
+      } else if (strategy === 'trio') {
+        trioIdx++;  // rotate to next number set every spin
+        // currentBet stays at baseBet (re-anchored at top of loop)
       }
       // flat: currentBet stays = baseBet (re-anchored at top of loop)
 
