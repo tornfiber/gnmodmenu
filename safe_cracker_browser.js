@@ -72,7 +72,14 @@
     return p;
   }
   const GET  = p => apiRequest(`${API}/${p}`, { headers: hdrs() });
-  const POST = (p, d) => apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
+  // POST triggers the state poller immediately after each action so timers update without
+  // waiting for the 30-second interval (e.g. prison release / bullet restock / cooldown end).
+  let _pollNow = null; // assigned by startStatePoll once it's initialised
+  const POST = (p, d) => {
+    const req = apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
+    req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
+    return req;
+  };
   const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
   const parseWait = (msg = '') => {
     const m = msg.match(/(\d+)\s*second/);
@@ -224,6 +231,7 @@
       <button class="tab" data-tab="loot">loot</button>
       <button class="tab" data-tab="missions">missions</button>
       <button class="tab" data-tab="market">market</button>
+      <button class="tab" data-tab="roulette">roulette</button>
     </div>
 
     <div id="body">
@@ -442,6 +450,55 @@
         </div>
       </div>
 
+      <!-- ── ROULETTE TAB ── -->
+      <div class="tab-content" id="tab-roulette">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🎲 Roulette Bot</span>
+            <div class="feat-right">
+              <span class="timer" id="roul-timer"></span>
+              <span class="status" id="roul-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="roul-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">auto-bets with configurable strategy; withdraws from bank as needed</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Strategy</span>
+              <select id="roul-strategy" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="flat">Flat (same bet)</option>
+                <option value="martingale">Martingale (double loss)</option>
+                <option value="dalembert">D'Alembert (+1/-1 unit)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Bet on</span>
+              <select id="roul-target" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="red">Red</option>
+                <option value="black">Black</option>
+                <option value="odd">Odd</option>
+                <option value="even">Even</option>
+                <option value="low">Low (1–18)</option>
+                <option value="high">High (19–36)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Base bet $</span>
+              <input id="roul-base" type="number" min="100" step="100" value="1000" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Stop profit</span>
+              <input id="roul-stop-profit" type="number" min="0" step="1000" value="50000" placeholder="0 = off" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Stop loss</span>
+              <input id="roul-stop-loss" type="number" min="0" step="1000" value="20000" placeholder="0 = off" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div id="roul-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- ── MISSIONS TAB ── -->
       <div class="tab-content" id="tab-missions">
         <div class="feature">
@@ -499,6 +556,7 @@
     });
   });
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
+  const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
 
@@ -545,7 +603,13 @@
     el.className = 'status' + (s === 'RUNNING' ? ' running' : s === 'WAITING' ? ' waiting' : s === 'ERROR' ? ' error' : '');
   }
 
+  // Track active countdown per element so starting a new one always cancels the old one.
+  const _cdCleanups = new WeakMap();
   function startCountdown(timerEl, ms) {
+    // Cancel any existing countdown on this element first
+    const prev = _cdCleanups.get(timerEl);
+    if (prev) prev();
+
     const end = Date.now() + ms;
     timerEl.classList.add('active');
     function fmt(remaining) {
@@ -558,9 +622,11 @@
     const iv = setInterval(() => {
       const left = end - Date.now();
       timerEl.textContent = fmt(left);
-      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; }
+      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); }
     }, 500);
-    return () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; };
+    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); };
+    _cdCleanups.set(timerEl, cancel);
+    return cancel;
   }
 
   let _acctBufCleanup = null;
@@ -613,7 +679,7 @@
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false,
+    vtft: false, exch: false, roul: false,
   };
   let paused = false;
 
@@ -1269,10 +1335,41 @@
           setStat(scraStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(scraStat, scraTimer); continue; }
+        // "buy for $X" error — no free cards but we can purchase one
+        const priceMatch = msg.match(/\$([\d,]+)/);
+        if (priceMatch && /buy|purchase/i.test(msg)) {
+          const priceAmt = Number(priceMatch[1].replace(/,/g, ''));
+          log(`No free cards — buying paid card for $${priceAmt.toLocaleString()}...`, 'info');
+          const wRes = await POST('bank/withdraw', { amount: priceAmt });
+          if (wRes.type === 'error') {
+            const wMsg = wRes.context?.message ?? '';
+            if (isMoneyError(wMsg)) { log('Not enough funds for paid scratch card — waiting for midnight', 'warn'); }
+            else { log('ERR (withdraw for scratch): ' + wMsg, 'err'); scraTog.checked = false; setStat(scraStat, 'ERROR'); return; }
+          } else {
+            const buyRes = await POST('scratch', { paid: true });
+            if (buyRes.type === 'error') {
+              const bMsg = buyRes.context?.message ?? '';
+              log('ERR (buy paid scratch): ' + (bMsg || 'unknown'), 'err');
+              await POST('bank/deposit', { amount: priceAmt }); // refund
+            } else {
+              await scratchClaimCard(buyRes.payload);
+              await sleep(500);
+              continue; // loop back to check for more cards
+            }
+          }
+          // Fall through to midnight wait below
+          const now = new Date(); const midnight = new Date(now); midnight.setHours(24, 0, 5, 0);
+          const msUntilMidnight = midnight - now;
+          log(`Waiting for midnight refill (${Math.round(msUntilMidnight / 60000)}m)`, 'info');
+          setStat(scraStat, 'WAITING');
+          const cancel = startCountdown(scraTimer, msUntilMidnight); await sleep(msUntilMidnight); cancel();
+          if (!stop.scra) setStat(scraStat, 'RUNNING');
+          continue;
+        }
         log('ERR: ' + (msg || 'failed to load scratch'), 'err');
         scraTog.checked = false; setStat(scraStat, 'ERROR'); return;
       }
-      let { available = 0, available_bonus = 0, card } = info.payload ?? {};
+      let { available = 0, available_bonus = 0, card, price: scraPaidPrice = 0 } = info.payload ?? {};
       log(`Cards: ${available} free, ${available_bonus} bonus`, 'info');
       if (card?.id) { log('Claiming existing card...', 'info'); await scratchClaimCard(card); await sleep(400); }
       while (available > 0 && !stop.scra) {
@@ -1311,6 +1408,29 @@
         available_bonus--;
         await scratchClaimCard(res.payload);
         await sleep(600);
+      }
+      // Buy paid scratch cards if the API exposes a price for them
+      if (!stop.scra && scraPaidPrice > 0) {
+        log(`Buying paid scratch cards at $${scraPaidPrice.toLocaleString()} each...`, 'info');
+        let paidBought = 0;
+        while (!stop.scra) {
+          const wRes = await POST('bank/withdraw', { amount: scraPaidPrice });
+          if (wRes.type === 'error') {
+            const wMsg = wRes.context?.message ?? '';
+            if (isMoneyError(wMsg)) { log(`No funds for more paid scratch cards (bought ${paidBought})`, paidBought > 0 ? 'info' : 'warn'); break; }
+            log('ERR (withdraw for paid scratch): ' + wMsg, 'err'); break;
+          }
+          const buyRes = await POST('scratch', { paid: true });
+          if (buyRes.type === 'error') {
+            const bMsg = buyRes.context?.message ?? '';
+            log('ERR (buy paid scratch): ' + (bMsg || 'unknown'), 'err');
+            await POST('bank/deposit', { amount: scraPaidPrice }); // refund
+            break;
+          }
+          paidBought++;
+          await scratchClaimCard(buyRes.payload);
+          await sleep(600);
+        }
       }
       if (!stop.scra) {
         const now = new Date();
@@ -2240,6 +2360,126 @@
     setStat(exchStat, 'OFF');
   }
 
+  // ── Roulette Bot ─────────────────────────────────────────────────────────────
+  // Strategies:
+  //   flat       — same bet every round
+  //   martingale — double on loss, reset to base on win
+  //   dalembert  — +1 unit on loss, -1 unit on win (floors at base)
+  //
+  // Bet targets map directly to the roulette API's bets object keys.
+  // Even-money bets (red/black/odd/even/low/high) pay 1:1 so profit === bet on win.
+  async function runRoulette() {
+    const roulInfo = ref('roul-info');
+    function setInfo(t) { if (roulInfo) roulInfo.textContent = t; }
+
+    function getParams() {
+      const strategy   = ref('roul-strategy')?.value  ?? 'flat';
+      const target     = ref('roul-target')?.value    ?? 'red';
+      const baseBet    = Math.max(100, parseInt(ref('roul-base')?.value    ?? '1000', 10) || 1000);
+      const stopProfit = Math.max(0,   parseInt(ref('roul-stop-profit')?.value ?? '0', 10)  || 0);
+      const stopLoss   = Math.max(0,   parseInt(ref('roul-stop-loss')?.value   ?? '0', 10)  || 0);
+      return { strategy, target, baseBet, stopProfit, stopLoss };
+    }
+
+    log('Roulette Bot started', 'info');
+    let sessionProfit = 0;
+    let { baseBet: initBase } = getParams();
+    let currentBet = initBase;
+
+    while (!stop.roul) {
+      const { strategy, target, baseBet, stopProfit, stopLoss } = getParams();
+
+      // Re-anchor flat/martingale base if the user changed the input mid-run
+      if (strategy === 'flat') currentBet = baseBet;
+
+      setInfo(`net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()} | bet: $${currentBet.toLocaleString()} | ${strategy} on ${target}`);
+
+      // Stop-condition checks
+      if (stopProfit > 0 && sessionProfit >= stopProfit) {
+        log(`🎲 Profit target reached (+$${sessionProfit.toLocaleString()}) — stopping`, 'good');
+        roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+      }
+      if (stopLoss > 0 && sessionProfit <= -stopLoss) {
+        log(`🎲 Stop-loss hit (-$${Math.abs(sessionProfit).toLocaleString()}) — stopping`, 'err');
+        roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+      }
+
+      // Make sure we have enough cash on hand — withdraw from bank if short
+      const charRes = await GET('character');
+      if (charRes.type === 'error') {
+        const msg = charRes.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(roulStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(roulTimer, ms); await sleep(ms); cancel();
+          setStat(roulStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(roulStat, roulTimer); continue; }
+        log('ERR (character): ' + (msg || 'failed'), 'err');
+        roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+      }
+      const cash = charRes.payload?.character?.money ?? charRes.payload?.money ?? 0;
+      if (cash < currentBet) {
+        const needed = currentBet - cash;
+        const wRes = await POST('bank/withdraw', { amount: needed });
+        if (wRes.type === 'error') {
+          const wMsg = wRes.context?.message ?? '';
+          if (isMoneyError(wMsg)) {
+            log(`🎲 Not enough funds (need $${currentBet.toLocaleString()}) — stopping`, 'err');
+            roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+          }
+          log('ERR (withdraw): ' + wMsg, 'err');
+          roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+        }
+      }
+
+      // Place the bet
+      setStat(roulStat, 'RUNNING');
+      const betRes = await POST('roulette', { bets: { [target]: currentBet } });
+
+      if (betRes.type === 'error') {
+        const msg = betRes.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(roulStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(roulTimer, ms); await sleep(ms); cancel();
+          setStat(roulStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(roulStat, roulTimer); continue; }
+        log('ERR (roulette): ' + (msg || 'unknown'), 'err');
+        roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+      }
+
+      const result  = betRes.payload?.result  ?? null;
+      const profit  = betRes.payload?.profit  ?? 0;
+      sessionProfit += profit;
+      const won = profit > 0;
+
+      const rollStr = result !== null ? `Roll ${result} | ` : '';
+      log(`🎲 ${rollStr}${won ? `+$${profit.toLocaleString()}` : `-$${Math.abs(profit).toLocaleString()}`} | net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()}`,
+          won ? 'good' : 'warn');
+
+      // Adjust bet for next round
+      if (strategy === 'martingale') {
+        currentBet = won ? baseBet : Math.min(currentBet * 2, 10_000_000);
+      } else if (strategy === 'dalembert') {
+        currentBet = won
+          ? Math.max(baseBet, currentBet - baseBet)  // -1 unit on win, floor at base
+          : currentBet + baseBet;                     // +1 unit on loss
+      }
+      // flat: currentBet stays = baseBet (re-anchored at top of loop)
+
+      await sleep(600);
+    }
+    log('Roulette Bot stopped', 'info');
+    setStat(roulStat, 'OFF');
+    setInfo('');
+  }
+
   function wire(tog, stat, key, fn) {
     tog.addEventListener('change', () => {
       if (tog.checked) {
@@ -2264,6 +2504,7 @@
   wire(robTog,  robStat,  'rob',  runRobbery);
   wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
   wire(exchTog, exchStat, 'exch', runExchange);
+  wire(roulTog, roulStat, 'roul', runRoulette);
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
   function startSync() {
@@ -2589,6 +2830,8 @@
         } catch (e) { /* network blip — try again next tick */ }
       }
     }
+    // Expose so POST() can fire an immediate check after every action
+    _pollNow = poll;
     setInterval(poll, POLL_MS);
     log('[Poll] State poller active (30 s interval)', 'info');
   })();
