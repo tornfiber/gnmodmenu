@@ -2866,5 +2866,86 @@
     log('[Poll] State poller active (30 s interval)', 'info');
   })();
 
+  // ── Safe Deposit Watcher ─────────────────────────────────────────────────
+  // When Safe Cracker is active and a game notification announces a large
+  // deposit in a remote safe, automatically travel there — unless in a heist.
+  const SAFE_DEPOSIT_RE = /A large amount of money was deposited in the (.+?) safe/i;
+  let _lastSafeDepositCity = null; // debounce: ignore repeated notices for same city
+
+  async function handleSafeDeposit(cityName) {
+    if (!safeTog.checked || stop.safe) return;          // safe cracker is off
+    if (cityName === _lastSafeDepositCity) return;       // duplicate DOM mutation
+    _lastSafeDepositCity = cityName;
+    setTimeout(() => { if (_lastSafeDepositCity === cityName) _lastSafeDepositCity = null; }, 30_000);
+
+    log(`💰 Safe deposit spotted in ${cityName} — checking travel...`, 'info');
+
+    // Heist check
+    const charRes = await GET('character');
+    if (charRes.type === 'error') {
+      log(`Safe deposit travel: character fetch failed — skipping`, 'warn');
+      return;
+    }
+    const character = charRes.payload?.character ?? charRes.payload;
+    if (character?.in_heist) {
+      log(`💰 ${cityName} safe deposit: skipping — currently in a heist`, 'warn');
+      return;
+    }
+
+    // Fetch airport to resolve location IDs and available flight types
+    const airportRes = await GET('airport');
+    if (airportRes.type === 'error') {
+      log(`Safe deposit travel: airport fetch failed — ${airportRes.context?.message ?? 'unknown'}`, 'warn');
+      return;
+    }
+    const locations    = airportRes.payload?.locations     ?? [];
+    const flightOptions = airportRes.payload?.flight_options ?? airportRes.payload?.travel_options ?? [];
+
+    // Match city name (case-insensitive, try both name and type_name fields)
+    const target = locations.find(l =>
+      (l.name ?? '').toLowerCase() === cityName.toLowerCase() ||
+      (l.type_name ?? '').toLowerCase() === cityName.toLowerCase()
+    );
+    if (!target) {
+      log(`Safe deposit travel: city "${cityName}" not found in airport list`, 'warn');
+      return;
+    }
+
+    // Already there?
+    if (character?.location_id === target.id) {
+      log(`💰 Already in ${cityName} — no travel needed`, 'info');
+      return;
+    }
+
+    // Use cheapest available flight type (first option returned by the server)
+    const flightType = flightOptions[0];
+    if (!flightType) {
+      log(`Safe deposit travel: no flight options returned by airport API`, 'warn');
+      return;
+    }
+
+    log(`✈️ Travelling to ${cityName} (${flightType.name ?? flightType.id})...`, 'info');
+    const travelRes = await POST('airport', { location_id: target.id, type_id: flightType.id });
+    if (travelRes.type === 'error') {
+      log(`Safe deposit travel ERR: ${travelRes.context?.message ?? 'failed'}`, 'err');
+      return;
+    }
+    log(`✈️ En route to ${cityName}! Safe cracker will pick up the new safe on arrival.`, 'good');
+    safeRange.id = null; // force fresh safe fetch at new location
+  }
+
+  // Observe the game's DOM for safe deposit notification text
+  new MutationObserver(muts => {
+    if (!safeTog.checked || stop.safe) return;
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const m = (node.textContent ?? '').match(SAFE_DEPOSIT_RE);
+        if (m) handleSafeDeposit(m[1].trim());
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  // ───────────────────────────────────────────────────────────────────────────
+
   log('Ready — press ` to hide/show', 'good');
 })();
