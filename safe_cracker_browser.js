@@ -186,6 +186,11 @@
   .buy-btn{font-size:10px;font-weight:700;padding:4px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
   .buy-btn:hover{background:#1e2d4a;color:#cdd9e5;border-color:#2a3f5a}
   .buy-btn:disabled{opacity:.45;cursor:default}
+  /* Segmented 3-way control (used by Vehicle Theft disposal mode) */
+  .seg-ctrl{display:flex;gap:3px;margin-top:6px}
+  .seg-btn{flex:1;font-size:10px;font-weight:600;padding:3px 0;background:#080c18;border:1px solid #1e2d4a;color:#4a607a;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
+  .seg-btn:hover{color:#8899aa;border-color:#2a3f5a}
+  .seg-btn.seg-active{background:#1a2d4d;color:#5b9bd5;border-color:#2a4d7a}
 
   /* Log */
   #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
@@ -368,7 +373,12 @@
               <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">750k+ &gt; vinny car &gt; vans &gt; viper &gt; best chance. auto-sells junk</div>
+          <div class="feat-desc">750k+ &gt; vinny car &gt; vans &gt; viper &gt; best chance</div>
+          <div class="seg-ctrl" id="vtft-disposal">
+            <button class="seg-btn seg-active" data-mode="sell">sell junk</button>
+            <button class="seg-btn" data-mode="repair-scrap">repair &amp; scrap</button>
+            <button class="seg-btn" data-mode="keep">keep</button>
+          </div>
         </div>
       </div>
 
@@ -480,6 +490,14 @@
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
   const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
+  // Disposal mode for low-value stolen cars: 'sell' | 'repair-scrap' | 'keep'
+  let vtftMode = 'sell';
+  ref('vtft-disposal').querySelectorAll('.seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vtftMode = btn.dataset.mode;
+      ref('vtft-disposal').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('seg-active', b === btn));
+    });
+  });
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
@@ -2111,15 +2129,17 @@
           ? `$${Number(stolenVehicle.value).toLocaleString()}` : '';
         log(`Stole ${target.name}!${earned ? ` (value ${earned})` : ''}`, 'good');
 
-        // Auto-sell if under 750k, not a van, not a Viper, and not a Vinny mission car
+        // Dispose of low-value cars (under 750k, not a van / Viper / Vinny target)
+        // according to the disposal mode selected in the panel.
         const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
         const isViper = target.name?.toLowerCase().includes(VT_VIPER);
         const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
         if (tVal < 750000 && !isVan && !isViper && !isVinny) {
-          log(`${target.name} is low-value — selling...`, 'info');
-          // garage ID comes directly from payload.vehicle.id
           const garageId = stolenVehicle.id ?? null;
-          if (garageId) {
+          if (!garageId) {
+            log(`No garage ID in response for ${target.name} — skipping disposal`, 'warn');
+          } else if (vtftMode === 'sell') {
+            log(`${target.name} is low-value — selling...`, 'info');
             const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
             if (sellRes.type === 'error') {
               log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
@@ -2127,8 +2147,24 @@
               const sellAmt = sellRes.payload?.amount ?? sellRes.payload?.vehicles?.[0]?.value;
               log(`Sold ${target.name} for $${Number(sellAmt ?? tVal).toLocaleString()}`, 'good');
             }
+          } else if (vtftMode === 'repair-scrap') {
+            log(`${target.name} is low-value — repairing then scrapping...`, 'info');
+            const repairRes = await POST('garage/action', { action: 'repair', vehicle_ids: [garageId] });
+            if (repairRes.type === 'error') {
+              log(`Repair ERR: ${repairRes.context?.message ?? 'failed'} — scrapping anyway`, 'warn');
+            } else {
+              log(`Repaired ${target.name}`, 'good');
+            }
+            const scrapRes = await POST('garage/action', { action: 'scrap', vehicle_ids: [garageId] });
+            if (scrapRes.type === 'error') {
+              log(`Scrap ERR: ${scrapRes.context?.message ?? 'failed'}`, 'warn');
+            } else {
+              const scrapAmt = scrapRes.payload?.amount ?? scrapRes.payload?.vehicles?.[0]?.value;
+              log(`Scrapped ${target.name}${scrapAmt ? ` for $${Number(scrapAmt).toLocaleString()}` : ''}`, 'good');
+            }
           } else {
-            log(`No garage ID in response for ${target.name} — skipping sell`, 'warn');
+            // vtftMode === 'keep' — do nothing, leave it in the garage
+            log(`${target.name} is low-value — keeping (mode: keep)`, 'info');
           }
         }
       }
