@@ -2354,7 +2354,7 @@
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
     const BLOCK_START = '[b]🚗 Garage[/b]';
-    const BLOCK_END   = '[/list]';
+    const BLOCK_END   = '[/table]';
 
     let lastSnapshot = null; // { [name: string]: number }
 
@@ -2380,14 +2380,15 @@
     }
 
     function buildGarageBlock(countMap) {
-      const items = Object.entries(countMap)
+      const rows = Object.entries(countMap)
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([name, cnt]) => {
           const val = isVan(name) ? '$450k' : '$400k';
-          return `[*][b]${name}[/b]: x${cnt} [color=gray](${val} each)[/color]`;
+          return `[tr][td]${name}[/td][td]x${cnt}[/td][td]${val} each[/td][/tr]`;
         })
         .join('\n');
-      return `${BLOCK_START}\n[list]\n${items}\n${BLOCK_END}`;
+      const header = `[tr][th]Vehicle[/th][th]Count[/th][th]Value[/th][/tr]`;
+      return `${BLOCK_START}\n[table]\n${header}\n${rows}\n${BLOCK_END}`;
     }
 
     function spliceGarageBlock(existing, newBlock) {
