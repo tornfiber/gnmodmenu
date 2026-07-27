@@ -231,7 +231,7 @@
       <button class="tab" data-tab="loot">loot</button>
       <button class="tab" data-tab="missions">missions</button>
       <button class="tab" data-tab="market">market</button>
-      <button class="tab" data-tab="roulette">roulette</button>
+      <button class="tab" data-tab="casino">casino</button>
     </div>
 
     <div id="body">
@@ -450,8 +450,34 @@
         </div>
       </div>
 
-      <!-- ── ROULETTE TAB ── -->
-      <div class="tab-content" id="tab-roulette">
+      <!-- ── CASINO TAB ── -->
+      <div class="tab-content" id="tab-casino">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🎰 Slots Bot</span>
+            <div class="feat-right">
+              <span class="timer" id="slot-timer"></span>
+              <span class="status" id="slot-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="slot-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">random delays to avoid detection</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Bet $</span>
+              <select id="slot-amount" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="">loading…</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Delay (s)</span>
+              <input id="slot-min" type="number" min="1" step="1" value="2" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+              <span style="font-size:10px;color:#4a607a">–</span>
+              <input id="slot-max" type="number" min="1" step="1" value="6" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div id="slot-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+          </div>
+        </div>
         <div class="feature">
           <div class="feat-row">
             <span class="feat-name">🎲 Roulette Bot</span>
@@ -558,6 +584,7 @@
   });
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
+  const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
 
@@ -680,7 +707,7 @@
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false, roul: false,
+    vtft: false, exch: false, roul: false, slot: false,
   };
   let paused = false;
 
@@ -2510,6 +2537,131 @@
     setInfo('');
   }
 
+  // ── Slots Bot ─────────────────────────────────────────────────────────────
+  // Generates the same 32-char session token the game client uses, opens its
+  // own GN WebSocket to obtain a real socket_id (required by the server to
+  // deliver reel results), then spins with random delays to mimic human timing.
+  function genSlotSession() {
+    const C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let s = '';
+    for (let i = 0; i < 32; i++) s += C[Math.floor(Math.random() * C.length)];
+    return s;
+  }
+
+  // Open a real GN WebSocket and wait for the Pusher-protocol connection_established
+  // message so we have a valid socket_id to send with each spin POST.
+  function getSlotSocketId() {
+    return new Promise(resolve => {
+      try {
+        const k = localStorage.getItem('gn-session-key') ?? '';
+        const ws = new WebSocket(`wss://www.gangsternation.net/ws?sessionKey=${encodeURIComponent(k)}`);
+        const tid = setTimeout(() => { try { ws.close(); } catch(e){} resolve(null); }, 6000);
+        ws.addEventListener('message', e => {
+          try {
+            const msg = JSON.parse(e.data);
+            // Pusher protocol: {"event":"pusher:connection_established","data":"{\"socket_id\":\"...\"}"}
+            const inner = typeof msg.data === 'string' ? JSON.parse(msg.data) : (msg.data ?? {});
+            if (inner.socket_id) {
+              clearTimeout(tid);
+              // Keep ws alive for the duration of the session so the socket_id stays valid
+              resolve({ socket_id: inner.socket_id, ws });
+            }
+          } catch(e) {}
+        });
+        ws.addEventListener('error', () => { clearTimeout(tid); resolve(null); });
+        ws.addEventListener('close', () => { clearTimeout(tid); resolve(null); });
+      } catch(e) { resolve(null); }
+    });
+  }
+
+  function setSlotInfo(txt) { const el = ref('slot-info'); if (el) el.textContent = txt; }
+
+  async function runSlots() {
+    log('🎰 Slots Bot started', 'info');
+    setStat(slotStat, 'RUNNING');
+
+    // Establish WS connection for a valid socket_id
+    log('🎰 Connecting to GN WebSocket for socket_id…', 'info');
+    const conn = await getSlotSocketId();
+    let socketId, _slotWs;
+    if (conn) {
+      socketId = conn.socket_id;
+      _slotWs  = conn.ws;
+      log(`🎰 socket_id: ${socketId}`, 'info');
+    } else {
+      // Fallback: generate a plausible-looking ID — server may reject spins without a live socket
+      socketId = Math.floor(Math.random() * 999999) + '.' + Math.floor(Math.random() * 999999);
+      log(`🎰 WS timed out — using fallback socket_id (spins may fail)`, 'warn');
+    }
+
+    const session = genSlotSession();
+    let sessionProfit = 0, spins = 0;
+
+    while (!stop.slot) {
+      const amountEl  = ref('slot-amount');
+      const amount    = parseInt(amountEl?.value ?? '0', 10);
+      if (!amount) {
+        log('🎰 No bet amount — select one from the dropdown', 'err');
+        slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
+      }
+
+      const minMs = Math.max(1000, parseFloat(ref('slot-min')?.value ?? '2') * 1000);
+      const maxMs = Math.max(minMs, parseFloat(ref('slot-max')?.value ?? '6') * 1000);
+
+      setStat(slotStat, 'RUNNING');
+      setSlotInfo(`spins: ${spins} | net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()}`);
+
+      const res = await POST('slots/spin', { amount, session, socket_id: socketId });
+
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(slotStat, 'WAITING');
+          log(`🎰 Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(slotTimer, ms); await sleep(ms); cancel();
+          setStat(slotStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(slotStat, slotTimer); continue; }
+        log('🎰 ERR: ' + (msg || 'unknown'), 'err');
+        slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
+      }
+
+      const payout = res.payload?.payout ?? 0;
+      const profit = payout - amount;
+      sessionProfit += profit;
+      spins++;
+
+      // Result is an array of reel symbols
+      const reels = res.payload?.result ?? [];
+      const reelStr = Array.isArray(reels) ? reels.join(' | ') : String(reels);
+      log(`🎰 [${spins}] ${reelStr} → ${profit >= 0 ? '+' : ''}$${profit.toLocaleString()} (net ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()})`,
+          profit > 0 ? 'good' : '');
+
+      // ── Human-like delay ─────────────────────────────────────────────────
+      // Base random delay in the configured range, plus a ~10% chance of a
+      // longer "distraction" pause (15–45 s) to break the constant spin pattern.
+      let delay = minMs + Math.random() * (maxMs - minMs);
+      if (Math.random() < 0.10) {
+        const extra = 15000 + Math.random() * 30000;
+        delay += extra;
+        log(`🎰 Taking a short break (${Math.round(delay / 1000)}s)…`, 'info');
+      }
+
+      setStat(slotStat, 'WAITING');
+      const cancel = startCountdown(slotTimer, delay);
+      await sleep(delay);
+      cancel();
+    }
+
+    if (_slotWs) try { _slotWs.close(); } catch(e) {}
+    log('🎰 Slots Bot stopped', 'info');
+    setStat(slotStat, 'OFF');
+    setSlotInfo('');
+  }
+  // ─────────────────────────────────────────────────────────────────────────
+
   function wire(tog, stat, key, fn) {
     tog.addEventListener('change', () => {
       if (tog.checked) {
@@ -2535,6 +2687,7 @@
   wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
   wire(exchTog, exchStat, 'exch', runExchange);
   wire(roulTog, roulStat, 'roul', runRoulette);
+  wire(slotTog, slotStat, 'slot', runSlots);
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
   function startSync() {
