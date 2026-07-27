@@ -80,6 +80,11 @@
     req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
     return req;
   };
+  const PATCH = (p, d) => {
+    const req = apiRequest(`${API}/${p}`, { method: 'PATCH', headers: hdrs(true), body: JSON.stringify(d) });
+    req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
+    return req;
+  };
   const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
   const parseWait = (msg = '') => {
     const m = msg.match(/(\d+)\s*second/);
@@ -231,6 +236,7 @@
       <button class="tab" data-tab="loot">loot</button>
       <button class="tab" data-tab="missions">missions</button>
       <button class="tab" data-tab="market">market</button>
+      <button class="tab" data-tab="trading">trading</button>
       <button class="tab" data-tab="casino">casino</button>
     </div>
 
@@ -435,6 +441,21 @@
         </div>
       </div>
 
+      <!-- ── TRADING TAB ── -->
+      <div class="tab-content" id="tab-trading">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🚗 Garage Tracker</span>
+            <div class="feat-right">
+              <span class="timer" id="gtrk-timer"></span>
+              <span class="status" id="gtrk-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="gtrk-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">updates profile with garage car counts when cars are gained or lost</div>
+        </div>
+      </div>
+
       <!-- ── MARKET TAB ── -->
       <div class="tab-content" id="tab-market">
         <div class="feature">
@@ -587,6 +608,7 @@
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
+  const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
 
   shadow.querySelectorAll('.tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2322,6 +2344,127 @@
     setStat(vtftStat, 'OFF');
   }
 
+  // ── Garage Tracker ──────────────────────────────────────────────────────────
+  // Polls GET garage every 30 s while active. On first run and whenever the set
+  // of cars changes (gain or loss), it fetches the current profile content, finds
+  // or appends a [GARAGE_START]…[GARAGE_END] block, replaces just that block with
+  // the up-to-date counts, and PATCHes the profile — never touching anything
+  // outside the markers.
+  async function runGarageTracker() {
+    log('Garage Tracker started', 'info');
+    const POLL_MS      = 30_000;
+    const MARKER_START = '[GARAGE_START]';
+    const MARKER_END   = '[GARAGE_END]';
+
+    let lastSnapshot = null; // { [name: string]: number }
+
+    function buildCountMap(vehicles) {
+      const map = {};
+      for (const v of vehicles) {
+        const name = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
+        map[name] = (map[name] ?? 0) + 1;
+      }
+      return map;
+    }
+
+    function snapshotEqual(a, b) {
+      if (!a || !b) return false;
+      const ka = Object.keys(a).sort();
+      const kb = Object.keys(b).sort();
+      if (ka.join('\0') !== kb.join('\0')) return false;
+      return ka.every(k => a[k] === b[k]);
+    }
+
+    function buildGarageBlock(countMap) {
+      const lines = Object.entries(countMap)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([name, cnt]) => `${name}: x${cnt}`)
+        .join('\n');
+      return `${MARKER_START}\n${lines}\n${MARKER_END}`;
+    }
+
+    function spliceGarageBlock(existing, newBlock) {
+      const s = existing.indexOf(MARKER_START);
+      const e = existing.indexOf(MARKER_END);
+      if (s !== -1 && e !== -1 && e > s) {
+        // Replace only the marked section; preserve everything outside it
+        return existing.slice(0, s) + newBlock + existing.slice(e + MARKER_END.length);
+      }
+      // Not found — append without touching existing content
+      const sep = existing.trim().length > 0 ? '\n\n' : '';
+      return existing + sep + newBlock;
+    }
+
+    while (!stop.gtrk) {
+      setStat(gtrkStat, 'RUNNING');
+
+      // 1. Fetch garage
+      const garageRes = await GET('garage');
+      if (garageRes.type === 'error') {
+        const msg = garageRes.context?.message ?? '';
+        if (isPrisonError(msg)) { await waitOutPrison(gtrkStat, gtrkTimer); continue; }
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          setStat(gtrkStat, 'WAITING');
+          const cancel = startCountdown(gtrkTimer, wait); await sleep(wait); cancel();
+          continue;
+        }
+        log('Garage Tracker ERR: ' + (msg || 'failed to load garage'), 'err');
+        gtrkTog.checked = false; setStat(gtrkStat, 'ERROR'); return;
+      }
+      const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+      const countMap = buildCountMap(vehicles);
+
+      // 2. Compare with last snapshot — skip profile update if nothing changed
+      if (lastSnapshot !== null && snapshotEqual(lastSnapshot, countMap)) {
+        setStat(gtrkStat, 'WAITING');
+        const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+        continue;
+      }
+
+      // 3. Log what changed
+      if (lastSnapshot !== null) {
+        const allNames = new Set([...Object.keys(lastSnapshot), ...Object.keys(countMap)]);
+        const gained = [], lost = [];
+        for (const n of allNames) {
+          const prev = lastSnapshot[n] ?? 0;
+          const curr = countMap[n]     ?? 0;
+          if (curr > prev) gained.push(`${n} (+${curr - prev})`);
+          else if (curr < prev) lost.push(`${n} (-${prev - curr})`);
+        }
+        if (gained.length) log(`Garage gained: ${gained.join(', ')}`, 'good');
+        if (lost.length)   log(`Garage lost: ${lost.join(', ')}`, 'warn');
+      }
+      lastSnapshot = countMap;
+
+      // 4. Fetch current profile content
+      log('Garage changed — updating profile...', 'info');
+      const profRes = await GET('profile');
+      if (profRes.type === 'error') {
+        log('Garage Tracker: could not fetch profile — ' + (profRes.context?.message ?? 'failed'), 'warn');
+        setStat(gtrkStat, 'WAITING');
+        const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+        continue;
+      }
+      const profile        = profRes.payload?.profile ?? profRes.payload ?? {};
+      const existingContent = profile.content ?? '';
+      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(countMap));
+
+      // 5. Patch profile — only the content field is changed
+      const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
+      if (patchRes.type === 'error') {
+        log('Garage Tracker: profile update failed — ' + (patchRes.context?.message ?? 'failed'), 'warn');
+      } else {
+        log('Profile garage section updated ✓', 'good');
+      }
+
+      setStat(gtrkStat, 'WAITING');
+      const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+    }
+    log('Garage Tracker stopped', 'info');
+    setStat(gtrkStat, 'OFF');
+  }
+
   async function runExchange() {
     log('BM Exchange started', 'info');
     while (!stop.exch) {
@@ -2688,6 +2831,7 @@
   wire(exchTog, exchStat, 'exch', runExchange);
   wire(roulTog, roulStat, 'roul', runRoulette);
   wire(slotTog, slotStat, 'slot', runSlots);
+  wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
   function startSync() {
