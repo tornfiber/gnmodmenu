@@ -2347,14 +2347,13 @@
   // ── Garage Tracker ──────────────────────────────────────────────────────────
   // Polls GET garage every 30 s while active. On first run and whenever the set
   // of cars changes (gain or loss), it fetches the current profile content, finds
-  // or appends a BBCode garage section (anchored by the heading line), replaces
-  // just that section, and PATCHes the profile — never touching anything outside
-  // the garage block.
+  // or appends a BBCode garage section at the END of the profile (anchored by the
+  // heading line), and replaces from that heading to end-of-string — so no end
+  // marker is needed and nothing before the section is ever touched.
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
-    const BLOCK_START = '[b]🚗 Garage[/b]';
-    const BLOCK_END   = '[/table]';
+    const BLOCK_START = '[b][size=14]🚗 Garage[/size][/b]';
 
     let lastSnapshot = null; // { [name: string]: number }
 
@@ -2380,30 +2379,23 @@
     }
 
     function buildGarageBlock(countMap) {
-      const rows = Object.entries(countMap)
+      const lines = Object.entries(countMap)
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([name, cnt]) => {
           const val = isVan(name) ? '$450k' : '$400k';
-          return `[tr][td]${name}[/td][td]x${cnt}[/td][td]${val} each[/td][/tr]`;
+          return `[b]${name}[/b] — x${cnt} [color=#aaaaaa](${val} each)[/color]`;
         })
         .join('\n');
-      const header = `[tr][th]Vehicle[/th][th]Count[/th][th]Value[/th][/tr]`;
-      return `${BLOCK_START}\n[table]\n${header}\n${rows}\n${BLOCK_END}`;
+      return `${BLOCK_START}\n${lines}`;
     }
 
     function spliceGarageBlock(existing, newBlock) {
       const s = existing.indexOf(BLOCK_START);
       if (s !== -1) {
-        // Find the [/list] that closes this garage section
-        const e = existing.indexOf(BLOCK_END, s);
-        if (e !== -1) {
-          // Replace from the heading through the closing tag
-          return existing.slice(0, s) + newBlock + existing.slice(e + BLOCK_END.length);
-        }
-        // Heading found but no closing tag — replace from heading to end of content
+        // Garage section is always at the end — replace from heading to end-of-string
         return existing.slice(0, s) + newBlock;
       }
-      // Section not present yet — append without touching existing content
+      // Not present yet — append without touching existing content
       const sep = existing.trim().length > 0 ? '\n\n' : '';
       return existing + sep + newBlock;
     }
