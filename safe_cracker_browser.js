@@ -2347,14 +2347,14 @@
   // ── Garage Tracker ──────────────────────────────────────────────────────────
   // Polls GET garage every 30 s while active. On first run and whenever the set
   // of cars changes (gain or loss), it fetches the current profile content, finds
-  // or appends a [GARAGE_START]…[GARAGE_END] block, replaces just that block with
-  // the up-to-date counts, and PATCHes the profile — never touching anything
-  // outside the markers.
+  // or appends a BBCode garage section (anchored by the heading line), replaces
+  // just that section, and PATCHes the profile — never touching anything outside
+  // the garage block.
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
-    const POLL_MS      = 30_000;
-    const MARKER_START = '[GARAGE_START]';
-    const MARKER_END   = '[GARAGE_END]';
+    const POLL_MS     = 30_000;
+    const BLOCK_START = '[b]🚗 Garage[/b]';
+    const BLOCK_END   = '[/list]';
 
     let lastSnapshot = null; // { [name: string]: number }
 
@@ -2375,22 +2375,34 @@
       return ka.every(k => a[k] === b[k]);
     }
 
+    function isVan(name) {
+      return VT_PRIORITY_VANS.some(k => name.toLowerCase().includes(k));
+    }
+
     function buildGarageBlock(countMap) {
-      const lines = Object.entries(countMap)
+      const items = Object.entries(countMap)
         .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([name, cnt]) => `${name}: x${cnt}`)
+        .map(([name, cnt]) => {
+          const val = isVan(name) ? '$450k' : '$400k';
+          return `[*][b]${name}[/b]: x${cnt} [color=gray](${val} each)[/color]`;
+        })
         .join('\n');
-      return `${MARKER_START}\n${lines}\n${MARKER_END}`;
+      return `${BLOCK_START}\n[list]\n${items}\n${BLOCK_END}`;
     }
 
     function spliceGarageBlock(existing, newBlock) {
-      const s = existing.indexOf(MARKER_START);
-      const e = existing.indexOf(MARKER_END);
-      if (s !== -1 && e !== -1 && e > s) {
-        // Replace only the marked section; preserve everything outside it
-        return existing.slice(0, s) + newBlock + existing.slice(e + MARKER_END.length);
+      const s = existing.indexOf(BLOCK_START);
+      if (s !== -1) {
+        // Find the [/list] that closes this garage section
+        const e = existing.indexOf(BLOCK_END, s);
+        if (e !== -1) {
+          // Replace from the heading through the closing tag
+          return existing.slice(0, s) + newBlock + existing.slice(e + BLOCK_END.length);
+        }
+        // Heading found but no closing tag — replace from heading to end of content
+        return existing.slice(0, s) + newBlock;
       }
-      // Not found — append without touching existing content
+      // Section not present yet — append without touching existing content
       const sep = existing.trim().length > 0 ? '\n\n' : '';
       return existing + sep + newBlock;
     }
