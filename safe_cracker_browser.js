@@ -367,14 +367,12 @@
               <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">richest target, shotgun &gt; smg &gt; ar</div>
+          <div class="feat-desc">richest target, uses knife</div>
           <div id="rob-buy" style="display:none" class="buy-panel">
 
-            <div class="buy-panel-label">no weapon — buy from BM:</div>
+            <div class="buy-panel-label">no knife — buy from BM:</div>
             <div class="buy-btns">
-              <button class="buy-btn" data-weapon="shotgun">Shotgun</button>
-              <button class="buy-btn" data-weapon="submachine_gun">Submachine Gun</button>
-              <button class="buy-btn" data-weapon="assault_rifle">Assault Rifle</button>
+              <button class="buy-btn" data-weapon="knife">Knife</button>
             </div>
           </div>
         </div>
@@ -389,9 +387,13 @@
           </div>
           <div class="feat-desc">750k+ &gt; vinny car &gt; vans &gt; viper &gt; best chance</div>
           <div class="seg-ctrl" id="vtft-disposal">
-            <button class="seg-btn seg-active" data-mode="sell">sell junk</button>
+            <button class="seg-btn seg-active" data-mode="sell">sell</button>
             <button class="seg-btn" data-mode="repair-scrap">repair &amp; scrap</button>
             <button class="seg-btn" data-mode="keep">keep</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
+            <label class="toggle"><input type="checkbox" id="vtft-filter" checked><span class="slider"></span></label>
+            <span style="font-size:10px;color:#4a607a" id="vtft-filter-label">filter on — only dispose junk</span>
           </div>
         </div>
       </div>
@@ -602,6 +604,15 @@
       vtftMode = btn.dataset.mode;
       ref('vtft-disposal').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('seg-active', b === btn));
     });
+  });
+  // When filter is ON (default): only dispose junk cars (< 750k, not van/Viper/Vinny).
+  // When filter is OFF: apply the disposal mode to every stolen car.
+  let vtftFilter = true;
+  ref('vtft-filter').addEventListener('change', e => {
+    vtftFilter = e.target.checked;
+    ref('vtft-filter-label').textContent = vtftFilter
+      ? 'filter on — only dispose junk'
+      : 'filter off — dispose all stolen';
   });
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
@@ -1738,12 +1749,10 @@
     setStat(lootStat, 'OFF');
   }
 
-  const ROB_WEAPON_PRIORITY = ['shotgun', 'submachine gun', 'assault rifle'];
-  // Black market buy options — same priority order
+  const ROB_WEAPON_PRIORITY = ['knife'];
+  // Black market buy option
   const BM_WEAPONS = [
-    { slug: 'shotgun',        label: 'Shotgun' },
-    { slug: 'submachine_gun', label: 'Submachine Gun' },
-    { slug: 'assault_rifle',  label: 'Assault Rifle' },
+    { slug: 'knife', label: 'Knife' },
   ];
 
   // Pick highest-priority weapon the player actually owns (count > 0, or null = free)
@@ -1867,7 +1876,7 @@
       // Pick highest-priority weapon the player owns
       const weapon = pickRobWeapon(weapons);
       if (!weapon) {
-        log('No qualifying weapon (need shotgun / submachine gun / assault rifle) — check buy panel', 'warn');
+        log('No knife found — check buy panel', 'warn');
         ref('rob-buy').style.display = '';
         setStat(robStat, 'WAITING');
         while (!stop.rob) {
@@ -2299,17 +2308,19 @@
           ? `$${Number(stolenVehicle.value).toLocaleString()}` : '';
         log(`Stole ${target.name}!${earned ? ` (value ${earned})` : ''}`, 'good');
 
-        // Dispose of low-value cars (under 750k, not a van / Viper / Vinny target)
-        // according to the disposal mode selected in the panel.
+        // Dispose of stolen cars according to the disposal mode.
+        // When filter is ON: only dispose junk (< 750k, not a van / Viper / Vinny target).
+        // When filter is OFF: dispose every stolen car regardless of type.
         const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
         const isViper = target.name?.toLowerCase().includes(VT_VIPER);
         const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
-        if (tVal < 750000 && !isVan && !isViper && !isVinny) {
+        const isJunk  = tVal < 750000 && !isVan && !isViper && !isVinny;
+        if (!vtftFilter || isJunk) {
           const garageId = stolenVehicle.id ?? null;
           if (!garageId) {
             log(`No garage ID in response for ${target.name} — skipping disposal`, 'warn');
           } else if (vtftMode === 'sell') {
-            log(`${target.name} is low-value — selling...`, 'info');
+            log(`${target.name} — selling...`, 'info');
             const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
             if (sellRes.type === 'error') {
               log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
@@ -2318,7 +2329,7 @@
               log(`Sold ${target.name} for $${Number(sellAmt ?? tVal).toLocaleString()}`, 'good');
             }
           } else if (vtftMode === 'repair-scrap') {
-            log(`${target.name} is low-value — repairing then scrapping...`, 'info');
+            log(`${target.name} — repairing then scrapping...`, 'info');
             const repairRes = await POST('garage/action', { action: 'repair', vehicle_ids: [garageId] });
             if (repairRes.type === 'error') {
               log(`Repair ERR: ${repairRes.context?.message ?? 'failed'} — scrapping anyway`, 'warn');
@@ -2334,7 +2345,7 @@
             }
           } else {
             // vtftMode === 'keep' — do nothing, leave it in the garage
-            log(`${target.name} is low-value — keeping (mode: keep)`, 'info');
+            log(`${target.name} — keeping`, 'info');
           }
         }
       }
