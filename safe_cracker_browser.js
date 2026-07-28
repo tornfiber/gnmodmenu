@@ -63,7 +63,7 @@
   let _queue = Promise.resolve();
   function apiRequest(url, opts) {
     const p = _queue.then(async () => {
-      while (paused) await sleep(200);
+      while (paused || _inPrisonHold) await sleep(200);
       const r = await fetch(url, { credentials: 'include', ...opts });
       await sleep(MIN_GAP);
       return r.json();
@@ -85,6 +85,22 @@
     req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
     return req;
   };
+  // Direct fetch that bypasses the rate-limit queue and prison hold.
+  // Used by the state poller and waitOutPrison so those critical checks can
+  // still fire while all other requests are frozen.
+  async function rawGet(path) {
+    try {
+      const r = await fetch(`${API}/${path}`, { credentials: 'include', headers: hdrs() });
+      return r.json();
+    } catch { return { type: 'error', context: { message: 'network error' } }; }
+  }
+  async function rawPost(path, data = {}) {
+    try {
+      const r = await fetch(`${API}/${path}`, { method: 'POST', credentials: 'include',
+        headers: hdrs(true), body: JSON.stringify(data) });
+      return r.json();
+    } catch { return { type: 'error', context: { message: 'network error' } }; }
+  }
   const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
   const parseWait = (msg = '') => {
     const m = msg.match(/(\d+)\s*second/);
@@ -98,17 +114,35 @@
   const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
 
   // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
+  // When the bribe fails this function sets _inPrisonHold = true, which freezes
+  // the shared request queue so no other module fires API calls while we serve
+  // the sentence.  A secondary module that hits a prison error while the hold is
+  // active skips the bribe attempt and just waits for the wake signal instead.
   async function waitOutPrison(stat, timer) {
+    if (_inPrisonHold) {
+      // Another module is already the primary prison handler — piggyback on its wake.
+      log('In prison (waiting for release)...', 'warn');
+      setStat(stat, 'WAITING');
+      const _secTok = makeWakeToken();
+      addWake('prison', _secTok.wake);
+      try { await sleepOrWake(120_000, _secTok); }
+      finally { removeWake('prison', _secTok.wake); }
+      setStat(stat, 'RUNNING');
+      return;
+    }
+    // We are the primary handler — attempt a bribe via rawPost so the hold
+    // does not block its own escape hatch.
     log('In prison — trying bribe...', 'warn');
-    const res = await POST('prison/bribe');
+    const res = await rawPost('prison/bribe');
     if (res.type !== 'error' && res.payload?.success) {
       log('Bribe used — back in action!', 'good');
       setStat(stat, 'RUNNING');
       return;
     }
     const why = res.context?.message ?? res.payload?.message ?? 'no bribes available';
-    log(`Bribe failed (${why}) — waiting 60s (or until released)`, 'warn');
+    log(`Bribe failed (${why}) — freezing all requests until released`, 'warn');
     setStat(stat, 'WAITING');
+    _inPrisonHold = true;        // block the shared request queue
     const _prisTok = makeWakeToken();
     addWake('prison', _prisTok.wake);
     const cancel = startCountdown(timer, 60_000);
@@ -116,7 +150,9 @@
       await sleepOrWake(60_000, _prisTok);
     } finally {
       cancel();
+      _inPrisonHold = false;     // unfreeze queue before waking secondary waiters
       removeWake('prison', _prisTok.wake);
+      fireWake('prison');        // wake any secondary modules that piled up
     }
     setStat(stat, 'RUNNING');
   }
@@ -763,6 +799,7 @@
     vtft: false, exch: false, roul: false, slot: false,
   };
   let paused = false;
+  let _inPrisonHold = false; // true while serving a prison sentence — freezes the request queue
 
   // Shared safe search bounds — written by runSafe(), read/written by the sync module
   const safeRange = { id: null, lo: 0, hi: 9999 };
@@ -3289,10 +3326,11 @@
     async function poll() {
       if (paused) return;
 
-      // 1. Prison release check
+      // 1. Prison release check — use rawGet so the probe can fire even while
+      //    _inPrisonHold has the normal queue frozen.
       if (_wakeMap['prison']) {
         try {
-          const data = await GET('crimes');
+          const data = await rawGet('crimes');
           const msg = data.context?.message ?? data.error?.message ?? '';
           // If we're still imprisoned the server returns a prison-flavoured error.
           // Any other response (success OR a non-prison error) means we're free.
@@ -3303,10 +3341,10 @@
         } catch (e) { /* network blip — try again next tick */ }
       }
 
-      // 2. Bullets restock check
+      // 2. Bullets restock check — rawGet so it works even during a prison hold.
       if (_wakeMap['bull']) {
         try {
-          const data = await GET('bullets');
+          const data = await rawGet('bullets');
           if (data.type !== 'error') {
             const stock = data.payload?.purchase?.stock ?? 0;
             // Only wake when there's enough for at least one full batch (100).
@@ -3314,6 +3352,7 @@
             if (stock >= 100) {
               log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
               fireWake('bull');
+              addEvtNotif('bull', '🔫', 'Bullet Restock', null);
             }
           }
         } catch (e) { /* network blip — try again next tick */ }
@@ -3338,6 +3377,7 @@
     setTimeout(() => { if (_lastSafeDepositCity === cityName) _lastSafeDepositCity = null; }, 30_000);
 
     log(`💰 Safe deposit spotted in ${cityName} — checking travel...`, 'info');
+    addEvtNotif('safe', '💰', 'Safe Deposit', cityName);
 
     // Heist check
     const charRes = await GET('character');
@@ -3405,6 +3445,91 @@
     }
   }).observe(document.body, { childList: true, subtree: true });
   // ───────────────────────────────────────────────────────────────────────────
+
+  // ── Event Notification Box ───────────────────────────────────────────────
+  // Floating panel on the left side of the screen.  Shows bullet restocks,
+  // drug surges, and safe deposits with a 12-hour countdown from detection.
+  const evtHost = document.createElement('div');
+  evtHost.id = 'gn-evt-host';
+  evtHost.style.cssText = 'position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:2147483646;font-family:sans-serif;pointer-events:none;';
+  document.body.appendChild(evtHost);
+  const evtShadow = evtHost.attachShadow({ mode: 'open' });
+  evtShadow.innerHTML = `<style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    #ebox{display:flex;flex-direction:column;gap:5px;width:200px}
+    .ec{background:rgba(8,12,26,.93);border:1px solid #1e2d4a;border-left:3px solid #1e2d4a;
+        border-radius:0 6px 6px 0;padding:7px 10px;backdrop-filter:blur(6px)}
+    .ec.bull{border-left-color:#4caf6e}
+    .ec.drug{border-left-color:#9b59b6}
+    .ec.safe{border-left-color:#c8962a}
+    .ec-head{display:flex;align-items:center;gap:5px}
+    .ec-icon{font-size:13px;line-height:1}
+    .ec-name{font-size:11px;font-weight:700;color:#cdd9e5}
+    .ec-city{font-size:10px;color:#4a8fc8;margin-top:3px}
+    .ec-when{font-size:9px;color:#2a4060;margin-top:2px}
+    .ec-cd{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;margin-top:4px}
+    .ec-cd.done{color:#2a3040;font-size:10px}
+  </style><div id="ebox"></div>`;
+  const _ebox = evtShadow.getElementById('ebox');
+  const _EVT_MAX = 8;
+  const _EVT_WIN_MS = 12 * 3600 * 1000;
+  const _evtSeen = {}; // dedupe: kind|city → last timestamp
+
+  function addEvtNotif(kind, icon, label, city) {
+    const key = kind + '|' + (city || '');
+    const now = Date.now();
+    if (_evtSeen[key] && now - _evtSeen[key] < 30_000) return; // suppress duplicates within 30 s
+    _evtSeen[key] = now;
+
+    const exp = now + _EVT_WIN_MS;
+    const t = new Date(now);
+    const whenStr = t.toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' }) +
+                    '  ' + t.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
+
+    const card = document.createElement('div');
+    card.className = `ec ${kind}`;
+    card.innerHTML =
+      `<div class="ec-head"><span class="ec-icon">${icon}</span><span class="ec-name">${label}</span></div>` +
+      (city ? `<div class="ec-city">\u{1F4CD} ${city}</div>` : '') +
+      `<div class="ec-when">${whenStr}</div><div class="ec-cd"></div>`;
+
+    const cdEl = card.querySelector('.ec-cd');
+    function fmtHms(ms) {
+      if (ms <= 0) return 'expired';
+      const s = Math.ceil(ms / 1000);
+      return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+    cdEl.textContent = fmtHms(_EVT_WIN_MS);
+    const iv = setInterval(() => {
+      const left = exp - Date.now();
+      cdEl.textContent = fmtHms(left);
+      if (left <= 0) {
+        cdEl.classList.add('done');
+        clearInterval(iv);
+        setTimeout(() => card.isConnected && card.remove(), 60_000);
+      }
+    }, 1000);
+
+    _ebox.insertBefore(card, _ebox.firstChild);
+    while (_ebox.children.length > _EVT_MAX) _ebox.lastChild.remove();
+  }
+
+  // Drug surge DOM observer — watches game notifications for surge text.
+  // The exact notification wording may vary; catch common patterns broadly.
+  const DRUG_SURGE_RE = /drug.{0,50}(?:surge|price|shipment)|surge.{0,30}drug/i;
+  new MutationObserver(muts => {
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const text = node.textContent ?? '';
+        if (!DRUG_SURGE_RE.test(text)) continue;
+        // Best-effort city extraction: look for "in [City]" or "in the [City]"
+        const cityM = text.match(/\bin (?:the )?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
+        addEvtNotif('drug', '💊', 'Drug Surge', cityM ? cityM[1].trim() : null);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  // ────────────────────────────────────────────────────────────────────────────
 
   log('Ready — press ` to hide/show', 'good');
 })();

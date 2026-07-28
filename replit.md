@@ -9,7 +9,13 @@ Offline snapshot of the [Gangster Nation](https://www.gangsternation.net/app/) b
 - Modify the UI
 - Automate actions on the live game (via `safe_cracker_browser.js`)
 
-## How to Run the Local Server
+## How to Use the Mod Menu
+
+**You do not need the local server to use the mod menu.**  Paste `safe_cracker_browser.js` directly into DevTools on `gangsternation.net` — that is the entire workflow.
+
+## Local Development Server (optional)
+
+`server.py` is a development aid that lets you inspect the game's frontend assets locally:
 
 ```bash
 python server.py
@@ -18,9 +24,11 @@ python server.py
 The workflow **"Start application"** runs this automatically on port 5000.
 
 `server.py` does three things:
-1. Serves static files from the project root
+1. Serves the offline static asset snapshot from `resources/`
 2. Patches the JS bundle at startup to rewrite hardcoded `gangsternation.net` URLs to use the local proxy (`/gn-api/*`, `/gn-ws`)
 3. Proxies `/gn-api/*` → `https://www.gangsternation.net/api/*` and `/gn-ws` → WebSocket
+
+It is useful for reading/editing the frontend assets without opening a live browser session, but **you must be logged in at `gangsternation.net` for any API calls to work**, and POST requests from Replit IPs are blocked by the game server (see note below).
 
 ## Project Structure
 
