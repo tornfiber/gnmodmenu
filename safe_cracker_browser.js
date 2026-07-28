@@ -2486,7 +2486,7 @@
 
     // Per-vehicle prices for heist cars (keyed by lowercased substring match)
     const HEIST_PRICES = [
-      { key: 'mercedes sprinter', label: '$475k' },
+      { key: 'mercedes sprinter', label: '$500k' },
       { key: 'nissan nv',         label: '$450k' },
       { key: 'savanna gmc',       label: '$425k' },
       { key: VT_VIPER,            label: '$100k' },
@@ -2569,7 +2569,7 @@
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, cnt]) => `[center][b]${name}[/b] — x${cnt}[/center]`)
           .join('\n');
-        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: $400k)[/color][/center]\n${lines}`);
+        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: $500k)[/color][/center]\n${lines}`);
       }
 
       // Millis — 40× API value, shown only when present
