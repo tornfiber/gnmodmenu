@@ -59,9 +59,9 @@
     <div class="step">
       <div class="num">3</div>
       <div class="step-body">
-        <strong>Keep this Replit running</strong> — the bookmark fetches the latest
-        version of the script from here each time you click it, so any edits take
-        effect immediately.
+        The bookmark fetches the latest version of the script straight from
+        <strong>GitHub</strong> each time you click it — no server needed.
+        Push your changes and the bookmark picks them up automatically.
       </div>
     </div>
 
@@ -77,9 +77,7 @@
   </div>
 
   <script>
-    // Build the bookmarklet href from the current server's origin so it works
-    // regardless of which Replit dev domain is active.
-    const src = location.origin + '/safe_cracker_browser.js';
+    const src = 'https://raw.githubusercontent.com/tornfiber/gnmodmenu/main/safe_cracker_browser.js';
     const code = `(function(){var s=document.createElement('script');s.src='${src}?_='+Date.now();document.head.appendChild(s);})()`;
     document.getElementById('bm').href = 'javascript:' + code;
   </script>
