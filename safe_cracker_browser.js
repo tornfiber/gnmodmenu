@@ -2345,21 +2345,46 @@
   }
 
   // ── Garage Tracker ──────────────────────────────────────────────────────────
-  // Polls GET garage (+ Vinny mission list) every 30 s. On any change — garage
-  // contents OR Vinny's wanted list — updates a BBCode section at the END of the
-  // profile. Three conditional sub-sections, each omitted when empty:
-  //   Heist Vehicles — vans (Mercedes Sprinter / Nissan NV / Savanna GMC) + Viper
-  //   Vinny          — whatever the active My Cousin Vinny mission needs
-  //   Millis         — vehicles with a value ≥ $1 000 000
+  // Polls GET garage every 30 s. On any change updates a BBCode block at the END
+  // of the profile with three sub-sections (each omitted when empty):
+  //
+  //   Heist Vehicles — vans + Dodge Viper SRT, each with its own listed price
+  //     Mercedes Sprinter $475k | Nissan NV $450k | Savanna GMC $425k | Viper $100k
+  //   Vinny — everything else (not a van / Viper / Milli); always shown when non-empty
+  //     all go for $400k, labelled as a group rather than per-car
+  //   Millis — vehicles with API value ≥ $1 000 000; shown only when present
+  //     price displayed as 40× the API value
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
     const BLOCK_START = '[b][size=14]🚗 Garage[/size][/b]';
 
-    // Snapshot stores garage count map + sorted Vinny list so either change
-    // triggers a profile update.
-    let lastGarageSnap = null; // { [name]: count }
-    let lastVinnySnap  = null; // sorted joined string
+    // Per-vehicle prices for heist cars (keyed by lowercased substring match)
+    const HEIST_PRICES = [
+      { key: 'mercedes sprinter', label: '$475k' },
+      { key: 'nissan nv',         label: '$450k' },
+      { key: 'savanna gmc',       label: '$425k' },
+      { key: VT_VIPER,            label: '$100k' },
+    ];
+
+    function heistPrice(nameLower) {
+      return (HEIST_PRICES.find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
+    }
+
+    function isHeist(nameLower) {
+      return HEIST_PRICES.some(h => nameLower.includes(h.key));
+    }
+
+    function formatMilliPrice(apiValue) {
+      const total = apiValue * 40;
+      if (total >= 1_000_000) {
+        const m = total / 1_000_000;
+        return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+      }
+      return `$${Math.round(total / 1000)}k`;
+    }
+
+    let lastGarageSnap = null; // { [name]: count } — for change detection only
 
     function buildCountMap(vehicles) {
       const map = {};
@@ -2377,39 +2402,61 @@
       return ka.every(k => a[k] === b[k]);
     }
 
-    function buildGarageBlock(vehicles, vinnyNames) {
-      const vinnySet   = new Set(vinnyNames.map(n => n.toLowerCase()));
-      const heistMap   = {}, vinnyMap = {}, millisMap = {};
+    function buildGarageBlock(vehicles) {
+      // heistMap: { name → { count, price } }
+      // vinnyMap: { name → count }
+      // millisMap: { name → { count, price } }
+      const heistMap = {}, vinnyMap = {}, millisMap = {};
 
       for (const v of vehicles) {
         const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
-        const value = v.value ?? v.price ?? 0;
         const nl    = name.toLowerCase();
+        const value = v.value ?? v.price ?? 0;
 
         if (value >= 1_000_000) {
-          millisMap[name] = (millisMap[name] ?? 0) + 1;
-        } else if (vinnySet.has(nl)) {
-          vinnyMap[name]  = (vinnyMap[name]  ?? 0) + 1;
-        } else if (VT_PRIORITY_VANS.some(k => nl.includes(k)) || nl.includes(VT_VIPER)) {
-          heistMap[name]  = (heistMap[name]  ?? 0) + 1;
+          if (!millisMap[name]) millisMap[name] = { count: 0, price: formatMilliPrice(value) };
+          millisMap[name].count++;
+        } else if (isHeist(nl)) {
+          if (!heistMap[name]) heistMap[name] = { count: 0, price: heistPrice(nl) };
+          heistMap[name].count++;
+        } else {
+          vinnyMap[name] = (vinnyMap[name] ?? 0) + 1;
         }
       }
 
-      function renderSection(title, map) {
-        const entries = Object.entries(map);
-        if (!entries.length) return null;
-        const lines = entries
+      const sections = [];
+
+      // Heist Vehicles — individual prices per car model
+      const heistEntries = Object.entries(heistMap);
+      if (heistEntries.length) {
+        const lines = heistEntries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, { count, price }]) =>
+            `[b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color]`)
+          .join('\n');
+        sections.push(`[b][size=13]Heist Vehicles[/size][/b]\n${lines}`);
+      }
+
+      // Vinny — group label, always shown when non-empty
+      const vinnyEntries = Object.entries(vinnyMap);
+      if (vinnyEntries.length) {
+        const lines = vinnyEntries
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, cnt]) => `[b]${name}[/b] — x${cnt}`)
           .join('\n');
-        return `[b][size=13]${title}[/size][/b]\n${lines}`;
+        sections.push(`[b][size=13]Vinny[/size][/b] [color=#aaaaaa](Vinny: $400k)[/color]\n${lines}`);
       }
 
-      const sections = [
-        renderSection('Heist Vehicles', heistMap),
-        renderSection('Vinny',          vinnyMap),
-        renderSection('Millis',         millisMap),
-      ].filter(Boolean);
+      // Millis — 40× API value, shown only when present
+      const millisEntries = Object.entries(millisMap);
+      if (millisEntries.length) {
+        const lines = millisEntries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, { count, price }]) =>
+            `[b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color]`)
+          .join('\n');
+        sections.push(`[b][size=13]Millis[/size][/b]\n${lines}`);
+      }
 
       return `${BLOCK_START}\n${sections.join('\n\n')}`;
     }
@@ -2417,10 +2464,9 @@
     function spliceGarageBlock(existing, newBlock) {
       const s = existing.indexOf(BLOCK_START);
       if (s !== -1) {
-        // Garage block is always at the end — replace from heading to end-of-string
+        // Always at the end — replace from heading to end-of-string
         return existing.slice(0, s) + newBlock;
       }
-      // Not present yet — append without touching existing content
       return existing + (existing.trim().length > 0 ? '\n\n' : '') + newBlock;
     }
 
@@ -2441,23 +2487,17 @@
         log('Garage Tracker ERR: ' + (msg || 'failed to load garage'), 'err');
         gtrkTog.checked = false; setStat(gtrkStat, 'ERROR'); return;
       }
-      const vehicles    = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
-      const countMap    = buildCountMap(vehicles);
+      const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+      const countMap = buildCountMap(vehicles);
 
-      // 2. Fetch Vinny list (non-fatal — returns [] if mission inactive)
-      const vinnyNames  = await getVinnyVehicleNames().catch(() => []);
-      const vinnyKey    = [...vinnyNames].sort().join('\0');
-
-      // 3. Skip if nothing changed
-      if (lastGarageSnap !== null &&
-          countMapEqual(lastGarageSnap, countMap) &&
-          lastVinnySnap === vinnyKey) {
+      // 2. Skip if nothing changed
+      if (lastGarageSnap !== null && countMapEqual(lastGarageSnap, countMap)) {
         setStat(gtrkStat, 'WAITING');
         const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
         continue;
       }
 
-      // 4. Log garage deltas
+      // 3. Log deltas
       if (lastGarageSnap !== null) {
         const allNames = new Set([...Object.keys(lastGarageSnap), ...Object.keys(countMap)]);
         const gained = [], lost = [];
@@ -2470,9 +2510,8 @@
         if (lost.length)   log(`Garage lost: ${lost.join(', ')}`, 'warn');
       }
       lastGarageSnap = countMap;
-      lastVinnySnap  = vinnyKey;
 
-      // 5. Fetch current profile content
+      // 4. Fetch current profile content
       log('Garage changed — updating profile...', 'info');
       const profRes = await GET('profile');
       if (profRes.type === 'error') {
@@ -2483,9 +2522,9 @@
       }
       const profile         = profRes.payload?.profile ?? profRes.payload ?? {};
       const existingContent = profile.content ?? '';
-      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(vehicles, vinnyNames));
+      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(vehicles));
 
-      // 6. Patch — only the content field is touched
+      // 5. Patch — only the content field is touched
       const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
       if (patchRes.type === 'error') {
         log('Garage Tracker: profile update failed — ' + (patchRes.context?.message ?? 'failed'), 'warn');
