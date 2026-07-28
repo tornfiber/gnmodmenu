@@ -367,7 +367,13 @@
               <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">richest target, uses knife</div>
+          <div class="feat-desc">uses knife — pick robbery tier below</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;white-space:nowrap">target:</span>
+            <select id="rob-tier" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+              <option value="__auto">Auto (highest)</option>
+            </select>
+          </div>
           <div id="rob-buy" style="display:none" class="buy-panel">
 
             <div class="buy-panel-label">no knife — buy from BM:</div>
@@ -596,6 +602,9 @@
   const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
   const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
   const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
+  const robTierSel = ref('rob-tier');
+  let _robTiersPopulated = false;
+  robTierSel.addEventListener('change', () => { _robTiersPopulated && (robTierSel._userPicked = true); });
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
   // Disposal mode for low-value stolen cars: 'sell' | 'repair-scrap' | 'keep'
   let vtftMode = 'sell';
@@ -1891,16 +1900,49 @@
       }
       ref('rob-buy').style.display = 'none';
 
-      // Pick highest available target — filter API-locked flag and session blocklist,
-      // take the last entry (highest tier)
-      const available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+      // Populate the tier dropdown once with all targets (locked or not) so the user
+      // can see and pick them. Preserve any existing user selection.
+      if (!_robTiersPopulated && targets.length) {
+        _robTiersPopulated = true;
+        const prev = robTierSel.value;
+        // Remove all options except the first placeholder
+        while (robTierSel.options.length > 1) robTierSel.remove(1);
+        targets.forEach((t, i) => {
+          const name = t.username ?? t.name ?? `#${t.id}`;
+          const money = t.money != null ? ` ($${Number(t.money).toLocaleString()})` : '';
+          const locked = t.locked ? ' 🔒' : '';
+          const opt = document.createElement('option');
+          opt.value = String(t.id ?? i);
+          opt.textContent = `${name}${money}${locked}`;
+          robTierSel.appendChild(opt);
+        });
+        // Restore previous selection if it still exists, otherwise stay on __auto
+        if ([...robTierSel.options].some(o => o.value === prev)) robTierSel.value = prev;
+      }
+
+      // Pick target according to dropdown selection
+      const tierPref = robTierSel.value;
+      let available;
+      if (tierPref === '__auto') {
+        // Default: highest unlocked tier (last in list), skipping blocklist
+        available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+      } else {
+        // User picked a specific tier — try it first; fall back to auto if locked/missing
+        const picked = targets.find(t => String(t.id) === tierPref);
+        if (picked && !picked.locked && !robBlocklist.has(picked.id)) {
+          available = [picked];
+        } else {
+          if (picked?.locked) log(`Selected target is locked — falling back to highest`, 'warn');
+          available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+        }
+      }
       if (!available.length) {
         log('No available robbery targets — retry in 15s', 'warn');
         setStat(robStat, 'WAITING');
         const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
         setStat(robStat, 'RUNNING'); continue;
       }
-      const target = available[available.length - 1];
+      const target = tierPref === '__auto' ? available[available.length - 1] : available[0];
       const targetName = target.username ?? target.name ?? `#${target.id}`;
       const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
       log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
