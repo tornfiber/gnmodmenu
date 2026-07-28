@@ -1,0 +1,130 @@
+[13:50:53] [Poll] State poller active (30 s interval)
+[13:50:53] Ready — press ` to hide/show
+[13:51:00] Armed Robbery started
+[13:51:01] Robbing Casino (money hidden) with Kitchen Knife...
+[13:51:01] Casino resisted
+[13:51:02] Armed Robbery stopped
+[13:51:20] Vehicle Theft started
+[13:51:21] Stealing Infiniti FX37 (15% | $37,655)...
+[13:51:22] Cooldown 200s
+[13:51:25] Armed Robbery started
+[13:51:26] Robbing Diamond Lab (money hidden) with Kitchen Knife...
+[13:51:26] Bomb Defusal started
+[13:51:26] Cooldown 814s — will re-fetch
+[13:51:26] Police Chase started
+[13:51:27] Clues: 1) The red wire must NOT be cut 1st. | 2) The red wire must be cut immediately before the yellow wire.
+[13:51:27] 4 possible orders — using first: blue → red → yellow → green
+[13:51:27] Cutting blue...
+[13:51:27] Extortion started
+[13:51:27] Chase: [1%, 4%, -, 10%, 13%, 16%, -, 20%, 23%, 28%, -, -, 34%, 38%, -] — step 13 (38%, units left 2)
+[13:51:28] Horse Auto-Bet started
+[13:51:28] Cooldown 181s
+[13:51:28] Safe Cracker started
+[13:51:28] Fetching safe...
+[13:51:29] Extorting Evie (money hidden — random pick)...
+[13:51:29] Small Crimes started
+[13:51:29] Cooldown 162s
+[13:51:30] No new 3-horse races — retry in 10m
+[13:51:30] New safe #81670 | $230,718 | range 0-622
+[13:51:30] [1] -> 311
+[13:51:31] Prison Busting started
+[13:51:31] Cooldown 171s
+[13:51:32] Attempting: Run a fake charity collection scheme (100%)
+[13:51:32] Cooldown 180s — will re-fetch safe then retry
+[13:51:33] Busting Frank Fabiano (90% chance)...
+[13:51:33] Fraud Planner started
+[13:51:33] Cooldown 7s
+[13:51:34] Cooldown 18s
+[13:51:35] Auto-Loot started
+[13:51:35] Fraud stage: Money Counterfeiting | current chance: 27%
+[13:51:35] Planning Money Counterfeiting (27% → need 70%)...
+[13:51:35] Looting: [Vanity Plates, Earrings, Necklace] | chance: 78%
+[13:51:36] Cooldown 145s
+[13:51:36] Cooldown 157s
+[13:51:39] Garage Tracker started
+[13:51:39] Garage changed — updating profile...
+[13:51:40] Profile garage section updated ✓
+[13:51:41] Attempting: Run a fake charity collection scheme (100%)
+[13:51:41] Run a fake charity collection scheme → 100%
+[13:51:43] Attempting: Run a fake charity collection scheme (100%)
+[13:51:44] Cooldown 27s
+[13:51:53] Busting Joey Bellomo (90% chance)...
+[13:51:53] In prison — trying bribe...
+[13:51:54] Bribe failed (You have already left prison, a Prison Bribe has not been used.) — waiting 60s (or until released)
+[13:51:54] [Poll] No longer in prison — resuming early
+[13:51:55] Busting Anthony Leathernuts (90% chance)...
+[13:51:56] Busted Anthony Leathernuts! +XP
+[13:51:57] Busting Mario Alo (90% chance)...
+[13:51:58] Cooldown 27s
+[13:52:12] Attempting: Run a fake charity collection scheme (100%)
+[13:52:12] Cooldown 29s
+[13:52:25] Busting Mario the Gun (90% chance)...
+[13:52:26] Busted Mario the Gun! +XP
+[13:52:27] Busting Joey Valentino (90% chance)...
+[13:52:28] Cooldown 27s
+[13:52:32] Garage Tracker started
+[13:52:33] Garage changed — updating profile...
+[13:52:34] Profile garage section updated ✓
+[13:52:42] Attempting: Run a fake charity collection scheme (100%)
+[13:52:43] Cooldown 28s
+[13:52:56] Busting Willie Valentino (90% chance)...
+[13:52:56] Busted Willie Valentino! +XP
+[13:52:58] Busting Vincent Santora (90% chance)...
+[13:52:59] Cooldown 26s
+[13:53:11] Attempting: Run a fake charity collection scheme (100%)
+[13:53:11] Garage Tracker started
+[13:53:12] Run a fake charity collection scheme → 100%
+[13:53:12] Garage changed — updating profile...
+[13:53:14] Attempting: Run a fake charity collection scheme (100%)
+[13:53:15] Cooldown 26s
+[13:53:15] Profile garage section updated ✓
+[13:53:26] Busting Tony Stefano (90% chance)...
+[13:53:26] Busted Tony Stefano! +XP
+[13:53:28] Busting Mario Leathernuts (90% chance)...
+[13:53:28] Cooldown 27s
+[13:53:41] Attempting: Run a fake charity collection scheme (100%)
+[13:53:42] Run a fake charity collection scheme → 100%
+[13:53:43] Attempting: Run a fake charity collection scheme (100%)
+[13:53:44] Cooldown 27s
+[13:53:56] Busting Frank Valentino (90% chance)...
+[13:53:57] Cooldown 29s
+[13:54:01] Planning Money Counterfeiting (27% → need 70%)...
+[13:54:01] Cooldown 2s
+[13:54:03] Planning Money Counterfeiting (27% → need 70%)...
+[13:54:04] Cooldown 297s
+[13:54:11] Attempting: Run a fake charity collection scheme (100%)
+[13:54:12] Run a fake charity collection scheme → 100%
+[13:54:12] Chase: [1%, 4%, -, 10%, 13%, 16%, -, 20%, 23%, 28%, -, -, 34%, 38%, -] — step 13 (38%, units left 2)
+[13:54:13] Attempting: Run a fake charity collection scheme (100%)
+[13:54:14] Escaped! +2 units
+[13:54:15] ERR: You are making too many simultaneous requests, please try again later.
+[13:54:15] Looting: [Vanity Plates, Earrings, Necklace] | chance: 78%
+[13:54:16] Chase: [1%, 7%, -, 11%, 15%, -, -, 23%, 28%, -, 33%, 36%, -, 40%, 45%] — step 14 (45%, units left 1)
+[13:54:17] Small Crimes started
+[13:54:17] Cooldown 299s
+[13:54:18] Cooldown 295s
+[13:54:19] Attempting: Run a fake charity collection scheme (100%)
+[13:54:19] Cooldown 22s
+[13:54:21] Armed Robbery started
+[13:54:22] Robbing Diamond Lab (money hidden) with Kitchen Knife...
+[13:54:22] Cooldown 638s — will re-fetch
+[13:54:23] Extorting 0mniMan (money hidden — random pick)...
+[13:54:24] Got $72,740 from 0mniMan
+[13:54:25] Extorting Flores (money hidden — random pick)...
+[13:54:25] Cooldown 268s
+[13:54:26] Busting Giuseppe Barrow (90% chance)...
+[13:54:27] Cooldown 29s
+[13:54:30] Unexpected bomb response for blue
+[13:54:30] Cutting red...
+[13:54:31] ERR (wire): That wire has already been snipped. Please reload and try again.
+[13:54:33] Fetching safe...
+[13:54:33] Bomb Defusal started
+[13:54:34] Same safe #81670 | $237,128 | keeping 0-622
+[13:54:34] [2] -> 311
+[13:54:34] Clues: 1) The red wire must NOT be cut 1st. | 2) The red wire must be cut immediately before the yellow wire.
+[13:54:34] Order: blue → red → yellow → green
+[13:54:34] Cutting yellow...
+[13:54:35] Cooldown 299s — will re-fetch safe then retry
+[13:54:36] Unexpected bomb response for yellow
+[13:54:36] Cutting green...
+[13:54:37] DEFUSED! +$60,178
