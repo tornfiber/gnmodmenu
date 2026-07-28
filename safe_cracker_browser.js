@@ -94,7 +94,8 @@
     return ms;
   };
   const isPrisonError = (msg = '') => /prison/i.test(msg);
-  const isMoneyError  = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
+  const isMoneyError      = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
+  const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
 
   // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
   async function waitOutPrison(stat, timer) {
@@ -675,12 +676,21 @@
 
   // Track active countdown per element so starting a new one always cancels the old one.
   const _cdCleanups = new WeakMap();
+  const _cdEnds     = new WeakMap(); // tracks end timestamp for lowest-timer-wins logic
   function startCountdown(timerEl, ms) {
-    // Cancel any existing countdown on this element first
+    const now = Date.now();
+    const newEnd = now + ms;
+    // Lowest-timer-wins: if there is already a shorter countdown running, keep it
+    const existingEnd = _cdEnds.get(timerEl);
+    if (existingEnd && existingEnd > now && existingEnd < newEnd) {
+      return _cdCleanups.get(timerEl) ?? (() => {});
+    }
+
+    // Cancel any existing countdown and start the new (shorter) one
     const prev = _cdCleanups.get(timerEl);
     if (prev) prev();
 
-    const end = Date.now() + ms;
+    const end = newEnd;
     timerEl.classList.add('active');
     function fmt(remaining) {
       const s = Math.max(0, Math.ceil(remaining / 1000));
@@ -692,10 +702,11 @@
     const iv = setInterval(() => {
       const left = end - Date.now();
       timerEl.textContent = fmt(left);
-      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); }
+      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); }
     }, 500);
-    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); };
+    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); };
     _cdCleanups.set(timerEl, cancel);
+    _cdEnds.set(timerEl, end);
     return cancel;
   }
 
@@ -901,6 +912,7 @@
             break;
           }
           if (isPrisonError(msg)) { await waitOutPrison(safeStat, safeTimer); n--; continue; }
+          if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 10000); await sleep(10000); cancel(); setStat(safeStat, 'RUNNING'); continue; }
           log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
         }
 
@@ -1033,6 +1045,7 @@
           setStat(crimStat, 'RUNNING');
         } else {
           if (isPrisonError(msg)) { await waitOutPrison(crimStat, crimTimer); continue; }
+          if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(crimStat, 'WAITING'); const cancel = startCountdown(crimTimer, 10000); await sleep(10000); cancel(); setStat(crimStat, 'RUNNING'); continue; }
           log('ERR: ' + msg, 'err'); crimTog.checked = false; setStat(crimStat, 'ERROR'); return;
         }
       } else {
@@ -1203,6 +1216,7 @@
           setStat(extoStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(extoStat, extoTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(extoStat, 'WAITING'); const cancel = startCountdown(extoTimer, 10000); await sleep(10000); cancel(); setStat(extoStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'unknown'), 'err'); extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
       }
       await sleep(500);
@@ -1256,6 +1270,7 @@
           setStat(poliStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(poliStat, poliTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR (complete): ' + msg + ' — retry in 10s', 'warn'); setStat(poliStat, 'WAITING'); const cancel = startCountdown(poliTimer, 10000); await sleep(10000); cancel(); setStat(poliStat, 'RUNNING'); continue; }
         log('ERR (complete): ' + (msg || 'unknown'), 'err');
         poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
       }
@@ -1322,6 +1337,17 @@
           setStat(bombStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(bombStat, bombTimer); continue; }
+        if (/already been snipped/i.test(msg)) {
+          log(`Wire ${wire} already snipped — skipping`, 'warn');
+          if (!snippedRef.v.includes(wire)) snippedRef.v = [...snippedRef.v, wire];
+          return 'ok';
+        }
+        if (isRetryableError(msg)) {
+          log(`ERR (wire): ${msg} — retry in 10s`, 'warn');
+          setStat(bombStat, 'WAITING');
+          const cancel = startCountdown(bombTimer, 10000); await sleep(10000); cancel();
+          setStat(bombStat, 'RUNNING'); continue;
+        }
         log('ERR (wire): ' + (msg || 'unknown'), 'err'); return 'stop';
       }
       const p = res.payload ?? {};
@@ -1436,6 +1462,7 @@
           if (!stop.scra) setStat(scraStat, 'RUNNING');
           continue;
         }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(scraStat, 'WAITING'); const cancel = startCountdown(scraTimer, 10000); await sleep(10000); cancel(); setStat(scraStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load scratch'), 'err');
         scraTog.checked = false; setStat(scraStat, 'ERROR'); return;
       }
@@ -1599,6 +1626,7 @@
           setStat(frauStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load fraud'), 'err');
         frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
       }
@@ -1630,6 +1658,7 @@
             setStat(frauStat, 'RUNNING'); continue;
           }
           if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); break; }
+          if (isRetryableError(msg)) { log('ERR (plan): ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
           log('ERR (plan): ' + (msg || 'unknown'), 'err');
           frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
         }
@@ -1653,6 +1682,7 @@
           setStat(frauStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR (attempt): ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
         log('ERR (attempt): ' + (msg || 'unknown'), 'err');
         frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
       }
@@ -1686,6 +1716,7 @@
           setStat(lootStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(lootStat, lootTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(lootStat, 'WAITING'); const cancel = startCountdown(lootTimer, 10000); await sleep(10000); cancel(); setStat(lootStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load looting'), 'err');
         lootTog.checked = false; setStat(lootStat, 'ERROR'); return;
       }
@@ -1742,6 +1773,7 @@
         if (res.error?.code === 'assured_loot_perk_expired') {
           log('Assured Loot perk expired — retrying', 'warn'); await sleep(500); continue;
         }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(lootStat, 'WAITING'); const cancel = startCountdown(lootTimer, 10000); await sleep(10000); cancel(); setStat(lootStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'unknown'), 'err');
         lootTog.checked = false; setStat(lootStat, 'ERROR'); return;
       }
@@ -1964,6 +1996,7 @@
           log(`${targetName} is locked — skipping permanently this session`, 'warn');
           robBlocklist.add(target.id); continue;
         }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(robStat, 'WAITING'); const cancel = startCountdown(robTimer, 10000); await sleep(10000); cancel(); setStat(robStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'unknown'), 'err'); robTog.checked = false; setStat(robStat, 'ERROR'); return;
       }
 
@@ -2294,6 +2327,7 @@
           setStat(vtftStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(vtftStat, vtftTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 10000); await sleep(10000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load vehicles'), 'err');
         vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
       }
@@ -2332,6 +2366,7 @@
           setStat(vtftStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(vtftStat, vtftTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 10000); await sleep(10000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'unknown'), 'err');
         vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
       }
