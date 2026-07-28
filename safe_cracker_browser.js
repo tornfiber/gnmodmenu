@@ -2357,7 +2357,7 @@
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
-    const BLOCK_START = '[b][size=14]🚗 Garage[/size][/b]';
+    const BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
 
     // Per-vehicle prices for heist cars (keyed by lowercased substring match)
     const HEIST_PRICES = [
@@ -2432,9 +2432,9 @@
         const lines = heistEntries
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, { count, price }]) =>
-            `[b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color]`)
+            `[center][b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color][/center]`)
           .join('\n');
-        sections.push(`[b][size=13]Heist Vehicles[/size][/b]\n${lines}`);
+        sections.push(`[center][b][size=15]Heist Vehicles[/size][/b][/center]\n${lines}`);
       }
 
       // Vinny — group label, always shown when non-empty
@@ -2442,9 +2442,9 @@
       if (vinnyEntries.length) {
         const lines = vinnyEntries
           .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([name, cnt]) => `[b]${name}[/b] — x${cnt}`)
+          .map(([name, cnt]) => `[center][b]${name}[/b] — x${cnt}[/center]`)
           .join('\n');
-        sections.push(`[b][size=13]Vinny[/size][/b] [color=#aaaaaa](Vinny: $400k)[/color]\n${lines}`);
+        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: $400k)[/color][/center]\n${lines}`);
       }
 
       // Millis — 40× API value, shown only when present
@@ -2453,9 +2453,9 @@
         const lines = millisEntries
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, { count, price }]) =>
-            `[b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color]`)
+            `[center][b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color][/center]`)
           .join('\n');
-        sections.push(`[b][size=13]Millis[/size][/b]\n${lines}`);
+        sections.push(`[center][b][size=15]Millis[/size][/b][/center]\n${lines}`);
       }
 
       return `${BLOCK_START}\n${sections.join('\n\n')}`;
