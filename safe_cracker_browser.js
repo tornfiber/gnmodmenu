@@ -2345,17 +2345,21 @@
   }
 
   // ── Garage Tracker ──────────────────────────────────────────────────────────
-  // Polls GET garage every 30 s while active. On first run and whenever the set
-  // of cars changes (gain or loss), it fetches the current profile content, finds
-  // or appends a BBCode garage section at the END of the profile (anchored by the
-  // heading line), and replaces from that heading to end-of-string — so no end
-  // marker is needed and nothing before the section is ever touched.
+  // Polls GET garage (+ Vinny mission list) every 30 s. On any change — garage
+  // contents OR Vinny's wanted list — updates a BBCode section at the END of the
+  // profile. Three conditional sub-sections, each omitted when empty:
+  //   Heist Vehicles — vans (Mercedes Sprinter / Nissan NV / Savanna GMC) + Viper
+  //   Vinny          — whatever the active My Cousin Vinny mission needs
+  //   Millis         — vehicles with a value ≥ $1 000 000
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
     const BLOCK_START = '[b][size=14]🚗 Garage[/size][/b]';
 
-    let lastSnapshot = null; // { [name: string]: number }
+    // Snapshot stores garage count map + sorted Vinny list so either change
+    // triggers a profile update.
+    let lastGarageSnap = null; // { [name]: count }
+    let lastVinnySnap  = null; // sorted joined string
 
     function buildCountMap(vehicles) {
       const map = {};
@@ -2366,38 +2370,58 @@
       return map;
     }
 
-    function snapshotEqual(a, b) {
+    function countMapEqual(a, b) {
       if (!a || !b) return false;
-      const ka = Object.keys(a).sort();
-      const kb = Object.keys(b).sort();
+      const ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
       if (ka.join('\0') !== kb.join('\0')) return false;
       return ka.every(k => a[k] === b[k]);
     }
 
-    function isVan(name) {
-      return VT_PRIORITY_VANS.some(k => name.toLowerCase().includes(k));
-    }
+    function buildGarageBlock(vehicles, vinnyNames) {
+      const vinnySet   = new Set(vinnyNames.map(n => n.toLowerCase()));
+      const heistMap   = {}, vinnyMap = {}, millisMap = {};
 
-    function buildGarageBlock(countMap) {
-      const lines = Object.entries(countMap)
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([name, cnt]) => {
-          const val = isVan(name) ? '$450k' : '$400k';
-          return `[b]${name}[/b] — x${cnt} [color=#aaaaaa](${val} each)[/color]`;
-        })
-        .join('\n');
-      return `${BLOCK_START}\n${lines}`;
+      for (const v of vehicles) {
+        const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
+        const value = v.value ?? v.price ?? 0;
+        const nl    = name.toLowerCase();
+
+        if (value >= 1_000_000) {
+          millisMap[name] = (millisMap[name] ?? 0) + 1;
+        } else if (vinnySet.has(nl)) {
+          vinnyMap[name]  = (vinnyMap[name]  ?? 0) + 1;
+        } else if (VT_PRIORITY_VANS.some(k => nl.includes(k)) || nl.includes(VT_VIPER)) {
+          heistMap[name]  = (heistMap[name]  ?? 0) + 1;
+        }
+      }
+
+      function renderSection(title, map) {
+        const entries = Object.entries(map);
+        if (!entries.length) return null;
+        const lines = entries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, cnt]) => `[b]${name}[/b] — x${cnt}`)
+          .join('\n');
+        return `[b][size=13]${title}[/size][/b]\n${lines}`;
+      }
+
+      const sections = [
+        renderSection('Heist Vehicles', heistMap),
+        renderSection('Vinny',          vinnyMap),
+        renderSection('Millis',         millisMap),
+      ].filter(Boolean);
+
+      return `${BLOCK_START}\n${sections.join('\n\n')}`;
     }
 
     function spliceGarageBlock(existing, newBlock) {
       const s = existing.indexOf(BLOCK_START);
       if (s !== -1) {
-        // Garage section is always at the end — replace from heading to end-of-string
+        // Garage block is always at the end — replace from heading to end-of-string
         return existing.slice(0, s) + newBlock;
       }
       // Not present yet — append without touching existing content
-      const sep = existing.trim().length > 0 ? '\n\n' : '';
-      return existing + sep + newBlock;
+      return existing + (existing.trim().length > 0 ? '\n\n' : '') + newBlock;
     }
 
     while (!stop.gtrk) {
@@ -2417,32 +2441,38 @@
         log('Garage Tracker ERR: ' + (msg || 'failed to load garage'), 'err');
         gtrkTog.checked = false; setStat(gtrkStat, 'ERROR'); return;
       }
-      const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
-      const countMap = buildCountMap(vehicles);
+      const vehicles    = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+      const countMap    = buildCountMap(vehicles);
 
-      // 2. Compare with last snapshot — skip profile update if nothing changed
-      if (lastSnapshot !== null && snapshotEqual(lastSnapshot, countMap)) {
+      // 2. Fetch Vinny list (non-fatal — returns [] if mission inactive)
+      const vinnyNames  = await getVinnyVehicleNames().catch(() => []);
+      const vinnyKey    = [...vinnyNames].sort().join('\0');
+
+      // 3. Skip if nothing changed
+      if (lastGarageSnap !== null &&
+          countMapEqual(lastGarageSnap, countMap) &&
+          lastVinnySnap === vinnyKey) {
         setStat(gtrkStat, 'WAITING');
         const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
         continue;
       }
 
-      // 3. Log what changed
-      if (lastSnapshot !== null) {
-        const allNames = new Set([...Object.keys(lastSnapshot), ...Object.keys(countMap)]);
+      // 4. Log garage deltas
+      if (lastGarageSnap !== null) {
+        const allNames = new Set([...Object.keys(lastGarageSnap), ...Object.keys(countMap)]);
         const gained = [], lost = [];
         for (const n of allNames) {
-          const prev = lastSnapshot[n] ?? 0;
-          const curr = countMap[n]     ?? 0;
+          const prev = lastGarageSnap[n] ?? 0, curr = countMap[n] ?? 0;
           if (curr > prev) gained.push(`${n} (+${curr - prev})`);
           else if (curr < prev) lost.push(`${n} (-${prev - curr})`);
         }
         if (gained.length) log(`Garage gained: ${gained.join(', ')}`, 'good');
         if (lost.length)   log(`Garage lost: ${lost.join(', ')}`, 'warn');
       }
-      lastSnapshot = countMap;
+      lastGarageSnap = countMap;
+      lastVinnySnap  = vinnyKey;
 
-      // 4. Fetch current profile content
+      // 5. Fetch current profile content
       log('Garage changed — updating profile...', 'info');
       const profRes = await GET('profile');
       if (profRes.type === 'error') {
@@ -2451,11 +2481,11 @@
         const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
         continue;
       }
-      const profile        = profRes.payload?.profile ?? profRes.payload ?? {};
+      const profile         = profRes.payload?.profile ?? profRes.payload ?? {};
       const existingContent = profile.content ?? '';
-      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(countMap));
+      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(vehicles, vinnyNames));
 
-      // 5. Patch profile — only the content field is changed
+      // 6. Patch — only the content field is touched
       const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
       if (patchRes.type === 'error') {
         log('Garage Tracker: profile update failed — ' + (patchRes.context?.message ?? 'failed'), 'warn');
