@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GN Mod Menu — Bookmarklet</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#07090f;color:#cdd9e5;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{background:#0a0e1a;border:1px solid #1e2d4a;border-radius:12px;padding:36px 40px;max-width:520px;width:100%}
+    h1{font-size:18px;font-weight:700;color:#4caf6e;margin-bottom:6px}
+    .sub{font-size:13px;color:#4a607a;margin-bottom:32px}
+    .step{display:flex;gap:14px;margin-bottom:20px;align-items:flex-start}
+    .num{width:24px;height:24px;border-radius:50%;background:#1b4d2e;color:#4caf6e;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+    .step-body{font-size:13px;color:#8899aa;line-height:1.6}
+    .step-body strong{color:#cdd9e5}
+    .bm-wrap{margin:10px 0 4px;display:flex;justify-content:center}
+    .bm-link{
+      display:inline-block;padding:11px 22px;background:#0d1526;border:2px dashed #2a5040;
+      border-radius:8px;font-size:13px;font-weight:700;color:#4caf6e;text-decoration:none;
+      cursor:grab;transition:background .15s,border-color .15s;user-select:none;text-align:center;line-height:1.4
+    }
+    .bm-link:hover{background:#111e38;border-color:#4caf6e}
+    .bm-link:active{cursor:grabbing}
+    .hint{font-size:11px;color:#2a4060;text-align:center;margin-bottom:24px}
+    .divider{border:none;border-top:1px solid #1a2840;margin:24px 0}
+    .alt{font-size:12px;color:#4a607a;line-height:1.7}
+    .alt code{background:#0d1526;border:1px solid #1e2d4a;border-radius:4px;padding:1px 6px;color:#8899aa;font-size:11px}
+    .tag{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:#1b4d2e;color:#4caf6e;margin-left:6px;vertical-align:middle}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>GN Mod Menu <span class="tag">v2</span></h1>
+    <p class="sub">One-click loader for gangsternation.net</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div class="step-body">
+        <strong>Drag the button below</strong> to your browser's bookmarks bar.<br>
+        (Show it with <strong>Ctrl+Shift+B</strong> / <strong>⌘+Shift+B</strong> if hidden.)
+      </div>
+    </div>
+
+    <div class="bm-wrap">
+      <a class="bm-link" id="bm" href="#">🎮 GN Mod Menu</a>
+    </div>
+    <p class="hint">drag me to your bookmarks bar</p>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div class="step-body">
+        Log in at <strong>gangsternation.net</strong>, then click the bookmark.<br>
+        The mod menu panel will appear in the top-right corner.<br>
+        Press <code>`</code> (backtick) anytime to hide / show it.
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div class="step-body">
+        <strong>Keep this Replit running</strong> — the bookmark fetches the latest
+        version of the script from here each time you click it, so any edits take
+        effect immediately.
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <p class="alt">
+      <strong style="color:#cdd9e5">Alternative — DevTools Snippet</strong><br>
+      DevTools (<code>F12</code>) → <strong>Sources</strong> → <strong>Snippets</strong> tab →
+      <em>New snippet</em> → paste the full contents of <code>safe_cracker_browser.js</code> →
+      right-click → <em>Run</em> (or <code>Ctrl+Enter</code>).  No server needed; the
+      snippet is saved permanently in your browser.
+    </p>
+  </div>
+
+  <script>
+    // Build the bookmarklet href from the current server's origin so it works
+    // regardless of which Replit dev domain is active.
+    const src = location.origin + '/safe_cracker_browser.js';
+    const code = `(function(){var s=document.createElement('script');s.src='${src}?_='+Date.now();document.head.appendChild(s);})()`;
+    document.getElementById('bm').href = 'javascript:' + code;
+  </script>
+</body>
+</html>
