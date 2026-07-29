@@ -3583,21 +3583,23 @@
     while (_ebox.children.length > _EVT_MAX) _ebox.lastChild.remove();
   }
 
-  // Drug surge DOM observer — watches game notifications for surge text.
-  // "price" is intentionally excluded from the pattern: the drug-sell page
-  // itself contains "price" + "drug" which caused false positives.
-  // We also cap the matched text length so long page-content nodes are skipped.
-  const DRUG_SURGE_RE = /drug.{0,50}(?:surge|shipment)|surge.{0,30}drug/i;
+  // Drug surge observer — exact format: "The demand for drugs in Atlanta has surged."
+  const DRUG_SURGE_RE = /The demand for drugs in (.+?) has surged/i;
+  // Bullet bonus restock observer — exact format: "The Atlanta Bullet Store received a bonus restock."
+  const BULL_RESTOCK_RE = /The (.+?) Bullet Store received a bonus restock/i;
+
   new MutationObserver(muts => {
     for (const mut of muts) {
       for (const node of mut.addedNodes) {
         if (node.nodeType !== 1) continue;
         const text = (node.textContent ?? '').trim();
         if (text.length > 300) continue; // skip large page-content blocks
-        if (!DRUG_SURGE_RE.test(text)) continue;
-        // Best-effort city extraction: look for "in [City]" or "in the [City]"
-        const cityM = text.match(/\bin (?:the )?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
-        addEvtNotif('drug', '💊', 'Drug Surge', cityM ? cityM[1].trim() : null);
+
+        const drugM = text.match(DRUG_SURGE_RE);
+        if (drugM) { addEvtNotif('drug', '💊', 'Drug Surge', drugM[1].trim()); continue; }
+
+        const bullM = text.match(BULL_RESTOCK_RE);
+        if (bullM) { addEvtNotif('bull', '🔫', 'Bullet Restock', bullM[1].trim()); }
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
