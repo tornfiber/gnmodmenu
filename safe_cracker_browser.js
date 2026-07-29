@@ -3401,16 +3401,15 @@
       log(`Safe deposit travel: airport fetch failed — ${airportRes.context?.message ?? 'unknown'}`, 'warn');
       return;
     }
-    const locations    = airportRes.payload?.locations     ?? [];
-    const flightOptions = airportRes.payload?.flight_options ?? airportRes.payload?.travel_options ?? [];
+    const locations = airportRes.payload?.locations ?? [];
+    const types     = airportRes.payload?.types     ?? [];
 
-    // Match city name (case-insensitive, try both name and type_name fields)
+    // Match city name (case-insensitive)
     const target = locations.find(l =>
-      (l.name ?? '').toLowerCase() === cityName.toLowerCase() ||
-      (l.type_name ?? '').toLowerCase() === cityName.toLowerCase()
+      (l.name ?? '').toLowerCase() === cityName.toLowerCase()
     );
     if (!target) {
-      log(`Safe deposit travel: city "${cityName}" not found in airport list`, 'warn');
+      log(`Safe deposit travel: city "${cityName}" not found in airport list (got: ${locations.map(l=>l.name).join(', ')})`, 'warn');
       return;
     }
 
@@ -3420,15 +3419,17 @@
       return;
     }
 
-    // Use cheapest available flight type (first option returned by the server)
-    const flightType = flightOptions[0];
-    if (!flightType) {
-      log(`Safe deposit travel: no flight options returned by airport API`, 'warn');
+    if (types.length === 0) {
+      log(`Safe deposit travel: no flight types returned by airport API`, 'warn');
       return;
     }
 
-    log(`✈️ Travelling to ${cityName} (${flightType.name ?? flightType.id})...`, 'info');
-    const travelRes = await POST('airport', { location_id: target.id, type_id: flightType.id });
+    // type_id is the array INDEX of the chosen type (0 = first/cheapest).
+    // The game's own UI passes the loop index c, not the type object's .id field.
+    const typeIndex = 0;
+    const flightType = types[typeIndex];
+    log(`✈️ Travelling to ${cityName} (${flightType.name ?? typeIndex}, $${(flightType.cost ?? 0).toLocaleString()})...`, 'info');
+    const travelRes = await POST('airport', { location_id: parseInt(target.id, 10), type_id: typeIndex });
     if (travelRes.type === 'error') {
       log(`Safe deposit travel ERR: ${travelRes.context?.message ?? 'failed'}`, 'err');
       return;
