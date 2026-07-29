@@ -730,9 +730,11 @@
     timerEl.classList.add('active');
     function fmt(remaining) {
       const s = Math.max(0, Math.ceil(remaining / 1000));
-      const m = Math.floor(s / 60);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
       const sec = String(s % 60).padStart(2, '0');
-      return m > 0 ? `${m}:${sec}` : `0:${sec}`;
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${sec}`;
+      return `${m}:${sec}`;
     }
     timerEl.textContent = fmt(ms);
     const iv = setInterval(() => {
@@ -755,7 +757,9 @@
     const end = Date.now() + ms;
     function fmtBuf(rem) {
       const s = Math.max(0, Math.ceil(rem / 1000));
-      const m = Math.floor(s / 60);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
       return m > 0 ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
     }
     cdEl.textContent = fmtBuf(ms);
@@ -1126,7 +1130,7 @@
       const MONEY_RETRY_MAX = 2;
       const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
       while (remaining > 0 && !stop.bull) {
-        const buyQty   = Math.min(100, remaining);
+        const buyQty   = Math.min(300, remaining);
         const totalCost = buyQty * price;
         log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
         const wRes = await POST('bank/withdraw', { amount: totalCost });
@@ -3447,18 +3451,31 @@
   // ───────────────────────────────────────────────────────────────────────────
 
   // ── Event Notification Box ───────────────────────────────────────────────
-  // Floating panel on the left side of the screen.  Shows bullet restocks,
-  // drug surges, and safe deposits with a 12-hour countdown from detection.
+  // Draggable floating panel on the left side of the screen.
+  // Starts empty; cards appear as events are detected.
+  // Header shows a 12-hour countdown to the next guaranteed event,
+  // persisted in localStorage and reset whenever a new event fires.
+  const _EVT_WIN_MS   = 12 * 3600 * 1000;
+  const _EVT_LS_KEY   = 'gn-evt-last';
+  const _EVT_MAX      = 8;
+  const _evtSeen      = {}; // dedupe: kind|city → last timestamp
+
   const evtHost = document.createElement('div');
   evtHost.id = 'gn-evt-host';
-  evtHost.style.cssText = 'position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:2147483646;font-family:sans-serif;pointer-events:none;';
+  evtHost.style.cssText = 'position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:2147483646;font-family:sans-serif;';
   document.body.appendChild(evtHost);
   const evtShadow = evtHost.attachShadow({ mode: 'open' });
   evtShadow.innerHTML = `<style>
     *{box-sizing:border-box;margin:0;padding:0}
-    #ebox{display:flex;flex-direction:column;gap:5px;width:200px}
-    .ec{background:rgba(8,12,26,.93);border:1px solid #1e2d4a;border-left:3px solid #1e2d4a;
-        border-radius:0 6px 6px 0;padding:7px 10px;backdrop-filter:blur(6px)}
+    #evt-panel{width:200px;background:#0a0e1a;border:1px solid #1e2d4a;border-radius:6px;
+               overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
+    #evt-titlebar{display:flex;align-items:center;justify-content:space-between;
+                  padding:6px 10px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
+    #evt-titlebar:active{cursor:grabbing}
+    #evt-title{font-size:11px;font-weight:600;color:#c8962a}
+    #evt-cd{font-size:11px;font-weight:700;font-family:monospace;color:#4a607a}
+    #ebox{display:flex;flex-direction:column;gap:0}
+    .ec{background:#0d1526;border-top:1px solid #1e2d4a;border-left:3px solid #1e2d4a;padding:7px 10px}
     .ec.bull{border-left-color:#4caf6e}
     .ec.drug{border-left-color:#9b59b6}
     .ec.safe{border-left-color:#c8962a}
@@ -3469,17 +3486,74 @@
     .ec-when{font-size:9px;color:#2a4060;margin-top:2px}
     .ec-cd{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;margin-top:4px}
     .ec-cd.done{color:#2a3040;font-size:10px}
-  </style><div id="ebox"></div>`;
-  const _ebox = evtShadow.getElementById('ebox');
-  const _EVT_MAX = 8;
-  const _EVT_WIN_MS = 12 * 3600 * 1000;
-  const _evtSeen = {}; // dedupe: kind|city → last timestamp
+  </style>
+  <div id="evt-panel">
+    <div id="evt-titlebar">
+      <span id="evt-title">&#128197; events</span>
+      <span id="evt-cd">--:--:--</span>
+    </div>
+    <div id="ebox"></div>
+  </div>`;
 
+  const _ebox    = evtShadow.getElementById('ebox');
+  const _evtCdEl = evtShadow.getElementById('evt-cd');
+
+  // ── 12-hour header countdown ──────────────────────────────────────────────
+  function fmtHms(ms) {
+    if (ms <= 0) return '0:00:00';
+    const s = Math.ceil(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function _evtResetCd() {
+    const now = Date.now();
+    try { localStorage.setItem(_EVT_LS_KEY, String(now)); } catch {}
+    return now + _EVT_WIN_MS;
+  }
+  function _evtLoadExp() {
+    try {
+      const v = localStorage.getItem(_EVT_LS_KEY);
+      if (v) {
+        const exp = Number(v) + _EVT_WIN_MS;
+        if (exp > Date.now()) return exp;
+      }
+    } catch {}
+    return _evtResetCd();
+  }
+  let _evtExp = _evtLoadExp();
+  setInterval(() => {
+    const left = _evtExp - Date.now();
+    _evtCdEl.textContent = fmtHms(left);
+    if (left <= 0) { _evtExp = _evtResetCd(); }
+  }, 1000);
+  _evtCdEl.textContent = fmtHms(_evtExp - Date.now());
+
+  // ── Drag ─────────────────────────────────────────────────────────────────
+  const _evtTbar = evtShadow.getElementById('evt-titlebar');
+  let _evtDrag = false, _evtOx = 0, _evtOy = 0;
+  _evtTbar.addEventListener('mousedown', e => {
+    _evtDrag = true;
+    const r = evtHost.getBoundingClientRect();
+    _evtOx = e.clientX - r.left; _evtOy = e.clientY - r.top;
+    evtHost.style.transform = 'none';
+  });
+  document.addEventListener('mousemove', e => {
+    if (!_evtDrag) return;
+    evtHost.style.left = (e.clientX - _evtOx) + 'px';
+    evtHost.style.top  = Math.max(0, e.clientY - _evtOy) + 'px';
+  });
+  document.addEventListener('mouseup', () => { _evtDrag = false; });
+
+  // ── Add a card ────────────────────────────────────────────────────────────
   function addEvtNotif(kind, icon, label, city) {
     const key = kind + '|' + (city || '');
     const now = Date.now();
-    if (_evtSeen[key] && now - _evtSeen[key] < 30_000) return; // suppress duplicates within 30 s
+    if (_evtSeen[key] && now - _evtSeen[key] < 30_000) return; // suppress dups within 30s
     _evtSeen[key] = now;
+
+    // Reset the 12-hour header countdown on every real event
+    _evtExp = _evtResetCd();
 
     const exp = now + _EVT_WIN_MS;
     const t = new Date(now);
@@ -3494,11 +3568,6 @@
       `<div class="ec-when">${whenStr}</div><div class="ec-cd"></div>`;
 
     const cdEl = card.querySelector('.ec-cd');
-    function fmtHms(ms) {
-      if (ms <= 0) return 'expired';
-      const s = Math.ceil(ms / 1000);
-      return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    }
     cdEl.textContent = fmtHms(_EVT_WIN_MS);
     const iv = setInterval(() => {
       const left = exp - Date.now();
@@ -3515,13 +3584,16 @@
   }
 
   // Drug surge DOM observer — watches game notifications for surge text.
-  // The exact notification wording may vary; catch common patterns broadly.
-  const DRUG_SURGE_RE = /drug.{0,50}(?:surge|price|shipment)|surge.{0,30}drug/i;
+  // "price" is intentionally excluded from the pattern: the drug-sell page
+  // itself contains "price" + "drug" which caused false positives.
+  // We also cap the matched text length so long page-content nodes are skipped.
+  const DRUG_SURGE_RE = /drug.{0,50}(?:surge|shipment)|surge.{0,30}drug/i;
   new MutationObserver(muts => {
     for (const mut of muts) {
       for (const node of mut.addedNodes) {
         if (node.nodeType !== 1) continue;
-        const text = node.textContent ?? '';
+        const text = (node.textContent ?? '').trim();
+        if (text.length > 300) continue; // skip large page-content blocks
         if (!DRUG_SURGE_RE.test(text)) continue;
         // Best-effort city extraction: look for "in [City]" or "in the [City]"
         const cityM = text.match(/\bin (?:the )?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
