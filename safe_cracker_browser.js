@@ -1838,8 +1838,18 @@
     { keys: ['valuable', 'valuables'],                           icon: '💎', id: 'valuable' },
   ];
 
+  // One-shot debug: log all category fields on the first loot attempt so we can
+  // see exact category.id / category.name values from the live API.
+  let _lootCatDebugged = false;
   function lootCatOf(opt) {
-    const raw = String(opt.type_label ?? opt.category ?? opt.item_type ?? '').toLowerCase().trim();
+    if (!_lootCatDebugged) {
+      _lootCatDebugged = true;
+      log(`[Loot debug] category fields: id=${JSON.stringify(opt.category?.id)} name=${JSON.stringify(opt.category?.name)} type_label=${JSON.stringify(opt.type_label)}`, 'info');
+    }
+    // The API returns opt.category as {id, name}; also fall back to flat fields.
+    const catId   = String(opt.category?.id   ?? '').toLowerCase().trim();
+    const catName = String(opt.category?.name ?? opt.type_label ?? opt.item_type ?? '').toLowerCase().trim();
+    const raw = catName || catId;
     return LOOT_CAT_MAP.find(c => c.keys.some(k => raw.includes(k))) ?? null;
   }
 
