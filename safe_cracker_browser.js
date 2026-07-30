@@ -2671,6 +2671,13 @@
       const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
       const countMap = buildCountMap(vehicles);
 
+      // Keep Garage Viewer in sync with every Tracker poll
+      _gviewVehicles = vehicles.map(v => ({
+        name: (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim(),
+        value: v.value ?? v.price ?? 0,
+      }));
+      renderGview();
+
       // 2. Skip if nothing changed
       if (lastGarageSnap !== null && countMapEqual(lastGarageSnap, countMap)) {
         setStat(gtrkStat, 'WAITING');
