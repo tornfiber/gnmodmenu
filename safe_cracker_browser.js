@@ -1839,7 +1839,7 @@
   ];
 
   function lootCatOf(opt) {
-    const raw = (opt.type_label ?? opt.category ?? opt.item_type ?? '').toLowerCase().trim();
+    const raw = String(opt.type_label ?? opt.category ?? opt.item_type ?? '').toLowerCase().trim();
     return LOOT_CAT_MAP.find(c => c.keys.some(k => raw.includes(k))) ?? null;
   }
 
