@@ -3666,11 +3666,14 @@
   // ────────────────────────────────────────────────────────────────────────────
 
   // ── Bank amount shorthand ────────────────────────────────────────────────
-  // Injects into the game page (not shadow DOM) so bank deposit/withdraw inputs
-  // accept shorthand: 100k → 100000, 2.5m → 2500000.
-  // Triggers on Enter (keydown) and on blur so the Vue reactive layer sees the change.
+  // The game's Vue component blocks non-numeric keystrokes on .number-input fields.
+  // Fix: MutationObserver patches each input as it appears — capture-phase keydown
+  // runs BEFORE Vue's bubble-phase handler, so k/m letters are inserted manually
+  // and Vue never gets a chance to block them.  On Enter the value is translated
+  // and the native input+change events make Vue pick up the final number.
   (function setupBankShorthand() {
     const _valSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+
     function parseShorthand(str) {
       const s = str.trim().toLowerCase().replace(/,/g, '').replace(/\s/g, '');
       const m = s.match(/^([\d.]+)([km]?)$/);
@@ -3681,25 +3684,60 @@
       if (m[2] === 'm') return Math.round(n * 1_000_000);
       return Math.round(n);
     }
-    function applyShorthand(input) {
-      const raw = input.value;
-      if (!/[km]/i.test(raw)) return;    // only act when k/m suffix is present
-      const parsed = parseShorthand(raw);
-      if (parsed === null) return;
-      _valSetter.call(input, String(parsed));
+
+    function setNativeValue(input, val) {
+      _valSetter.call(input, val);
       input.dispatchEvent(new Event('input',  { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    // Enter key — translate before the form submit fires
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
-      if (e.target?.tagName === 'INPUT') applyShorthand(e.target);
-    }, true);
-    // Blur — translate when focus leaves any input
-    document.addEventListener('blur', e => {
-      if (e.target?.tagName === 'INPUT') applyShorthand(e.target);
-    }, true);
-    log('Bank shorthand active — type 100k or 2m in any amount input', 'info');
+
+    function applyShorthand(input) {
+      if (!/[km]/i.test(input.value)) return;
+      const parsed = parseShorthand(input.value);
+      if (parsed !== null) setNativeValue(input, String(parsed));
+    }
+
+    function patchInput(input) {
+      if (input._gnShorthandPatched) return;
+      input._gnShorthandPatched = true;
+
+      // Remove inputmode so mobile keyboards also allow letters
+      input.removeAttribute('inputmode');
+
+      // Capture phase — runs before Vue's bubble-phase validator
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          // Translate shorthand first, then let the form submit fire naturally
+          applyShorthand(input);
+          return;
+        }
+        if (/^[km]$/i.test(e.key)) {
+          // Prevent Vue's handler from blocking the letter, then insert it ourselves
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          const cur = input.value;
+          const sel = input.selectionStart ?? cur.length;
+          const end = input.selectionEnd   ?? sel;
+          input.value = cur.slice(0, sel) + e.key + cur.slice(end);
+          input.setSelectionRange(sel + 1, sel + 1);
+        }
+      }, true); // ← capture phase
+
+      // Also translate when the field loses focus
+      input.addEventListener('blur', () => applyShorthand(input));
+    }
+
+    function scanInputs() {
+      document.querySelectorAll('input.number-input').forEach(patchInput);
+    }
+
+    // Patch inputs that appear after Vue renders the bank page
+    const _obs = new MutationObserver(scanInputs);
+    _obs.observe(document.body, { childList: true, subtree: true });
+    // Patch any already-rendered inputs
+    scanInputs();
+
+    log('Bank shorthand active — type 100k / 2m in deposit or withdraw fields', 'info');
   })();
 
   log('Ready — press ` to hide/show', 'good');
