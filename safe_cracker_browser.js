@@ -490,6 +490,17 @@
       <div class="tab-content" id="tab-trading">
         <div class="feature">
           <div class="feat-row">
+            <span class="feat-name">🔍 Garage Viewer</span>
+            <button class="miss-refresh-btn" id="gview-refresh">&#8635; Refresh</button>
+          </div>
+          <div class="feat-desc">browse &amp; search cars in your garage</div>
+          <input type="text" id="gview-search" placeholder="search vehicles…" style="margin-top:6px;width:100%;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:11px;padding:4px 7px;border-radius:4px;outline:none;" />
+          <div id="gview-list" style="margin-top:5px;max-height:140px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent;display:flex;flex-direction:column;gap:2px">
+            <div style="font-size:10px;color:#4a607a;padding:2px">press refresh to load</div>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
             <span class="feat-name">🚗 Garage Tracker</span>
             <div class="feat-right">
               <span class="timer" id="gtrk-timer"></span>
@@ -666,6 +677,47 @@
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
   const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
+
+  // ── Garage Viewer ──────────────────────────────────────────────────────────
+  let _gviewVehicles = [];
+  function renderGview() {
+    const list = ref('gview-list');
+    const q = (ref('gview-search')?.value ?? '').trim().toLowerCase();
+    const filtered = q ? _gviewVehicles.filter(v => v.name.toLowerCase().includes(q)) : _gviewVehicles;
+    if (!filtered.length) {
+      list.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:2px">' + (q ? 'no match' : 'garage is empty') + '</div>';
+      return;
+    }
+    const counts = {};
+    for (const v of filtered) counts[v.name] = (counts[v.name] ?? 0) + 1;
+    list.innerHTML = Object.entries(counts)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, n]) =>
+        `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-family:monospace;color:#cdd9e5;padding:2px 5px;background:#060b14;border-radius:3px;">` +
+        `<span>${name}</span>` +
+        (n > 1 ? `<span style="color:#4a8fc8;font-weight:600">×${n}</span>` : '') +
+        `</div>`)
+      .join('');
+  }
+  ref('gview-search').addEventListener('input', renderGview);
+  ref('gview-refresh').addEventListener('click', async () => {
+    const btn  = ref('gview-refresh');
+    const list = ref('gview-list');
+    btn.disabled = true; btn.textContent = '⟳ Loading…';
+    list.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:2px">loading…</div>';
+    const r = await GET('garage');
+    btn.disabled = false; btn.textContent = '⟳ Refresh';
+    if (r.type === 'error') {
+      list.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:2px">ERR: ${r.context?.message ?? 'failed'}</div>`;
+      return;
+    }
+    _gviewVehicles = (r.payload?.vehicles ?? r.payload ?? []).map(v => ({
+      name: (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim(),
+      value: v.value ?? v.price ?? 0,
+    }));
+    log(`Garage Viewer: ${_gviewVehicles.length} vehicle(s) loaded`, 'info');
+    renderGview();
+  });
 
   shadow.querySelectorAll('.tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2030,7 +2082,7 @@
           setStat(robStat, 'WAITING');
           log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch`, 'warn');
           const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
-          setStat(robStat, 'RUNNING'); break; // re-fetch
+          setStat(robStat, 'RUNNING'); continue; // re-fetch
         }
         if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
         if (msg.toLowerCase().includes("haven't unlocked") || msg.toLowerCase().includes('not unlocked')) {
@@ -3605,6 +3657,43 @@
     }
   }).observe(document.body, { childList: true, subtree: true });
   // ────────────────────────────────────────────────────────────────────────────
+
+  // ── Bank amount shorthand ────────────────────────────────────────────────
+  // Injects into the game page (not shadow DOM) so bank deposit/withdraw inputs
+  // accept shorthand: 100k → 100000, 2.5m → 2500000.
+  // Triggers on Enter (keydown) and on blur so the Vue reactive layer sees the change.
+  (function setupBankShorthand() {
+    const _valSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    function parseShorthand(str) {
+      const s = str.trim().toLowerCase().replace(/,/g, '').replace(/\s/g, '');
+      const m = s.match(/^([\d.]+)([km]?)$/);
+      if (!m) return null;
+      const n = parseFloat(m[1]);
+      if (isNaN(n) || n < 0) return null;
+      if (m[2] === 'k') return Math.round(n * 1_000);
+      if (m[2] === 'm') return Math.round(n * 1_000_000);
+      return Math.round(n);
+    }
+    function applyShorthand(input) {
+      const raw = input.value;
+      if (!/[km]/i.test(raw)) return;    // only act when k/m suffix is present
+      const parsed = parseShorthand(raw);
+      if (parsed === null) return;
+      _valSetter.call(input, String(parsed));
+      input.dispatchEvent(new Event('input',  { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    // Enter key — translate before the form submit fires
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      if (e.target?.tagName === 'INPUT') applyShorthand(e.target);
+    }, true);
+    // Blur — translate when focus leaves any input
+    document.addEventListener('blur', e => {
+      if (e.target?.tagName === 'INPUT') applyShorthand(e.target);
+    }, true);
+    log('Bank shorthand active — type 100k or 2m in any amount input', 'info');
+  })();
 
   log('Ready — press ` to hide/show', 'good');
 })();
