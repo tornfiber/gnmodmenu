@@ -240,6 +240,10 @@
   .seg-btn{flex:1;font-size:10px;font-weight:600;padding:3px 0;background:#080c18;border:1px solid #1e2d4a;color:#4a607a;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
   .seg-btn:hover{color:#8899aa;border-color:#2a3f5a}
   .seg-btn.seg-active{background:#1a2d4d;color:#5b9bd5;border-color:#2a4d7a}
+  /* Loot category checkboxes */
+  .loot-cat-lbl{display:flex;align-items:center;gap:3px;font-size:10px;color:#cdd9e5;cursor:pointer;padding:2px 6px;border:1px solid #1e2d4a;border-radius:4px;background:#080c18;user-select:none;transition:border-color .15s,background .15s}
+  .loot-cat-lbl input{accent-color:#4caf6e;width:11px;height:11px;cursor:pointer}
+  .loot-cat-lbl:has(input:checked){border-color:#2a4d7a;background:#0d1a2e;color:#5b9bd5}
 
   /* Log */
   #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
@@ -483,6 +487,19 @@
             </div>
           </div>
           <div class="feat-desc">greedy pick, keeps chance &ge;70%</div>
+          <div style="margin-top:7px;font-size:10px;color:#4a607a;margin-bottom:3px">Priority categories:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px">
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-heist"> 🚛 Heist</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-vehicle"> 🚗 Vehicle Mod</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-exchange"> 🔧 Exchange</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-weapon"> 🔫 Weapon</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-valuable"> 💎 Valuable</label>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:6px">
+            <label class="toggle"><input type="checkbox" id="loot-search-tog"><span class="slider"></span></label>
+            <span style="font-size:10px;color:#cdd9e5" id="loot-search-lbl">search mode: off</span>
+          </div>
+          <div style="font-size:10px;color:#4a607a;margin-top:3px" id="loot-search-desc">when on: only steal priority items if available; otherwise act normal</div>
         </div>
       </div>
 
@@ -671,6 +688,11 @@
       ? 'filter on — only dispose junk'
       : 'filter off — dispose all stolen';
   });
+  // Loot search mode label
+  ref('loot-search-tog').addEventListener('change', e => {
+    ref('loot-search-lbl').textContent = e.target.checked ? 'search mode: on' : 'search mode: off';
+  });
+
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
@@ -1167,6 +1189,10 @@
       }
       const { stock, price } = info.payload?.purchase ?? {};
       if (stock == null || price == null) { log('ERR: unexpected bullet store response', 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return; }
+      // bulks = number of "buy 300 at once" perk charges from the player's inventory.
+      // The bullets API sometimes reports 300 even when the perk is absent (spoofed),
+      // so we check payload.bulks directly rather than hardcoding 300.
+      let bulksLeft = info.payload?.bulks ?? 0;
       if (stock <= 0) {
         const ms = msUntilNextHour();
         log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'warn');
@@ -1182,7 +1208,10 @@
       const MONEY_RETRY_MAX = 2;
       const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
       while (remaining > 0 && !stop.bull) {
-        const buyQty   = Math.min(300, remaining);
+        // Use 300-per-batch only when we have bulk-purchase perk charges left;
+        // without the perk the API caps each purchase at 100.
+        const batchMax = bulksLeft > 0 ? 300 : 100;
+        const buyQty   = Math.min(batchMax, remaining);
         const totalCost = buyQty * price;
         log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
         const wRes = await POST('bank/withdraw', { amount: totalCost });
@@ -1234,7 +1263,11 @@
         }
         moneyRetries = 0;
         remaining = bRes.payload?.stock ?? 0;
-        log(`Bought ${buyQty} bullets! Store stock left: ${remaining.toLocaleString()}`, 'good');
+        // If a bulk-perk charge was consumed, reflect that locally so the next
+        // iteration knows whether another 300-batch is still allowed.
+        if (bRes.payload?.bulk_used) bulksLeft = Math.max(0, bulksLeft - 1);
+        const batchLabel = buyQty > 100 ? ` (bulk, ${bulksLeft} left)` : '';
+        log(`Bought ${buyQty} bullets${batchLabel}! Store stock left: ${remaining.toLocaleString()}`, 'good');
         if (remaining > 0 && !stop.bull) {
           log('Waiting 60s before next purchase (rate limit)...', 'info');
           setStat(bullStat, 'WAITING');
@@ -1794,6 +1827,56 @@
 
   const LOOT_CHANCE_FLOOR = 70;
 
+  // Maps API type_label values → display icon + canonical key
+  // The game reports "heist equipment", "vehicle mod", "weapon", "valuable",
+  // "exchange item" (and possibly minor variations — lowercase, spaces).
+  const LOOT_CAT_MAP = [
+    { keys: ['heist equipment', 'heist_equipment'],              icon: '🚛', id: 'heist'    },
+    { keys: ['vehicle mod', 'vehicle_mod', 'vehicle,mod'],       icon: '🚗', id: 'vehicle'  },
+    { keys: ['exchange item', 'exchange_item', 'exchange'],      icon: '🔧', id: 'exchange' },
+    { keys: ['weapon'],                                          icon: '🔫', id: 'weapon'   },
+    { keys: ['valuable', 'valuables'],                           icon: '💎', id: 'valuable' },
+  ];
+
+  function lootCatOf(opt) {
+    const raw = (opt.type_label ?? opt.category ?? opt.item_type ?? '').toLowerCase().trim();
+    return LOOT_CAT_MAP.find(c => c.keys.some(k => raw.includes(k))) ?? null;
+  }
+
+  function lootItemLabel(opt) {
+    const cat = lootCatOf(opt);
+    const name = opt.name ?? opt.id;
+    return cat ? `${cat.icon}${name}` : name;
+  }
+
+  // Returns the set of checked priority category IDs (e.g. {'heist','weapon'})
+  function activeLootCats() {
+    const active = new Set();
+    if (ref('lcat-heist')?.checked)    active.add('heist');
+    if (ref('lcat-vehicle')?.checked)  active.add('vehicle');
+    if (ref('lcat-exchange')?.checked) active.add('exchange');
+    if (ref('lcat-weapon')?.checked)   active.add('weapon');
+    if (ref('lcat-valuable')?.checked) active.add('valuable');
+    return active;
+  }
+
+  // Greedy selection respecting the LOOT_CHANCE_FLOOR.
+  // pool: array of options to choose from (already sorted by chance_deduction asc)
+  function greedySelect(pool) {
+    let remainingChance = 100;
+    const selected = [];
+    for (const opt of pool) {
+      const deduction = opt.chance_deduction ?? 0;
+      if (deduction === 0) {
+        selected.push(opt);
+      } else if (remainingChance - deduction >= LOOT_CHANCE_FLOOR) {
+        selected.push(opt);
+        remainingChance -= deduction;
+      }
+    }
+    return { selected, remainingChance };
+  }
+
   async function runLooting() {
     log('Auto-Loot started', 'info');
     while (!stop.loot) {
@@ -1830,24 +1913,35 @@
         setStat(lootStat, 'RUNNING'); continue;
       }
 
-      // Greedy selection: sort by chance_deduction ascending, take cheapest first
+      // Sort by chance_deduction ascending (cheapest first) for greedy selection
       const sorted = [...options].sort((a, b) => (a.chance_deduction ?? 0) - (b.chance_deduction ?? 0));
-      let remainingChance = 100;
-      const selected = [];
-      for (const opt of sorted) {
-        const deduction = opt.chance_deduction ?? 0;
-        if (deduction === 0) {
-          // Free item — always take
-          selected.push(opt);
-        } else if (remainingChance - deduction >= LOOT_CHANCE_FLOOR) {
-          selected.push(opt);
-          remainingChance -= deduction;
+
+      const cats   = activeLootCats();
+      const search = ref('loot-search-tog')?.checked ?? false;
+
+      let selected, remainingChance, searchModeActive = false;
+
+      if (search && cats.size > 0) {
+        // Search mode: restrict to priority-category items only (if any exist)
+        const priorityPool = sorted.filter(o => {
+          const cat = lootCatOf(o);
+          return cat && cats.has(cat.id);
+        });
+        if (priorityPool.length > 0) {
+          ({ selected, remainingChance } = greedySelect(priorityPool));
+          searchModeActive = true;
+        } else {
+          // No priority items available this round — fall through to normal algo
+          ({ selected, remainingChance } = greedySelect(sorted));
         }
+      } else {
+        ({ selected, remainingChance } = greedySelect(sorted));
       }
 
-      const takenIds = selected.map(o => o.id);
-      const takenNames = selected.map(o => o.name ?? o.id).join(', ') || 'none';
-      log(`Looting: [${takenNames}] | chance: ${remainingChance}%`, 'info');
+      const takenIds   = selected.map(o => o.id);
+      const takenNames = selected.map(lootItemLabel).join(', ') || 'none';
+      const modeTag    = searchModeActive ? ' [search]' : '';
+      log(`Looting${modeTag}: [${takenNames}] | chance: ${remainingChance}%`, 'info');
 
       const res = await POST('looting', { taken: takenIds, assured_loot_perk_expected: false });
 
