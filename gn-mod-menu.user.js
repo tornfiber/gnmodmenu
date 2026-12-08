@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.1
+// @version      2.2.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -259,154 +259,95 @@ const __gnBoot = () => {
   const shadow = host.attachShadow({ mode: 'open' });
 
   shadow.innerHTML = `<style>
-  /* ===== GN Mod Menu — Black Glass theme =====
-     Replace everything between <style> and </style> inside shadow.innerHTML with this. */
   *{box-sizing:border-box;margin:0;padding:0}
-
-  /* Glass panel */
-  #panel{
-    position:relative;width:420px;overflow:hidden;user-select:none;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
-    background:linear-gradient(160deg,rgba(28,28,32,.62) 0%,rgba(8,8,10,.78) 55%,rgba(0,0,0,.84) 100%);
-    -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
-    border:1px solid rgba(255,255,255,.09);border-top:none;
-    border-bottom-left-radius:16px;border-bottom-right-radius:16px;
-    box-shadow:0 18px 50px rgba(0,0,0,.65),0 2px 0 rgba(255,255,255,.05) inset,0 -1px 0 rgba(255,255,255,.03) inset;
-  }
-  /* soft top sheen */
-  #panel::before{
-    content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
-    background:linear-gradient(180deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,0) 28%);
-  }
-  #panel>*{position:relative;z-index:1}
-
-  /* Title bar */
-  #titlebar{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;
-    background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.07);cursor:grab}
+  #panel{width:420px;background:#0a0e1a;border:1px solid #1e2d4a;border-bottom-left-radius:8px;border-bottom-right-radius:8px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
+  #titlebar{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
   #titlebar:active{cursor:grabbing}
-  #title{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#e8ebf0}
+  #title{font-size:13px;font-weight:600;color:#4caf6e}
   #tbright{display:flex;gap:6px}
-  .tbtn{width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.1);
-    background:rgba(255,255,255,.05);color:#9aa3af;font-size:13px;cursor:pointer;
-    display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s,border-color .15s}
-  .tbtn:hover{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.2)}
-  .tbtn.paused{background:rgba(214,164,60,.18);color:#e0b24f;border-color:rgba(214,164,60,.35)}
+  .tbtn{width:22px;height:22px;border-radius:4px;border:1px solid #1e2d4a;background:#111928;color:#8899aa;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
+  .tbtn:hover{background:#1e2d4a;color:#fff}
 
   /* Tab bar */
-  #tabs{display:flex;padding:0 6px;background:rgba(0,0,0,.28);border-bottom:1px solid rgba(255,255,255,.06)}
-  .tab{flex:1;padding:9px 2px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:lowercase;
-    color:#6b7380;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;
-    transition:color .15s,border-color .15s,text-shadow .15s}
-  .tab:hover{color:#c3c9d2}
-  .tab.active{color:#f2f4f7;border-bottom-color:#5ee08a;text-shadow:0 0 12px rgba(94,224,138,.45)}
+  #tabs{display:flex;background:#080c18;border-bottom:1px solid #1e2d4a}
+  .tab{flex:1;padding:7px 4px;font-size:10px;font-weight:600;color:#4a607a;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+  .tab:hover{color:#8899aa}
+  .tab.active{color:#4caf6e;border-bottom-color:#4caf6e}
 
   /* Body */
   #body{display:flex;flex-direction:column}
   #body.collapsed{display:none}
-  .tab-content{display:none;padding:12px;flex-direction:column;gap:8px}
+  .tab-content{display:none;padding:10px;flex-direction:column;gap:7px}
   .tab-content.active{display:flex}
 
-  /* Feature cards — frosted */
-  .feature{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.025));
-    border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;
-    box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 4px 14px rgba(0,0,0,.25);
-    transition:border-color .2s,background .2s}
-  .feature:hover{border-color:rgba(255,255,255,.16)}
+  /* Feature cards */
+  .feature{background:#0d1526;border:1px solid #1e2d4a;border-radius:6px;padding:9px 11px}
   .feat-row{display:flex;align-items:center;justify-content:space-between}
-  .feat-name{font-size:12px;font-weight:600;color:#eceff3}
-  .feat-desc{font-size:10px;color:#7d8794;margin-top:4px;line-height:1.45}
-  .feat-right{display:flex;align-items:center;gap:7px}
-  .timer{font-size:11px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;color:#e0b24f;min-width:36px;text-align:right;display:none}
+  .feat-name{font-size:12px;font-weight:600;color:#cdd9e5}
+  .feat-desc{font-size:10px;color:#4a607a;margin-top:4px;line-height:1.4}
+  .feat-right{display:flex;align-items:center;gap:6px}
+  .timer{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;min-width:36px;text-align:right;display:none}
   .timer.active{display:block}
-
-  /* Toggle */
-  .toggle{position:relative;width:38px;height:21px;flex-shrink:0}
+  .toggle{position:relative;width:40px;height:22px;flex-shrink:0}
   .toggle input{opacity:0;width:0;height:0}
-  .slider{position:absolute;inset:0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);
-    border-radius:21px;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
-  .slider::before{content:'';position:absolute;width:15px;height:15px;left:2px;top:2px;
-    background:#8b93a0;border-radius:50%;transition:transform .2s,background .2s,box-shadow .2s;
-    box-shadow:0 1px 3px rgba(0,0,0,.5)}
-  .toggle input:checked+.slider{background:rgba(94,224,138,.2);border-color:rgba(94,224,138,.45);box-shadow:0 0 12px rgba(94,224,138,.18)}
-  .toggle input:checked+.slider::before{transform:translateX(17px);background:#5ee08a;box-shadow:0 0 8px rgba(94,224,138,.7)}
-
-  /* Status pills */
-  .status{font-size:9px;padding:3px 8px;border-radius:999px;font-weight:700;letter-spacing:.08em;
-    background:rgba(255,255,255,.06);color:#6b7380;border:1px solid rgba(255,255,255,.07);transition:background .2s,color .2s}
-  .status.running{background:rgba(94,224,138,.14);color:#5ee08a;border-color:rgba(94,224,138,.3)}
-  .status.waiting{background:rgba(224,178,79,.14);color:#e0b24f;border-color:rgba(224,178,79,.3)}
-  .status.error{background:rgba(224,92,92,.14);color:#e05c5c;border-color:rgba(224,92,92,.3)}
-
-  /* Account buffer banner */
-  #acct-buf{display:none;padding:6px 14px;background:rgba(224,178,79,.08);border-bottom:1px solid rgba(224,178,79,.2);align-items:center;gap:8px}
+  .slider{position:absolute;inset:0;background:#1e2d4a;border-radius:22px;cursor:pointer;transition:background .2s}
+  .slider::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:#4a607a;border-radius:50%;transition:transform .2s,background .2s}
+  .toggle input:checked+.slider{background:#1b4d2e}
+  .toggle input:checked+.slider::before{transform:translateX(18px);background:#4caf6e}
+  .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;background:#1e2d4a;color:#4a607a;transition:background .2s,color .2s}
+  .status.running{background:#1b4d2e;color:#4caf6e}
+  .status.waiting{background:#3a2d0a;color:#c8962a}
+  .status.error{background:#3a0a0a;color:#c84a4a}
+  .tbtn.paused{background:#3a2d0a;color:#c8962a}
+  #acct-buf{display:none;padding:5px 12px;background:#120d00;border-bottom:1px solid #3a2505;align-items:center;gap:8px}
   #acct-buf.visible{display:flex}
-  #acct-buf-label{font-size:11px;font-weight:600;color:#e0b24f;flex:1}
-  #acct-buf-cd{font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#e0b24f;min-width:30px;text-align:right}
-
-  /* Mission cards */
-  #miss-list{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-  .miss-card{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 10px}
+  #acct-buf-label{font-size:11px;font-weight:600;color:#c8962a;flex:1}
+  #acct-buf-cd{font-size:11px;font-family:monospace;font-weight:700;color:#c8962a;min-width:30px;text-align:right}
+  /* Mission list cards */
+  #miss-list{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+  .miss-card{background:#080c18;border:1px solid #1a2840;border-radius:5px;padding:7px 9px}
   .miss-card-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-  .miss-card-name{font-size:11px;font-weight:600;color:#eceff3;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .miss-card-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0}
-  .miss-badge-ok{background:rgba(94,224,138,.14);color:#5ee08a}
-  .miss-badge-prog{background:rgba(110,168,240,.14);color:#6ea8f0}
-  .miss-badge-wait{background:rgba(224,178,79,.14);color:#e0b24f}
-  .miss-badge-lock{background:rgba(255,255,255,.05);color:#5a616c}
-  .miss-stage{font-size:10px;color:#8b95a3;margin-top:4px;line-height:1.4}
-  .miss-stage.done{color:#4f6b58;text-decoration:line-through}
-  .miss-stage.active-stage{color:#e0b24f}
-
-  /* Buttons */
-  .miss-refresh-btn,.buy-btn{font-size:10px;font-weight:700;padding:4px 10px;background:rgba(255,255,255,.06);
-    border:1px solid rgba(255,255,255,.1);color:#b4bcc7;border-radius:8px;cursor:pointer;
-    transition:background .15s,color .15s,border-color .15s}
-  .miss-refresh-btn:hover,.buy-btn:hover{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.22)}
-  .miss-action-btn{font-size:10px;font-weight:700;padding:4px 10px;border-radius:8px;cursor:pointer;border:1px solid;transition:background .15s,color .15s,box-shadow .15s}
-  .miss-action-btn.start{background:rgba(94,224,138,.1);border-color:rgba(94,224,138,.3);color:#5ee08a}
-  .miss-action-btn.start:hover{background:rgba(94,224,138,.22);color:#b8f5cd}
-  .miss-action-btn.fulfill{background:rgba(110,168,240,.1);border-color:rgba(110,168,240,.3);color:#6ea8f0}
-  .miss-action-btn.fulfill:hover{background:rgba(110,168,240,.22);color:#c4dcff}
-  .miss-action-btn:disabled,.buy-btn:disabled{opacity:.4;cursor:default}
-  .buy-panel{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07)}
-  .buy-panel-label{font-size:10px;color:#e0b24f;margin-bottom:5px}
+  .miss-card-name{font-size:11px;font-weight:600;color:#cdd9e5;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .miss-card-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:8px;white-space:nowrap;flex-shrink:0}
+  .miss-badge-ok{background:#1b4d2e;color:#4caf6e}
+  .miss-badge-prog{background:#1a2d4d;color:#5b9bd5}
+  .miss-badge-wait{background:#3a2d0a;color:#c8962a}
+  .miss-badge-lock{background:#1a1a2e;color:#444}
+  .miss-stage{font-size:10px;color:#4a7a9b;margin-top:4px;line-height:1.4}
+  .miss-stage.done{color:#3a6040;text-decoration:line-through}
+  .miss-stage.active-stage{color:#c8962a}
+  .miss-refresh-btn{font-size:10px;font-weight:700;padding:3px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s}
+  .miss-refresh-btn:hover{background:#1e2d4a;color:#cdd9e5}
+  .miss-action-btn{font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;cursor:pointer;border:1px solid;transition:background .15s,color .15s}
+  .miss-action-btn.start{background:#0d2218;border-color:#1b4d2e;color:#4caf6e}
+  .miss-action-btn.start:hover{background:#1b4d2e;color:#a0e8b8}
+  .miss-action-btn.fulfill{background:#1a2d4d;border-color:#2a4d7a;color:#5b9bd5}
+  .miss-action-btn.fulfill:hover{background:#2a4d7a;color:#9aceff}
+  .miss-action-btn:disabled{opacity:.45;cursor:default}
+  .buy-panel{margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a}
+  .buy-panel-label{font-size:10px;color:#c8962a;margin-bottom:5px}
   .buy-btns{display:flex;gap:5px;flex-wrap:wrap}
-
-  /* Segmented control */
-  .seg-ctrl{display:flex;gap:4px;margin-top:7px;padding:3px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.07);border-radius:10px}
-  .seg-btn{flex:1;font-size:10px;font-weight:600;padding:4px 0;background:transparent;border:1px solid transparent;color:#7d8794;
-    border-radius:7px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
-  .seg-btn:hover{color:#d0d5dc}
-  .seg-btn.seg-active{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.14)}
-
-  /* Loot category chips */
-  .loot-cat-lbl{display:flex;align-items:center;gap:4px;font-size:10px;color:#c3c9d2;cursor:pointer;padding:3px 8px;
-    border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(255,255,255,.04);user-select:none;
-    transition:border-color .15s,background .15s}
-  .loot-cat-lbl input{accent-color:#5ee08a;width:11px;height:11px;cursor:pointer}
-  .loot-cat-lbl:has(input:checked){border-color:rgba(94,224,138,.4);background:rgba(94,224,138,.1);color:#b8f5cd}
-
-  /* Inputs / selects — override the inline navy styles in the markup */
-  .feature input[type=text],.feature input[type=number],.feature select{
-    background:rgba(0,0,0,.35)!important;border:1px solid rgba(255,255,255,.1)!important;color:#d6dbe2!important;
-    border-radius:8px!important;transition:border-color .15s,box-shadow .15s}
-  .feature input[type=text]:focus,.feature input[type=number]:focus,.feature select:focus{
-    border-color:rgba(94,224,138,.5)!important;box-shadow:0 0 0 3px rgba(94,224,138,.12)}
-  .feature input::placeholder{color:#5a616c}
-  .feature select option{background:#111214;color:#d6dbe2}
-  .feature span[style*="4a607a"],.feature div[style*="4a607a"]{color:#7d8794!important}
-  .feature span[style*="cdd9e5"]{color:#d6dbe2!important}
-  #gview-list div[style*="background"]{background:rgba(255,255,255,.045)!important;border-radius:6px!important}
+  .buy-btn{font-size:10px;font-weight:700;padding:4px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+  .buy-btn:hover{background:#1e2d4a;color:#cdd9e5;border-color:#2a3f5a}
+  .buy-btn:disabled{opacity:.45;cursor:default}
+  /* Segmented 3-way control (used by Vehicle Theft disposal mode) */
+  .seg-ctrl{display:flex;gap:3px;margin-top:6px}
+  .seg-btn{flex:1;font-size:10px;font-weight:600;padding:3px 0;background:#080c18;border:1px solid #1e2d4a;color:#4a607a;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
+  .seg-btn:hover{color:#8899aa;border-color:#2a3f5a}
+  .seg-btn.seg-active{background:#1a2d4d;color:#5b9bd5;border-color:#2a4d7a}
+  /* Loot category checkboxes */
+  .loot-cat-lbl{display:flex;align-items:center;gap:3px;font-size:10px;color:#cdd9e5;cursor:pointer;padding:2px 6px;border:1px solid #1e2d4a;border-radius:4px;background:#080c18;user-select:none;transition:border-color .15s,background .15s}
+  .loot-cat-lbl input{accent-color:#4caf6e;width:11px;height:11px;cursor:pointer}
+  .loot-cat-lbl:has(input:checked){border-color:#2a4d7a;background:#0d1a2e;color:#5b9bd5}
 
   /* Log */
-  #log-wrap{background:rgba(0,0,0,.45);border-top:1px solid rgba(255,255,255,.07)}
-  #log-hdr{padding:6px 14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6b7380;
-    border-bottom:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;align-items:center}
-  #clear-log,#copy-log{cursor:pointer;color:#5a616c;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:none;border:none;padding:0;transition:color .15s}
-  #clear-log:hover,#copy-log:hover{color:#d0d5dc}
-  #log{height:110px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
-  .ll{font-size:11px;line-height:1.45;color:#8b95a3;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
-  .ll.good{color:#5ee08a}.ll.warn{color:#e0b24f}.ll.err{color:#e05c5c}.ll.info{color:#6ea8f0}
+  #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
+  #log-hdr{padding:5px 10px;font-size:10px;color:#4a607a;border-bottom:1px solid #0d1526;display:flex;justify-content:space-between;align-items:center}
+  #clear-log,#copy-log{cursor:pointer;color:#2a3f5a;font-size:10px;background:none;border:none;padding:0}
+  #clear-log:hover,#copy-log:hover{color:#8899aa}
+  #log{height:110px;overflow-y:auto;padding:5px 10px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent}
+  .ll{font-size:11px;line-height:1.4;color:#8899aa;font-family:monospace;white-space:pre-wrap;word-break:break-all}
+  .ll.good{color:#4caf6e}.ll.warn{color:#c8962a}.ll.err{color:#c84a4a}.ll.info{color:#4a8fc8}
   </style>
   <div id="panel">
     <div id="titlebar">
