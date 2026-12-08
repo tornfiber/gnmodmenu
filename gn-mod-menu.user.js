@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.2.2
+// @version      2.3.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -11,7 +11,7 @@
 // ==/UserScript==
 
 /**
- * Gangster Nation — Mod Menu v2.1
+ * Gangster Nation — Mod Menu v2.1f
  * Install via Tampermonkey (preferred) or paste into DevTools on gangsternation.net.
  * Press ` (backtick) to show/hide the panel. All modules start OFF.
  *
@@ -1632,6 +1632,7 @@ const __gnBoot = () => {
   }
   async function bombCut(wire, snippedRef, cluesRef) {
     while (!stop.bomb) {
+      await preflight('bomb', bombStat, bombTimer, 'bomb'); if (stop.bomb) break;
       const res = await POST('bomb', { wire });
       if (res.type === 'error') {
         const msg = res.context?.message ?? res.error?.message ?? '';
@@ -1663,6 +1664,7 @@ const __gnBoot = () => {
       log(`Unexpected bomb response for ${wire}`, 'warn'); return 'ok';
     }
     return 'stop';
+  }
   }
   async function runBomb() {
     log('Bomb Defusal started', 'info');
@@ -1724,6 +1726,13 @@ const __gnBoot = () => {
     else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
   }
 
+    async function scratchClaimCard(c) {
+    if (!c?.id) { log('No card id to claim', 'warn'); return; }
+    const cr = await POST(`scratch/${c.id}/claim`);
+    if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
+    else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
+  }
+
   async function runScratch() {
     log('Scratch & Win started', 'info');
     while (!stop.scra) {
@@ -1777,6 +1786,7 @@ const __gnBoot = () => {
       let { available = 0, available_bonus = 0, card, price: scraPaidPrice = 0 } = info.payload ?? {};
       log(`Cards: ${available} free, ${available_bonus} bonus`, 'info');
       if (card?.id) { log('Claiming existing card...', 'info'); await scratchClaimCard(card); await sleep(400); }
+      let _scraWithdrew = false;
       while (available > 0 && !stop.scra) {
         const res = await POST('scratch');
         if (res.type === 'error') {
@@ -1789,8 +1799,16 @@ const __gnBoot = () => {
             const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
             setStat(scraStat, 'RUNNING'); continue;
           }
+          // Needs cash on hand: pull it from the bank once, then retry the same card
+          const need = Number((msg.match(/need \$([\d,]+)/i)?.[1] ?? '').replace(/,/g, ''));
+          if (need > 0 && !_scraWithdrew) {
+            const w = await POST('bank/withdraw', { amount: need });
+            if (w.type !== 'error') { _scraWithdrew = true; log(`Withdrew $${need.toLocaleString()} for scratch`, 'info'); continue; }
+            log('ERR (withdraw for scratch): ' + (w.context?.message ?? 'failed'), 'err'); break;
+          }
           log('ERR (scratch): ' + (msg || 'unknown'), 'err'); break;
         }
+        _scraWithdrew = false;
         available--;
         await scratchClaimCard(res.payload);
         await sleep(600);
@@ -1851,9 +1869,10 @@ const __gnBoot = () => {
     setStat(scraStat, 'OFF');
   }
 
-  async function runPrison() {
+    async function runPrison() {
     log('Prison Busting started', 'info');
     while (!stop.pris) {
+      await preflight('prison', prisStat, prisTimer, 'pris'); if (stop.pris) break;
       const data = await GET('prison');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
