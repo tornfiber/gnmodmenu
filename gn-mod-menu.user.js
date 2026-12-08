@@ -301,7 +301,7 @@ const __gnBoot = () => {
 
   /* Body */
   /* Body scrolls instead of growing forever (title, tabs and log stay put) */
-  #body{display:flex;flex-direction:column;max-height:calc(100vh - 500px);min-height:140px;overflow-y:auto;
+  #body{display:flex;flex-direction:column;max-height:calc(100vh - 400px);min-height:140px;overflow-y:auto;
     scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
   #body::-webkit-scrollbar{width:6px}
   #body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:6px}
