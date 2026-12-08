@@ -410,6 +410,7 @@ const __gnBoot = () => {
   #log{height:90px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
   .ll{font-size:11px;line-height:1.45;color:#8b95a3;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
   .ll.good{color:#5ee08a}.ll.warn{color:#e0b24f}.ll.err{color:#e05c5c}.ll.info{color:#6ea8f0}
+  </style>
   <div id="panel">
     <div id="titlebar">
       <span id="title">gn mod</span>
