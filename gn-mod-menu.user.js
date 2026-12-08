@@ -1664,7 +1664,7 @@ const __gnBoot = () => {
       log(`Unexpected bomb response for ${wire}`, 'warn'); return 'ok';
     }
     return 'stop';
-  }
+  
   }
   async function runBomb() {
     log('Bomb Defusal started', 'info');
