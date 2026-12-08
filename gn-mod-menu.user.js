@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.0
+// @version      2.2.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -259,9 +259,7 @@ const __gnBoot = () => {
   const shadow = host.attachShadow({ mode: 'open' });
 
   shadow.innerHTML = `<style>
-  /* ===== GN Mod Menu — Black Glass theme =====
-     Replace everything between <style> and </style> inside shadow.innerHTML with this. */
-  *{box-sizing:border-box;margin:0;padding:0}
+*{box-sizing:border-box;margin:0;padding:0}
 
   /* Glass panel */
   #panel{
