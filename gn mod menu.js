@@ -1,31 +1,69 @@
+// ==UserScript==
+// @name         GN Mod Menu
+// @namespace    https://github.com/tornfiber/gnmodmenu
+// @version      2.1.0
+// @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
+// @match        https://www.gangsternation.net/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://raw.githubusercontent.com/tornfiber/gnmodmenu/main/gn-mod-menu.user.js
+// @downloadURL  https://raw.githubusercontent.com/tornfiber/gnmodmenu/main/gn-mod-menu.user.js
+// ==/UserScript==
+
 /**
- * Gangster Nation — Mod Menu v2
- * Paste into DevTools console while on gangsternation.net
- * Press ` (backtick) to show/hide the panel at any time.
+ * Gangster Nation — Mod Menu v2.1
+ * Install via Tampermonkey (preferred) or paste into DevTools on gangsternation.net.
+ * Press ` (backtick) to show/hide the panel. All modules start OFF.
  *
  * Tabs:  General | Crime | Prison | Fraud | Loot | Market
  */
-(() => {
-  if (document.getElementById('gn-mod-host')) {
-    document.getElementById('gn-mod-host').remove();
+const __gnBoot = () => {
+  // Re-running the script toggles it: fully tear down the previous instance and stop.
+  if (typeof window.__gnModTeardown === 'function') {
+    try { window.__gnModTeardown(); } catch (e) { /* ignore */ }
+    window.__gnModTeardown = null;
     return;
   }
 
   const key = localStorage.getItem('gn-session-key');
   const cid = localStorage.getItem('gn-client-id');
-  if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
+  if (!key) { console.warn('GN Mod: not logged in (no gn-session-key).'); return; }
 
   const API = 'https://www.gangsternation.net/api';
   function hdrs(body = false) {
     const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
-      Authorization: `Bearer ${key}`, 'GN-Version': '2',
+      Authorization: `Bearer ${localStorage.getItem('gn-session-key') || key}`, 'GN-Version': '2',
       'GN-Interface': 'desktop', 'GN-Platform': 'website' };
     const liveCid = localStorage.getItem('gn-client-id');
     if (liveCid) h['GN-CID'] = liveCid;
     if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
     return h;
   }
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+  // After teardown() every sleep/API call returns a promise that never settles, so
+  // any loop that is mid-flight simply freezes and gets garbage-collected.
+  let _dead = false;
+  const _never = () => new Promise(() => {});
+  const _sleepers = new Set();
+  const _intervals = new Set();
+  const _docListeners = [];
+  let _restoreFetch = null;
+  const setIv = (fn, ms) => { const id = window.setInterval(fn, ms); _intervals.add(id); return id; };
+  const docOn = (type, fn) => { document.addEventListener(type, fn); _docListeners.push([type, fn]); };
+  // Request/wait spacing: ±25% jitter on short waits; long cooldowns only ever stretch
+  // upward (never shorter than the server's stated wait) and by at most 3 s.
+  const jit = ms => ms < 2000 ? Math.round(ms * (0.75 + Math.random() * 0.5))
+                              : Math.round(ms + Math.min(ms * 0.12, 3000) * Math.random());
+  const sleep = ms => {
+    if (_dead) return _never();
+    return new Promise(r => {
+      const rec = { r };
+      rec.t = setTimeout(() => { _sleepers.delete(rec); r(); }, jit(ms));
+      _sleepers.add(rec);
+    });
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ── Interruptible sleep ───────────────────────────────────────────────────
   // makeWakeToken() → { promise, wake }
@@ -61,12 +99,27 @@
   // Global request queue — serialises all API calls so features don't pile up 429s.
   const MIN_GAP = 400;
   let _queue = Promise.resolve();
-  function apiRequest(url, opts) {
-    const p = _queue.then(async () => {
-      while (paused || _inPrisonHold) await sleep(200);
+  async function _doFetch(url, opts) {
+    try {
       const r = await fetch(url, { credentials: 'include', ...opts });
+      const txt = await r.text();
+      let out;
+      try { out = JSON.parse(txt); }
+      catch { out = { type: 'error', context: { code: 'bad_response', message: `HTTP ${r.status} (non-JSON response)` } }; }
+      if (r.status === 429) await sleep(5000); // server asked us to slow down
+      return out;
+    } catch {
+      return { type: 'error', context: { code: 'network', message: 'network error' } };
+    }
+  }
+  function apiRequest(url, opts) {
+    if (_dead) return _never();
+    const p = _queue.then(async () => {
+      while ((paused || _inPrisonHold) && !_dead) await sleep(200);
+      if (_dead) return _never();
+      const out = await _doFetch(url, opts);
       await sleep(MIN_GAP);
-      return r.json();
+      return out;
     });
     _queue = p.then(() => {}, () => {});
     return p;
@@ -89,17 +142,12 @@
   // Used by the state poller and waitOutPrison so those critical checks can
   // still fire while all other requests are frozen.
   async function rawGet(path) {
-    try {
-      const r = await fetch(`${API}/${path}`, { credentials: 'include', headers: hdrs() });
-      return r.json();
-    } catch { return { type: 'error', context: { message: 'network error' } }; }
+    if (_dead) return _never();
+    return _doFetch(`${API}/${path}`, { headers: hdrs() });
   }
   async function rawPost(path, data = {}) {
-    try {
-      const r = await fetch(`${API}/${path}`, { method: 'POST', credentials: 'include',
-        headers: hdrs(true), body: JSON.stringify(data) });
-      return r.json();
-    } catch { return { type: 'error', context: { message: 'network error' } }; }
+    if (_dead) return _never();
+    return _doFetch(`${API}/${path}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(data) });
   }
   const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
   const parseWait = (msg = '') => {
@@ -716,7 +764,7 @@
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([name, n]) =>
         `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-family:monospace;color:#cdd9e5;padding:2px 5px;background:#060b14;border-radius:3px;">` +
-        `<span>${name}</span>` +
+        `<span>${esc(name)}</span>` +
         (n > 1 ? `<span style="color:#4a8fc8;font-weight:600">×${n}</span>` : '') +
         `</div>`)
       .join('');
@@ -730,7 +778,7 @@
     const r = await GET('garage');
     btn.disabled = false; btn.textContent = '⟳ Refresh';
     if (r.type === 'error') {
-      list.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:2px">ERR: ${r.context?.message ?? 'failed'}</div>`;
+      list.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:2px">ERR: ${esc(r.context?.message ?? 'failed')}</div>`;
       return;
     }
     _gviewVehicles = (r.payload?.vehicles ?? r.payload ?? []).map(v => ({
@@ -759,7 +807,7 @@
       setTimeout(() => { btn.textContent = 'copy'; btn.style.color = ''; }, 1500);
     });
   };
-  ref('btn-close').onclick = () => host.remove();
+  ref('btn-close').onclick = () => teardown();
   let minimised = false;
   ref('btn-min').onclick = () => {
     minimised = !minimised;
@@ -811,7 +859,7 @@
       return `${m}:${sec}`;
     }
     timerEl.textContent = fmt(ms);
-    const iv = setInterval(() => {
+    const iv = setIv(() => {
       const left = end - Date.now();
       timerEl.textContent = fmt(left);
       if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); }
@@ -837,7 +885,7 @@
       return m > 0 ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
     }
     cdEl.textContent = fmtBuf(ms);
-    const iv = setInterval(() => {
+    const iv = setIv(() => {
       const left = end - Date.now();
       cdEl.textContent = fmtBuf(left);
       if (left <= 0) { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; _acctBufCleanup = null; }
@@ -859,14 +907,16 @@
     const r = host.getBoundingClientRect();
     ox = e.clientX - r.left; oy = e.clientY - r.top;
   });
-  document.addEventListener('mousemove', e => {
+  docOn('mousemove', e => {
     if (!drag) return;
     host.style.right = 'auto';
     host.style.left  = (e.clientX - ox) + 'px';
     host.style.top   = Math.max(0, e.clientY - oy) + 'px';  // clamp to top of viewport
   });
-  document.addEventListener('mouseup', () => { drag = false; });
-  document.addEventListener('keydown', e => {
+  docOn('mouseup', () => { drag = false; });
+  docOn('keydown', e => {
+    const t = e.composedPath()[0];
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t?.isContentEditable) return; // don't hijack typing
     if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none';
   });
 
@@ -877,6 +927,24 @@
     vtft: false, exch: false, roul: false, slot: false,
   };
   let paused = false;
+  const _running = {}; // per-module: true while its run*() promise is still alive
+
+  function teardown() {
+    if (_dead) return;
+    _dead = true;
+    Object.keys(stop).forEach(k => { stop[k] = true; });
+    _intervals.forEach(id => clearInterval(id)); _intervals.clear();
+    _sleepers.forEach(s => clearTimeout(s.t)); _sleepers.clear();
+    _docListeners.forEach(([t, f]) => document.removeEventListener(t, f)); _docListeners.length = 0;
+    try { if (_syncWs) _syncWs.close(); } catch (e) { /* ignore */ }
+    try { if (_restoreFetch) _restoreFetch(); } catch (e) { /* ignore */ }
+    if (_acctBufCleanup) { try { _acctBufCleanup(); } catch (e) { /* ignore */ } }
+    host.remove();
+    document.getElementById('gn-evt-host')?.remove();
+    if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
+    console.info('GN Mod: stopped and removed.');
+  }
+  window.__gnModTeardown = teardown;
   let _inPrisonHold = false; // true while serving a prison sentence — freezes the request queue
 
   // Shared safe search bounds — written by runSafe(), read/written by the sync module
@@ -2233,7 +2301,7 @@
         badge = 'AVAILABLE'; badgeCls = 'miss-badge-ok';
       }
       card.innerHTML = `<div class="miss-card-row">
-        <span class="miss-card-name" title="${m.name}">${m.name}</span>
+        <span class="miss-card-name" title="${esc(m.name)}">${esc(m.name)}</span>
         <span class="miss-card-badge ${badgeCls}">${badge}</span>
       </div>`;
       // Show stages if mid-fulfill
@@ -2292,7 +2360,7 @@
     const listRes = await GET('missions');
     if (listRes.type === 'error') {
       const msg = listRes.context?.message ?? 'failed';
-      missList.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:4px 2px">ERR: ${msg}</div>`;
+      missList.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:4px 2px">ERR: ${esc(msg)}</div>`;
       log('Missions load ERR: ' + msg, 'err');
       return;
     }
@@ -3172,11 +3240,18 @@
   // ─────────────────────────────────────────────────────────────────────────
 
   function wire(tog, stat, key, fn) {
-    tog.addEventListener('change', () => {
-      if (tog.checked) {
-        stop[key] = false; setStat(stat, 'RUNNING');
-        fn().catch(e => { log('ERR: ' + e.message, 'err'); setStat(stat, 'ERROR'); tog.checked = false; });
-      } else { stop[key] = true; }
+    tog.addEventListener('change', async () => {
+      if (!tog.checked) { stop[key] = true; return; }
+      if (_running[key]) {
+        // Previous run is still unwinding from a sleep — wait for it instead of doubling up.
+        stop[key] = true; setStat(stat, 'WAITING');
+        log('Waiting for the previous run to finish…', 'warn');
+        while (_running[key] && !_dead) await sleep(250);
+        if (!tog.checked || _dead) { setStat(stat, 'OFF'); return; }
+      }
+      stop[key] = false; setStat(stat, 'RUNNING'); _running[key] = true;
+      fn().catch(e => { log('ERR: ' + e.message, 'err'); setStat(stat, 'ERROR'); tog.checked = false; })
+          .finally(() => { _running[key] = false; });
     });
   }
 
@@ -3206,9 +3281,12 @@
       log('[sync] paste your Replit URL into the sync box first', 'err');
       syncTog.checked = false; setStat(syncStat, 'OFF'); return;
     }
-    let origin;
-    try { origin = new URL(raw).origin; } catch (e) { origin = raw.replace(/\/+$/, ''); }
-    const wsUrl = origin.replace(/^http/, 'ws') + '/sync-ws';
+    let origin, token = '';
+    try { const u = new URL(raw); origin = u.origin; token = u.searchParams.get('token') || ''; }
+    catch (e) { origin = raw.replace(/\/+$/, ''); }
+    // Never use unencrypted ws:// except for a local relay.
+    if (/^http:\/\//.test(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) origin = origin.replace(/^http:/, 'https:');
+    const wsUrl = origin.replace(/^http/, 'ws') + '/sync-ws' + (token ? '?token=' + encodeURIComponent(token) : '');
     _syncWs = new WebSocket(wsUrl);
 
     _syncWs.onopen = () => {
@@ -3220,7 +3298,10 @@
       try {
         const msg = JSON.parse(e.data);
         if (msg.type !== 'safe_range') return;
-        const { safe_id, lo, hi } = msg;
+        const { safe_id } = msg;
+        const lo = Number(msg.lo), hi = Number(msg.hi);
+        const idOk = typeof safe_id === 'number' || (typeof safe_id === 'string' && safe_id.length < 40);
+        if (!idOk || !Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi > 9999 || lo > hi) return; // ignore junk
 
         if (safe_id === safeRange.id) {
           // Same safe currently being worked — narrow our bounds immediately
@@ -3243,7 +3324,7 @@
 
     _syncWs.onclose = () => {
       _syncWs = null;
-      if (syncTog.checked) {
+      if (syncTog.checked && !_dead) {
         setStat(syncStat, 'WAITING');
         log('[sync] disconnected — reconnecting in 3s', 'warn');
         setTimeout(startSync, 3000);
@@ -3278,8 +3359,9 @@
 
   // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
   let _gnHoVehicleId = null;
+  const _gnHoPrevFetch = window.fetch;
   const _gnHoOrigFetch = window.fetch.bind(window);
-  window.fetch = function(input, init, ...rest) {
+  const _gnHoPatchedFetch = window.fetch = function(input, init, ...rest) {
     const url = typeof input === 'string' ? input : (input?.url ?? '');
     // Match both /gn-api/vehicles/{id} and /api/vehicles/{id} (absolute or relative)
     const m = url.match(/\/(?:gn-api|api)\/vehicles\/(\d+)(?:[/?#].*)?$/);
@@ -3288,6 +3370,7 @@
     }
     return _gnHoOrigFetch(input, init, ...rest);
   };
+  _restoreFetch = () => { if (window.fetch === _gnHoPatchedFetch) window.fetch = _gnHoPrevFetch; };
 
   // Heist profiles — stat priority arrays (index 0 = most important).
   // Stats available per mod: speed, acceleration, capacity, bullets, susp.
@@ -3527,7 +3610,7 @@
     }
     // Expose so POST() can fire an immediate check after every action
     _pollNow = poll;
-    setInterval(poll, POLL_MS);
+    setIv(poll, POLL_MS);
     log('[Poll] State poller active (30 s interval)', 'info');
   })();
 
@@ -3686,7 +3769,7 @@
     return _evtResetCd();
   }
   let _evtExp = _evtLoadExp();
-  setInterval(() => {
+  setIv(() => {
     const left = _evtExp - Date.now();
     _evtCdEl.textContent = fmtHms(left);
     if (left <= 0) { _evtExp = _evtResetCd(); }
@@ -3702,12 +3785,12 @@
     _evtOx = e.clientX - r.left; _evtOy = e.clientY - r.top;
     evtHost.style.transform = 'none';
   });
-  document.addEventListener('mousemove', e => {
+  docOn('mousemove', e => {
     if (!_evtDrag) return;
     evtHost.style.left = (e.clientX - _evtOx) + 'px';
     evtHost.style.top  = Math.max(0, e.clientY - _evtOy) + 'px';
   });
-  document.addEventListener('mouseup', () => { _evtDrag = false; });
+  docOn('mouseup', () => { _evtDrag = false; });
 
   // ── Add a card ────────────────────────────────────────────────────────────
   function addEvtNotif(kind, icon, label, city) {
@@ -3727,13 +3810,13 @@
     const card = document.createElement('div');
     card.className = `ec ${kind}`;
     card.innerHTML =
-      `<div class="ec-head"><span class="ec-icon">${icon}</span><span class="ec-name">${label}</span></div>` +
-      (city ? `<div class="ec-city">\u{1F4CD} ${city}</div>` : '') +
+      `<div class="ec-head"><span class="ec-icon">${esc(icon)}</span><span class="ec-name">${esc(label)}</span></div>` +
+      (city ? `<div class="ec-city">\u{1F4CD} ${esc(city)}</div>` : '') +
       `<div class="ec-when">${whenStr}</div><div class="ec-cd"></div>`;
 
     const cdEl = card.querySelector('.ec-cd');
     cdEl.textContent = fmtHms(_EVT_WIN_MS);
-    const iv = setInterval(() => {
+    const iv = setIv(() => {
       const left = exp - Date.now();
       cdEl.textContent = fmtHms(left);
       if (left <= 0) {
@@ -3845,4 +3928,15 @@
   })();
 
   log('Ready — press ` to hide/show', 'good');
+};
+
+// Start once the session key exists (works for fresh page loads and for logging in later).
+(function gnWaitAndBoot() {
+  if (localStorage.getItem('gn-session-key')) { __gnBoot(); return; }
+  if (typeof window.__gnModTeardown === 'function') { __gnBoot(); return; }
+  let tries = 0;
+  const t = setInterval(() => {
+    if (localStorage.getItem('gn-session-key')) { clearInterval(t); __gnBoot(); }
+    else if (++tries > 600) clearInterval(t); // give up after ~15 min
+  }, 1500);
 })();
