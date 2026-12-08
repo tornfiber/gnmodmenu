@@ -1,0 +1,3848 @@
+/**
+ * Gangster Nation — Mod Menu v2
+ * Paste into DevTools console while on gangsternation.net
+ * Press ` (backtick) to show/hide the panel at any time.
+ *
+ * Tabs:  General | Crime | Prison | Fraud | Loot | Market
+ */
+(() => {
+  if (document.getElementById('gn-mod-host')) {
+    document.getElementById('gn-mod-host').remove();
+    return;
+  }
+
+  const key = localStorage.getItem('gn-session-key');
+  const cid = localStorage.getItem('gn-client-id');
+  if (!key) { alert('GN Mod: not logged in (no gn-session-key).'); return; }
+
+  const API = 'https://www.gangsternation.net/api';
+  function hdrs(body = false) {
+    const h = { Accept: 'application/json', 'Cache-Control': 'no-cache',
+      Authorization: `Bearer ${key}`, 'GN-Version': '2',
+      'GN-Interface': 'desktop', 'GN-Platform': 'website' };
+    const liveCid = localStorage.getItem('gn-client-id');
+    if (liveCid) h['GN-CID'] = liveCid;
+    if (body) h['Content-Type'] = 'application/json;charset=UTF-8';
+    return h;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // ── Interruptible sleep ───────────────────────────────────────────────────
+  // makeWakeToken() → { promise, wake }
+  //   Await the promise in a Promise.race([sleep(ms), token.promise]) so that
+  //   the background state poller can resolve it early when the wait condition
+  //   clears — without touching any of the loop logic in each run* function.
+  function makeWakeToken() {
+    let _resolve;
+    const promise = new Promise(r => { _resolve = r; });
+    return { promise, wake: _resolve };
+  }
+  function sleepOrWake(ms, token) {
+    return token ? Promise.race([sleep(ms), token.promise]) : sleep(ms);
+  }
+  // Registry of currently-active wake signals, keyed by condition name.
+  // Each key maps to a Set of wake callbacks — multiple modules can be waiting
+  // on the same condition simultaneously (e.g., several modules in prison at
+  // once) and ALL of them must be woken when the condition clears.
+  const _wakeMap = {}; // { [key: string]: Set<() => void> }
+  function addWake(key, fn) {
+    if (!_wakeMap[key]) _wakeMap[key] = new Set();
+    _wakeMap[key].add(fn);
+  }
+  function removeWake(key, fn) {
+    _wakeMap[key]?.delete(fn);
+    if (_wakeMap[key]?.size === 0) delete _wakeMap[key];
+  }
+  function fireWake(key) {
+    _wakeMap[key]?.forEach(fn => fn());
+    delete _wakeMap[key];
+  }
+
+  // Global request queue — serialises all API calls so features don't pile up 429s.
+  const MIN_GAP = 400;
+  let _queue = Promise.resolve();
+  function apiRequest(url, opts) {
+    const p = _queue.then(async () => {
+      while (paused || _inPrisonHold) await sleep(200);
+      const r = await fetch(url, { credentials: 'include', ...opts });
+      await sleep(MIN_GAP);
+      return r.json();
+    });
+    _queue = p.then(() => {}, () => {});
+    return p;
+  }
+  const GET  = p => apiRequest(`${API}/${p}`, { headers: hdrs() });
+  // POST triggers the state poller immediately after each action so timers update without
+  // waiting for the 30-second interval (e.g. prison release / bullet restock / cooldown end).
+  let _pollNow = null; // assigned by startStatePoll once it's initialised
+  const POST = (p, d) => {
+    const req = apiRequest(`${API}/${p}`, { method: 'POST', headers: hdrs(true), body: JSON.stringify(d) });
+    req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
+    return req;
+  };
+  const PATCH = (p, d) => {
+    const req = apiRequest(`${API}/${p}`, { method: 'PATCH', headers: hdrs(true), body: JSON.stringify(d) });
+    req.then(() => { if (_pollNow) setTimeout(_pollNow, 200); }, () => {});
+    return req;
+  };
+  // Direct fetch that bypasses the rate-limit queue and prison hold.
+  // Used by the state poller and waitOutPrison so those critical checks can
+  // still fire while all other requests are frozen.
+  async function rawGet(path) {
+    try {
+      const r = await fetch(`${API}/${path}`, { credentials: 'include', headers: hdrs() });
+      return r.json();
+    } catch { return { type: 'error', context: { message: 'network error' } }; }
+  }
+  async function rawPost(path, data = {}) {
+    try {
+      const r = await fetch(`${API}/${path}`, { method: 'POST', credentials: 'include',
+        headers: hdrs(true), body: JSON.stringify(data) });
+      return r.json();
+    } catch { return { type: 'error', context: { message: 'network error' } }; }
+  }
+  const isAccountBuffer = (msg = '') => /played on a different device or browser/i.test(msg);
+  const parseWait = (msg = '') => {
+    const m = msg.match(/(\d+)\s*second/);
+    if (!m) return null;
+    const ms = parseInt(m[1], 10) * 1000;
+    if (isAccountBuffer(msg)) setTimeout(() => showAccountBuffer(ms), 0);
+    return ms;
+  };
+  const isPrisonError = (msg = '') => /prison/i.test(msg);
+  const isMoneyError      = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
+  const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
+
+  // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
+  // When the bribe fails this function sets _inPrisonHold = true, which freezes
+  // the shared request queue so no other module fires API calls while we serve
+  // the sentence.  A secondary module that hits a prison error while the hold is
+  // active skips the bribe attempt and just waits for the wake signal instead.
+  async function waitOutPrison(stat, timer) {
+    if (_inPrisonHold) {
+      // Another module is already the primary prison handler — piggyback on its wake.
+      log('In prison (waiting for release)...', 'warn');
+      setStat(stat, 'WAITING');
+      const _secTok = makeWakeToken();
+      addWake('prison', _secTok.wake);
+      try { await sleepOrWake(120_000, _secTok); }
+      finally { removeWake('prison', _secTok.wake); }
+      setStat(stat, 'RUNNING');
+      return;
+    }
+    // We are the primary handler — attempt a bribe via rawPost so the hold
+    // does not block its own escape hatch.
+    log('In prison — trying bribe...', 'warn');
+    const res = await rawPost('prison/bribe');
+    if (res.type !== 'error' && res.payload?.success) {
+      log('Bribe used — back in action!', 'good');
+      setStat(stat, 'RUNNING');
+      return;
+    }
+    const why = res.context?.message ?? res.payload?.message ?? 'no bribes available';
+    log(`Bribe failed (${why}) — freezing all requests until released`, 'warn');
+    setStat(stat, 'WAITING');
+    _inPrisonHold = true;        // block the shared request queue
+    const _prisTok = makeWakeToken();
+    addWake('prison', _prisTok.wake);
+    const cancel = startCountdown(timer, 60_000);
+    try {
+      await sleepOrWake(60_000, _prisTok);
+    } finally {
+      cancel();
+      _inPrisonHold = false;     // unfreeze queue before waking secondary waiters
+      removeWake('prison', _prisTok.wake);
+      fireWake('prison');        // wake any secondary modules that piled up
+    }
+    setStat(stat, 'RUNNING');
+  }
+
+  const host = document.createElement('div');
+  host.id = 'gn-mod-host';
+  host.style.cssText = 'position:fixed;top:0;right:16px;z-index:2147483647;font-family:sans-serif;';
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  shadow.innerHTML = `<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  #panel{width:420px;background:#0a0e1a;border:1px solid #1e2d4a;border-bottom-left-radius:8px;border-bottom-right-radius:8px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
+  #titlebar{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
+  #titlebar:active{cursor:grabbing}
+  #title{font-size:13px;font-weight:600;color:#4caf6e}
+  #tbright{display:flex;gap:6px}
+  .tbtn{width:22px;height:22px;border-radius:4px;border:1px solid #1e2d4a;background:#111928;color:#8899aa;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
+  .tbtn:hover{background:#1e2d4a;color:#fff}
+
+  /* Tab bar */
+  #tabs{display:flex;background:#080c18;border-bottom:1px solid #1e2d4a}
+  .tab{flex:1;padding:7px 4px;font-size:10px;font-weight:600;color:#4a607a;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+  .tab:hover{color:#8899aa}
+  .tab.active{color:#4caf6e;border-bottom-color:#4caf6e}
+
+  /* Body */
+  #body{display:flex;flex-direction:column}
+  #body.collapsed{display:none}
+  .tab-content{display:none;padding:10px;flex-direction:column;gap:7px}
+  .tab-content.active{display:flex}
+
+  /* Feature cards */
+  .feature{background:#0d1526;border:1px solid #1e2d4a;border-radius:6px;padding:9px 11px}
+  .feat-row{display:flex;align-items:center;justify-content:space-between}
+  .feat-name{font-size:12px;font-weight:600;color:#cdd9e5}
+  .feat-desc{font-size:10px;color:#4a607a;margin-top:4px;line-height:1.4}
+  .feat-right{display:flex;align-items:center;gap:6px}
+  .timer{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;min-width:36px;text-align:right;display:none}
+  .timer.active{display:block}
+  .toggle{position:relative;width:40px;height:22px;flex-shrink:0}
+  .toggle input{opacity:0;width:0;height:0}
+  .slider{position:absolute;inset:0;background:#1e2d4a;border-radius:22px;cursor:pointer;transition:background .2s}
+  .slider::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:#4a607a;border-radius:50%;transition:transform .2s,background .2s}
+  .toggle input:checked+.slider{background:#1b4d2e}
+  .toggle input:checked+.slider::before{transform:translateX(18px);background:#4caf6e}
+  .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;background:#1e2d4a;color:#4a607a;transition:background .2s,color .2s}
+  .status.running{background:#1b4d2e;color:#4caf6e}
+  .status.waiting{background:#3a2d0a;color:#c8962a}
+  .status.error{background:#3a0a0a;color:#c84a4a}
+  .tbtn.paused{background:#3a2d0a;color:#c8962a}
+  #acct-buf{display:none;padding:5px 12px;background:#120d00;border-bottom:1px solid #3a2505;align-items:center;gap:8px}
+  #acct-buf.visible{display:flex}
+  #acct-buf-label{font-size:11px;font-weight:600;color:#c8962a;flex:1}
+  #acct-buf-cd{font-size:11px;font-family:monospace;font-weight:700;color:#c8962a;min-width:30px;text-align:right}
+  /* Mission list cards */
+  #miss-list{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+  .miss-card{background:#080c18;border:1px solid #1a2840;border-radius:5px;padding:7px 9px}
+  .miss-card-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .miss-card-name{font-size:11px;font-weight:600;color:#cdd9e5;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .miss-card-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:8px;white-space:nowrap;flex-shrink:0}
+  .miss-badge-ok{background:#1b4d2e;color:#4caf6e}
+  .miss-badge-prog{background:#1a2d4d;color:#5b9bd5}
+  .miss-badge-wait{background:#3a2d0a;color:#c8962a}
+  .miss-badge-lock{background:#1a1a2e;color:#444}
+  .miss-stage{font-size:10px;color:#4a7a9b;margin-top:4px;line-height:1.4}
+  .miss-stage.done{color:#3a6040;text-decoration:line-through}
+  .miss-stage.active-stage{color:#c8962a}
+  .miss-refresh-btn{font-size:10px;font-weight:700;padding:3px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s}
+  .miss-refresh-btn:hover{background:#1e2d4a;color:#cdd9e5}
+  .miss-action-btn{font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;cursor:pointer;border:1px solid;transition:background .15s,color .15s}
+  .miss-action-btn.start{background:#0d2218;border-color:#1b4d2e;color:#4caf6e}
+  .miss-action-btn.start:hover{background:#1b4d2e;color:#a0e8b8}
+  .miss-action-btn.fulfill{background:#1a2d4d;border-color:#2a4d7a;color:#5b9bd5}
+  .miss-action-btn.fulfill:hover{background:#2a4d7a;color:#9aceff}
+  .miss-action-btn:disabled{opacity:.45;cursor:default}
+  .buy-panel{margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a}
+  .buy-panel-label{font-size:10px;color:#c8962a;margin-bottom:5px}
+  .buy-btns{display:flex;gap:5px;flex-wrap:wrap}
+  .buy-btn{font-size:10px;font-weight:700;padding:4px 9px;background:#0d1526;border:1px solid #1e2d4a;color:#8899aa;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+  .buy-btn:hover{background:#1e2d4a;color:#cdd9e5;border-color:#2a3f5a}
+  .buy-btn:disabled{opacity:.45;cursor:default}
+  /* Segmented 3-way control (used by Vehicle Theft disposal mode) */
+  .seg-ctrl{display:flex;gap:3px;margin-top:6px}
+  .seg-btn{flex:1;font-size:10px;font-weight:600;padding:3px 0;background:#080c18;border:1px solid #1e2d4a;color:#4a607a;border-radius:4px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
+  .seg-btn:hover{color:#8899aa;border-color:#2a3f5a}
+  .seg-btn.seg-active{background:#1a2d4d;color:#5b9bd5;border-color:#2a4d7a}
+  /* Loot category checkboxes */
+  .loot-cat-lbl{display:flex;align-items:center;gap:3px;font-size:10px;color:#cdd9e5;cursor:pointer;padding:2px 6px;border:1px solid #1e2d4a;border-radius:4px;background:#080c18;user-select:none;transition:border-color .15s,background .15s}
+  .loot-cat-lbl input{accent-color:#4caf6e;width:11px;height:11px;cursor:pointer}
+  .loot-cat-lbl:has(input:checked){border-color:#2a4d7a;background:#0d1a2e;color:#5b9bd5}
+
+  /* Log */
+  #log-wrap{background:#060b14;border-top:1px solid #1e2d4a}
+  #log-hdr{padding:5px 10px;font-size:10px;color:#4a607a;border-bottom:1px solid #0d1526;display:flex;justify-content:space-between;align-items:center}
+  #clear-log,#copy-log{cursor:pointer;color:#2a3f5a;font-size:10px;background:none;border:none;padding:0}
+  #clear-log:hover,#copy-log:hover{color:#8899aa}
+  #log{height:110px;overflow-y:auto;padding:5px 10px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent}
+  .ll{font-size:11px;line-height:1.4;color:#8899aa;font-family:monospace;white-space:pre-wrap;word-break:break-all}
+  .ll.good{color:#4caf6e}.ll.warn{color:#c8962a}.ll.err{color:#c84a4a}.ll.info{color:#4a8fc8}
+  </style>
+  <div id="panel">
+    <div id="titlebar">
+      <span id="title">gn mod</span>
+      <div id="tbright">
+        <button class="tbtn" id="btn-pause">&#9646;&#9646;</button>
+        <button class="tbtn" id="btn-min">&#8211;</button>
+        <button class="tbtn" id="btn-close">&#x2715;</button>
+      </div>
+    </div>
+
+    <div id="acct-buf">
+      <span id="acct-buf-label">account buffer</span>
+      <span id="acct-buf-cd"></span>
+    </div>
+
+    <div id="tabs">
+      <button class="tab active" data-tab="general">general</button>
+      <button class="tab" data-tab="crime">crime</button>
+      <button class="tab" data-tab="prison">prison</button>
+      <button class="tab" data-tab="fraud">fraud</button>
+      <button class="tab" data-tab="loot">loot</button>
+      <button class="tab" data-tab="missions">missions</button>
+      <button class="tab" data-tab="market">market</button>
+      <button class="tab" data-tab="trading">trading</button>
+      <button class="tab" data-tab="casino">casino</button>
+    </div>
+
+    <div id="body">
+
+      <!-- ── GENERAL TAB ── -->
+      <div class="tab-content active" id="tab-general">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Auto-Deposit</span>
+            <div class="feat-right">
+              <span class="timer" id="depo-timer"></span>
+              <span class="status" id="depo-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="depo-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">dumps cash to bank every 10m</div>
+          <div style="margin-top:6px">
+            <button class="miss-action-btn fulfill" id="depo-now-btn">deposit now</button>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Bullets</span>
+            <div class="feat-right">
+              <span class="timer" id="bull-timer"></span>
+              <span class="status" id="bull-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="bull-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">buys all stock, waits for hourly restock</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🎰 Scratch &amp; Win</span>
+            <div class="feat-right">
+              <span class="timer" id="scra-timer"></span>
+              <span class="status" id="scra-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="scra-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">claims all cards, waits for midnight refill</div>
+        </div>
+      </div>
+
+      <!-- ── CRIME TAB ── -->
+      <div class="tab-content" id="tab-crime">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Small Crimes</span>
+            <div class="feat-right">
+              <span class="timer" id="crim-timer"></span>
+              <span class="status" id="crim-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="crim-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">highest unlocked crime, loops</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🔐 Safe Cracker</span>
+            <div class="feat-right">
+              <span class="timer" id="safe-timer"></span>
+              <span class="status" id="safe-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="safe-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">binary search, handles cooldowns</div>
+          <div class="feat-row" style="margin-top:6px">
+            <span class="feat-name" style="font-size:10px;color:#4a607a">🔗 Sync</span>
+            <div class="feat-right">
+              <span class="status" id="sync-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="sync-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <input id="sync-url" type="text" placeholder="https://your-replit-url.replit.dev" style="margin-top:5px;width:100%;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#8899aa;font-size:10px;padding:4px 7px;outline:none" />
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🐎 Horses</span>
+            <div class="feat-right">
+              <span class="timer" id="hors-timer"></span>
+              <span class="status" id="hors-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="hors-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">3-horse races, max bet on top 2 odds</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Extortion</span>
+            <div class="feat-right">
+              <span class="timer" id="exto-timer"></span>
+              <span class="status" id="exto-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="exto-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">richest target, loops</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🚔 Police Chase</span>
+            <div class="feat-right">
+              <span class="timer" id="poli-timer"></span>
+              <span class="status" id="poli-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="poli-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">escapes at first step &gt;40%</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">💣 Bomb</span>
+            <div class="feat-right">
+              <span class="timer" id="bomb-timer"></span>
+              <span class="status" id="bomb-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="bomb-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">solves wire order from clues, loops</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Armed Robbery</span>
+            <div class="feat-right">
+              <span class="timer" id="rob-timer"></span>
+              <span class="status" id="rob-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">uses knife — pick robbery tier below</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;white-space:nowrap">target:</span>
+            <select id="rob-tier" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+              <option value="__auto">Auto (highest)</option>
+            </select>
+          </div>
+          <div id="rob-buy" style="display:none" class="buy-panel">
+
+            <div class="buy-panel-label">no knife — buy from BM:</div>
+            <div class="buy-btns">
+              <button class="buy-btn" data-weapon="knife">Knife</button>
+            </div>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🚗 Vehicle Theft</span>
+            <div class="feat-right">
+              <span class="timer" id="vtft-timer"></span>
+              <span class="status" id="vtft-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="vtft-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">750k+ &gt; vinny car &gt; vans &gt; viper &gt; best chance</div>
+          <div class="seg-ctrl" id="vtft-disposal">
+            <button class="seg-btn seg-active" data-mode="sell">sell</button>
+            <button class="seg-btn" data-mode="repair-scrap">repair &amp; scrap</button>
+            <button class="seg-btn" data-mode="keep">keep</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
+            <label class="toggle"><input type="checkbox" id="vtft-filter" checked><span class="slider"></span></label>
+            <span style="font-size:10px;color:#4a607a" id="vtft-filter-label">filter on — only dispose junk</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── PRISON TAB ── -->
+      <div class="tab-content" id="tab-prison">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🔓 Prison Busting</span>
+            <div class="feat-right">
+              <span class="timer" id="pris-timer"></span>
+              <span class="status" id="pris-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="pris-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">highest-chance prisoner, loops</div>
+        </div>
+      </div>
+
+      <!-- ── FRAUD TAB ── -->
+      <div class="tab-content" id="tab-fraud">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Fraud</span>
+            <div class="feat-right">
+              <span class="timer" id="frau-timer"></span>
+              <span class="status" id="frau-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="frau-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">plans to 70% then attempts, loops</div>
+        </div>
+      </div>
+
+      <!-- ── LOOT TAB ── -->
+      <div class="tab-content" id="tab-loot">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Auto-Loot</span>
+            <div class="feat-right">
+              <span class="timer" id="loot-timer"></span>
+              <span class="status" id="loot-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="loot-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">greedy pick, keeps chance &ge;70%</div>
+          <div style="margin-top:7px;font-size:10px;color:#4a607a;margin-bottom:3px">Priority categories:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px">
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-heist"> 🚛 Heist</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-vehicle"> 🚗 Vehicle Mod</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-exchange"> 🔧 Exchange</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-weapon"> 🔫 Weapon</label>
+            <label class="loot-cat-lbl"><input type="checkbox" id="lcat-valuable"> 💎 Valuable</label>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:6px">
+            <label class="toggle"><input type="checkbox" id="loot-search-tog"><span class="slider"></span></label>
+            <span style="font-size:10px;color:#cdd9e5" id="loot-search-lbl">search mode: off</span>
+          </div>
+          <div style="font-size:10px;color:#4a607a;margin-top:3px" id="loot-search-desc">when on: only steal priority items if available; otherwise act normal</div>
+        </div>
+      </div>
+
+      <!-- ── TRADING TAB ── -->
+      <div class="tab-content" id="tab-trading">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🔍 Garage Viewer</span>
+            <button class="miss-refresh-btn" id="gview-refresh">&#8635; Refresh</button>
+          </div>
+          <div class="feat-desc">browse &amp; search cars in your garage</div>
+          <input type="text" id="gview-search" placeholder="search vehicles…" style="margin-top:6px;width:100%;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:11px;padding:4px 7px;border-radius:4px;outline:none;" />
+          <div id="gview-list" style="margin-top:5px;max-height:140px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1e2d4a transparent;display:flex;flex-direction:column;gap:2px">
+            <div style="font-size:10px;color:#4a607a;padding:2px">press refresh to load</div>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🚗 Garage Tracker</span>
+            <div class="feat-right">
+              <span class="timer" id="gtrk-timer"></span>
+              <span class="status" id="gtrk-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="gtrk-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">updates profile with garage car counts when cars are gained or lost</div>
+        </div>
+      </div>
+
+      <!-- ── MARKET TAB ── -->
+      <div class="tab-content" id="tab-market">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">BM Exchange</span>
+            <div class="feat-right">
+              <span class="timer" id="exch-timer"></span>
+              <span class="status" id="exch-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="exch-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">all exchange deals, checks every 30s</div>
+        </div>
+      </div>
+
+      <!-- ── CASINO TAB ── -->
+      <div class="tab-content" id="tab-casino">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🎰 Slots Bot</span>
+            <div class="feat-right">
+              <span class="timer" id="slot-timer"></span>
+              <span class="status" id="slot-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="slot-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">random delays to avoid detection</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Bet $</span>
+              <select id="slot-amount" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="">loading…</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Delay (s)</span>
+              <input id="slot-min" type="number" min="1" step="1" value="2" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+              <span style="font-size:10px;color:#4a607a">–</span>
+              <input id="slot-max" type="number" min="1" step="1" value="6" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div id="slot-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🎲 Roulette Bot</span>
+            <div class="feat-right">
+              <span class="timer" id="roul-timer"></span>
+              <span class="status" id="roul-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="roul-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">auto-bets with configurable strategy; withdraws from bank as needed</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Strategy</span>
+              <select id="roul-strategy" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="flat">Flat (same bet)</option>
+                <option value="martingale">Martingale (double loss)</option>
+                <option value="dalembert">D'Alembert (+1/-1 unit)</option>
+                <option value="trio">Trio Spread (3×⅓ rotating numbers)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Bet on</span>
+              <select id="roul-target" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+                <option value="red">Red</option>
+                <option value="black">Black</option>
+                <option value="odd">Odd</option>
+                <option value="even">Even</option>
+                <option value="low">Low (1–18)</option>
+                <option value="high">High (19–36)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Base bet $</span>
+              <input id="roul-base" type="number" min="100" step="100" value="1000" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Stop profit</span>
+              <input id="roul-stop-profit" type="number" min="0" step="1000" value="50000" placeholder="0 = off" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Stop loss</span>
+              <input id="roul-stop-loss" type="number" min="0" step="1000" value="20000" placeholder="0 = off" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
+            </div>
+            <div id="roul-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── MISSIONS TAB ── -->
+      <div class="tab-content" id="tab-missions">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Missions</span>
+            <div class="feat-right">
+              <button class="miss-refresh-btn" id="miss-refresh">&#8635; Refresh</button>
+            </div>
+          </div>
+          <div class="feat-desc">start or fulfill missions</div>
+        </div>
+        <div id="miss-list"><div style="font-size:10px;color:#4a607a;padding:4px 2px">press refresh to load</div></div>
+      </div>
+
+    </div><!-- #body -->
+
+    <div id="log-wrap">
+      <div id="log-hdr">
+        <span>log</span>
+        <div style="display:flex;gap:8px">
+          <button id="copy-log">copy</button>
+          <button id="clear-log">clear</button>
+        </div>
+      </div>
+      <div id="log"></div>
+    </div>
+  </div>`;
+
+  const body$     = shadow.getElementById('body');
+  const titlebar  = shadow.getElementById('titlebar');
+  const logEl     = shadow.getElementById('log');
+
+  function ref(id) { return shadow.getElementById(id); }
+
+  const safeStat  = ref('safe-stat'),  safeTimer = ref('safe-timer'),  safeTog  = ref('safe-tog');
+  const horsStat  = ref('hors-stat'),  horsTimer = ref('hors-timer'),  horsTog  = ref('hors-tog');
+  const crimStat  = ref('crim-stat'),  crimTimer = ref('crim-timer'),  crimTog  = ref('crim-tog');
+  const bullStat  = ref('bull-stat'),  bullTimer = ref('bull-timer'),  bullTog  = ref('bull-tog');
+  const bombStat  = ref('bomb-stat'),  bombTimer = ref('bomb-timer'),  bombTog  = ref('bomb-tog');
+  const extoStat  = ref('exto-stat'),  extoTimer = ref('exto-timer'),  extoTog  = ref('exto-tog');
+  const poliStat  = ref('poli-stat'),  poliTimer = ref('poli-timer'),  poliTog  = ref('poli-tog');
+  const depoStat  = ref('depo-stat'),  depoTimer = ref('depo-timer'),  depoTog  = ref('depo-tog');
+  const scraStat  = ref('scra-stat'),  scraTimer = ref('scra-timer'),  scraTog  = ref('scra-tog');
+  const prisStat  = ref('pris-stat'),  prisTimer = ref('pris-timer'),  prisTog  = ref('pris-tog');
+  const frauStat  = ref('frau-stat'),  frauTimer = ref('frau-timer'),  frauTog  = ref('frau-tog');
+  const lootStat  = ref('loot-stat'),  lootTimer = ref('loot-timer'),  lootTog  = ref('loot-tog');
+  const robStat   = ref('rob-stat'),   robTimer  = ref('rob-timer'),   robTog   = ref('rob-tog');
+  const robTierSel = ref('rob-tier');
+  let _robTiersPopulated = false;
+  robTierSel.addEventListener('change', () => { _robTiersPopulated && (robTierSel._userPicked = true); });
+  const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
+  // Disposal mode for low-value stolen cars: 'sell' | 'repair-scrap' | 'keep'
+  let vtftMode = 'sell';
+  ref('vtft-disposal').querySelectorAll('.seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vtftMode = btn.dataset.mode;
+      ref('vtft-disposal').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('seg-active', b === btn));
+    });
+  });
+  // When filter is ON (default): only dispose junk cars (< 750k, not van/Viper/Vinny).
+  // When filter is OFF: apply the disposal mode to every stolen car.
+  let vtftFilter = true;
+  ref('vtft-filter').addEventListener('change', e => {
+    vtftFilter = e.target.checked;
+    ref('vtft-filter-label').textContent = vtftFilter
+      ? 'filter on — only dispose junk'
+      : 'filter off — dispose all stolen';
+  });
+  // Loot search mode label
+  ref('loot-search-tog').addEventListener('change', e => {
+    ref('loot-search-lbl').textContent = e.target.checked ? 'search mode: on' : 'search mode: off';
+  });
+
+  const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
+  const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
+  const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
+  const missList  = ref('miss-list');
+  const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
+  const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
+
+  // ── Garage Viewer ──────────────────────────────────────────────────────────
+  let _gviewVehicles = [];
+  function renderGview() {
+    const list = ref('gview-list');
+    const q = (ref('gview-search')?.value ?? '').trim().toLowerCase();
+    const filtered = q ? _gviewVehicles.filter(v => v.name.toLowerCase().includes(q)) : _gviewVehicles;
+    if (!filtered.length) {
+      list.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:2px">' + (q ? 'no match' : 'garage is empty') + '</div>';
+      return;
+    }
+    const counts = {};
+    for (const v of filtered) counts[v.name] = (counts[v.name] ?? 0) + 1;
+    list.innerHTML = Object.entries(counts)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, n]) =>
+        `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-family:monospace;color:#cdd9e5;padding:2px 5px;background:#060b14;border-radius:3px;">` +
+        `<span>${name}</span>` +
+        (n > 1 ? `<span style="color:#4a8fc8;font-weight:600">×${n}</span>` : '') +
+        `</div>`)
+      .join('');
+  }
+  ref('gview-search').addEventListener('input', renderGview);
+  ref('gview-refresh').addEventListener('click', async () => {
+    const btn  = ref('gview-refresh');
+    const list = ref('gview-list');
+    btn.disabled = true; btn.textContent = '⟳ Loading…';
+    list.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:2px">loading…</div>';
+    const r = await GET('garage');
+    btn.disabled = false; btn.textContent = '⟳ Refresh';
+    if (r.type === 'error') {
+      list.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:2px">ERR: ${r.context?.message ?? 'failed'}</div>`;
+      return;
+    }
+    _gviewVehicles = (r.payload?.vehicles ?? r.payload ?? []).map(v => ({
+      name: (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim(),
+      value: v.value ?? v.price ?? 0,
+    }));
+    log(`Garage Viewer: ${_gviewVehicles.length} vehicle(s) loaded`, 'info');
+    renderGview();
+  });
+
+  shadow.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      shadow.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      shadow.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      ref('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  ref('clear-log').onclick = () => { logEl.innerHTML = ''; };
+  ref('copy-log').onclick  = () => {
+    const text = [...logEl.querySelectorAll('.ll')].map(el => el.textContent).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = ref('copy-log');
+      btn.textContent = 'copied!'; btn.style.color = '#4caf6e';
+      setTimeout(() => { btn.textContent = 'copy'; btn.style.color = ''; }, 1500);
+    });
+  };
+  ref('btn-close').onclick = () => host.remove();
+  let minimised = false;
+  ref('btn-min').onclick = () => {
+    minimised = !minimised;
+    body$.classList.toggle('collapsed', minimised);
+    ref('log-wrap').style.display = minimised ? 'none' : '';
+    ref('tabs').style.display = minimised ? 'none' : '';
+    ref('btn-min').textContent = minimised ? '+' : '\u2013';
+  };
+
+  function log(msg, cls = '') {
+    const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    const el = document.createElement('div');
+    el.className = 'll' + (cls ? ' ' + cls : '');
+    el.textContent = `[${t}] ${msg}`;
+    logEl.appendChild(el);
+    logEl.scrollTop = logEl.scrollHeight;
+    while (logEl.children.length > 200) logEl.firstChild.remove();
+  }
+
+  function setStat(el, s) {
+    el.textContent = s;
+    el.className = 'status' + (s === 'RUNNING' ? ' running' : s === 'WAITING' ? ' waiting' : s === 'ERROR' ? ' error' : '');
+  }
+
+  // Track active countdown per element so starting a new one always cancels the old one.
+  const _cdCleanups = new WeakMap();
+  const _cdEnds     = new WeakMap(); // tracks end timestamp for lowest-timer-wins logic
+  function startCountdown(timerEl, ms) {
+    const now = Date.now();
+    const newEnd = now + ms;
+    // Lowest-timer-wins: if there is already a shorter countdown running, keep it
+    const existingEnd = _cdEnds.get(timerEl);
+    if (existingEnd && existingEnd > now && existingEnd < newEnd) {
+      return _cdCleanups.get(timerEl) ?? (() => {});
+    }
+
+    // Cancel any existing countdown and start the new (shorter) one
+    const prev = _cdCleanups.get(timerEl);
+    if (prev) prev();
+
+    const end = newEnd;
+    timerEl.classList.add('active');
+    function fmt(remaining) {
+      const s = Math.max(0, Math.ceil(remaining / 1000));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = String(s % 60).padStart(2, '0');
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${sec}`;
+      return `${m}:${sec}`;
+    }
+    timerEl.textContent = fmt(ms);
+    const iv = setInterval(() => {
+      const left = end - Date.now();
+      timerEl.textContent = fmt(left);
+      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); }
+    }, 500);
+    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); };
+    _cdCleanups.set(timerEl, cancel);
+    _cdEnds.set(timerEl, end);
+    return cancel;
+  }
+
+  let _acctBufCleanup = null;
+  function showAccountBuffer(ms) {
+    if (_acctBufCleanup) { _acctBufCleanup(); _acctBufCleanup = null; }
+    const bar = ref('acct-buf');
+    const cdEl = ref('acct-buf-cd');
+    bar.classList.add('visible');
+    const end = Date.now() + ms;
+    function fmtBuf(rem) {
+      const s = Math.max(0, Math.ceil(rem / 1000));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      return m > 0 ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+    }
+    cdEl.textContent = fmtBuf(ms);
+    const iv = setInterval(() => {
+      const left = end - Date.now();
+      cdEl.textContent = fmtBuf(left);
+      if (left <= 0) { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; _acctBufCleanup = null; }
+    }, 500);
+    _acctBufCleanup = () => { clearInterval(iv); bar.classList.remove('visible'); cdEl.textContent = ''; };
+  }
+
+  ref('btn-pause').onclick = () => {
+    paused = !paused;
+    const btn = ref('btn-pause');
+    btn.innerHTML = paused ? '&#9654;' : '&#9646;&#9646;';
+    btn.classList.toggle('paused', paused);
+    log(paused ? '\u23f8 Paused — toggles preserved, no server calls until resumed' : '\u25b6 Resumed', 'warn');
+  };
+
+  let drag = false, ox = 0, oy = 0;
+  titlebar.addEventListener('mousedown', e => {
+    drag = true;
+    const r = host.getBoundingClientRect();
+    ox = e.clientX - r.left; oy = e.clientY - r.top;
+  });
+  document.addEventListener('mousemove', e => {
+    if (!drag) return;
+    host.style.right = 'auto';
+    host.style.left  = (e.clientX - ox) + 'px';
+    host.style.top   = Math.max(0, e.clientY - oy) + 'px';  // clamp to top of viewport
+  });
+  document.addEventListener('mouseup', () => { drag = false; });
+  document.addEventListener('keydown', e => {
+    if (e.key === '`') host.style.display = host.style.display === 'none' ? '' : 'none';
+  });
+
+  const stop = {
+    safe: false, hors: false, crim: false, bull: false, bomb: false,
+    exto: false, poli: false, depo: false, scra: false,
+    pris: false, frau: false, loot: false, rob: false,
+    vtft: false, exch: false, roul: false, slot: false,
+  };
+  let paused = false;
+  let _inPrisonHold = false; // true while serving a prison sentence — freezes the request queue
+
+  // Shared safe search bounds — written by runSafe(), read/written by the sync module
+  const safeRange = { id: null, lo: 0, hi: 9999 };
+  let _syncWs = null;
+  function syncBroadcast(msg) {
+    if (_syncWs && _syncWs.readyState === WebSocket.OPEN) {
+      try { _syncWs.send(JSON.stringify(msg)); } catch (e) {}
+    }
+  }
+
+  // probe with a huge amount — server replies "you only have $X", parse that, deposit it
+  async function doDeposit() {
+    const PROBE = 999999999999;
+    const probe = await POST('bank/deposit', { amount: PROBE });
+    if (probe.type !== 'error') {
+      // Somehow succeeded (balance >= probe, unlikely) — log it
+      const deposited = probe.payload?.amount ?? PROBE;
+      log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+      return 'ok';
+    }
+    const msg = probe.context?.message ?? '';
+    // Cooldown / prison checks
+    const wait = parseWait(msg);
+    if (wait !== null) return { cooldown: Math.max(wait, 2000) };
+    if (isPrisonError(msg)) return 'prison';
+    // Parse actual balance from error — "you only have $1,234" or similar
+    const match = msg.match(/[\d,]+/g);
+    const cash = match ? Number(match[match.length - 1].replace(/,/g, '')) : 0;
+    if (!cash || cash <= 0) {
+      // No numbers found — might genuinely be broke, or unexpected error
+      log('Deposit probe: ' + (msg || 'no cash / unexpected error'), 'warn');
+      return 'empty';
+    }
+    log(`Probe says balance $${cash.toLocaleString()} — depositing...`);
+    const res = await POST('bank/deposit', { amount: cash });
+    if (res.type === 'error') {
+      const m2 = res.context?.message ?? '';
+      const w2 = parseWait(m2);
+      if (w2 !== null) return { cooldown: Math.max(w2, 2000) };
+      log('Deposit ERR: ' + (m2 || 'failed'), 'err');
+      return 'err';
+    }
+    const deposited = res.payload?.amount ?? cash;
+    log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+    return 'ok';
+  }
+
+  async function runDeposit() {
+    log('Auto-Deposit started', 'info');
+    while (!stop.depo) {
+      setStat(depoStat, 'RUNNING');
+      const result = await doDeposit();
+      if (result === 'ok' || result === 'empty') {
+        setStat(depoStat, 'WAITING');
+        const cancel = startCountdown(depoTimer, 600_000);
+        await sleep(600_000); cancel();
+        if (!stop.depo) setStat(depoStat, 'RUNNING');
+      } else if (result === 'prison') {
+        await waitOutPrison(depoStat, depoTimer);
+      } else if (result?.cooldown) {
+        setStat(depoStat, 'WAITING');
+        log(`Cooldown ${Math.ceil(result.cooldown / 1000)}s`, 'warn');
+        const cancel = startCountdown(depoTimer, result.cooldown); await sleep(result.cooldown); cancel();
+      } else {
+        // hard error
+        depoTog.checked = false; setStat(depoStat, 'ERROR'); return;
+      }
+    }
+    log('Auto-Deposit stopped', 'info');
+    setStat(depoStat, 'OFF');
+  }
+
+  // safeRange is a shared object so the sync module can read/write bounds in real time.
+  // lo/hi survive re-fetches for the same safe_id — server range expiry never widens our progress.
+  async function runSafe() {
+    log('Safe Cracker started', 'info');
+    safeRange.id = null; safeRange.lo = 0; safeRange.hi = 9999;
+    let n = 0, use70 = true;
+    const nullGuesses = new Set(); // persists across cooldown re-fetches; cleared only on new safe
+
+    while (!stop.safe) {
+      log('Fetching safe...');
+      const init = await GET('safe');
+      if (init.type === 'error') {
+        const initMsg = init.context?.message ?? '';
+        if (isPrisonError(initMsg)) { await waitOutPrison(safeStat, safeTimer); continue; }
+        log('ERR: ' + initMsg, 'err'); break;
+      }
+
+      const { safe_id, holding, range, last_attempts = [] } = init.payload;
+
+      if (safe_id !== safeRange.id) {
+        // New safe — reset search bounds from server range + history
+        safeRange.id = safe_id;
+        safeRange.lo = range?.[0] ?? 0;
+        safeRange.hi = range?.[1] ?? 9999;
+        nullGuesses.clear();
+        for (const a of last_attempts) {
+          const g = Number(a.guess);
+          if (a.clue === 'up'   && g + 1 > safeRange.lo) safeRange.lo = g + 1;
+          if (a.clue === 'down' && g - 1 < safeRange.hi) safeRange.hi = g - 1;
+        }
+        n = 0;
+        use70 = true;
+        syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+        log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${safeRange.lo}-${safeRange.hi}`, 'info');
+      } else {
+        // Same safe — only NARROW our bounds from server range, never widen
+        if (range) { safeRange.lo = Math.max(safeRange.lo, range[0]); safeRange.hi = Math.min(safeRange.hi, range[1]); }
+        log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${safeRange.lo}-${safeRange.hi}`, 'info');
+      }
+
+      while (safeRange.lo <= safeRange.hi && !stop.safe) {
+        // In final ranges (≤500), use 70/30 split for a riskier but potentially faster finish.
+        // use70 toggles to 50/50 on a null clue, then back to 70/30 — resets to 70/30 on any real clue.
+        const rangeSize = safeRange.hi - safeRange.lo + 1;
+        let guess;
+        if (rangeSize <= 500) {
+          guess = safeRange.lo + Math.floor((safeRange.hi - safeRange.lo) * (use70 ? 0.7 : 0.5));
+          log(`  [${use70 ? '70/30' : '50/50'}] range=${rangeSize}`);
+        } else {
+          guess = Math.floor((safeRange.lo + safeRange.hi) / 2);
+        }
+        if (nullGuesses.has(guess)) {
+          let found = false;
+          for (let d = 1; d <= safeRange.hi - safeRange.lo; d++) {
+            if (guess - d >= safeRange.lo && !nullGuesses.has(guess - d)) { guess = guess - d; found = true; break; }
+            if (guess + d <= safeRange.hi && !nullGuesses.has(guess + d)) { guess = guess + d; found = true; break; }
+          }
+          if (!found) { log('All guesses in range gave null clue — re-fetching safe', 'warn'); break; }
+        }
+        n++;
+        log(`[${n}] -> ${guess}`);
+        const res = await POST('safe', { safe_id, guess: String(guess).padStart(4, '0') });
+
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          if (res.context?.code === 'safe_cracked') { log('Someone cracked it — fetching next safe', 'warn'); safeRange.id = null; break; }
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(safeStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch safe then retry`, 'warn');
+            const cancel = startCountdown(safeTimer, ms); await sleep(ms); cancel();
+            setStat(safeStat, 'RUNNING');
+            // Re-fetch so we get updated holding/state, but preserve lo/hi for same safe_id
+            break;
+          }
+          if (isPrisonError(msg)) { await waitOutPrison(safeStat, safeTimer); n--; continue; }
+          if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(safeStat, 'WAITING'); const cancel = startCountdown(safeTimer, 10000); await sleep(10000); cancel(); setStat(safeStat, 'RUNNING'); continue; }
+          log('ERR: ' + msg, 'err'); safeTog.checked = false; setStat(safeStat, 'ERROR'); return;
+        }
+
+        const att = res.payload?.attempt ?? {};
+        const rng = res.payload?.range;
+        // Only let the server range NARROW our bounds
+        if (rng) { safeRange.lo = Math.max(safeRange.lo, rng[0]); safeRange.hi = Math.min(safeRange.hi, rng[1]); }
+
+        if (att.success) {
+          log(`CRACKED! ${guess} | $${holding?.toLocaleString()}`, 'good');
+          safeRange.id = null; // force fresh start for next safe
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+          if (holding > 0) {
+            const dRes = await POST('bank/deposit', { amount: holding });
+            if (dRes.type === 'error') log(`Deposit failed: ${dRes.context?.message ?? 'unknown'}`, 'warn');
+            else log(`Deposited $${holding?.toLocaleString()} to bank`, 'good');
+          }
+          break;
+        }
+        if (att.clue === 'up') {
+          safeRange.lo = Math.max(safeRange.lo, guess + 1);
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+          log(`  ^ higher (${safeRange.lo}-${safeRange.hi})`); use70 = true;
+        } else if (att.clue === 'down') {
+          safeRange.hi = Math.min(safeRange.hi, guess - 1);
+          syncBroadcast({ type: 'safe_range', safe_id, lo: safeRange.lo, hi: safeRange.hi });
+          log(`  v lower  (${safeRange.lo}-${safeRange.hi})`); use70 = true;
+        } else {
+          // clue:null, success:false — toggle 70↔50 so we go 70/30 → 50/50 → 70/30 on repeated nulls.
+          // Any real directional clue resets back to 70/30.
+          log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — noted, trying adjacent`, 'warn');
+          nullGuesses.add(guess);
+          use70 = !use70;
+        }
+        await sleep(400);
+      }
+
+      if (!stop.safe) await sleep(1000);
+    }
+    log('Safe Cracker stopped', 'info');
+    setStat(safeStat, 'OFF');
+  }
+
+  async function runHorses() {
+    log('Horse Auto-Bet started', 'info');
+    const checked = new Set();
+    while (!stop.hors) {
+      const list = await GET('horseracing');
+      if (list.type === 'error') {
+        const listMsg = list.context?.message ?? '';
+        if (isPrisonError(listMsg)) { await waitOutPrison(horsStat, horsTimer); continue; }
+        log('ERR: ' + listMsg, 'err'); break;
+      }
+      const targets = (list.payload?.races?.items ?? []).filter(r => r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id));
+      if (!targets.length) {
+        log('No new 3-horse races — retry in 10m');
+        setStat(horsStat, 'WAITING');
+        const cancel = startCountdown(horsTimer, 600000);
+        await sleep(600000); cancel();
+        setStat(horsStat, 'RUNNING'); continue;
+      }
+      for (const race of targets) {
+        if (stop.hors) break;
+        checked.add(race.id);
+        log(`Race #${race.id} (3 horses)...`, 'info');
+        const detail = await GET(`horseracing/${race.id}`);
+        if (detail.type === 'error') { log('  ! ' + detail.context?.message, 'warn'); continue; }
+        const rd = detail.payload?.race, amounts = detail.payload?.bet_amounts?.money ?? [], curBets = detail.payload?.current_bets ?? {};
+        const maxBet = amounts[amounts.length - 1];
+        if (!rd || !maxBet || rd.state !== 'scheduled') { log('  Skipped — not ready', 'warn'); continue; }
+        const picks = [...rd.horses].sort((a, b) => b.odds_decimal - a.odds_decimal).slice(0, 2);
+        log(`  $${maxBet.toLocaleString()} on: ${picks.map(h => `${h.name}(${h.odds_decimal}x)`).join(', ')}`);
+        for (const horse of picks) {
+          if (stop.hors) break;
+          if (curBets[horse.number]) { log(`  Already bet on ${horse.name}`, 'warn'); continue; }
+          const wRes = await POST('bank/withdraw', { amount: maxBet });
+          if (wRes.type === 'error') { log(`  ERR (withdraw): ${wRes.context?.message ?? 'failed'}`, 'err'); continue; }
+          log(`  Withdrew $${maxBet.toLocaleString()} for ${horse.name}`);
+          const res = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
+          if (res.success) { log(`  OK: ${horse.name}`, 'good'); }
+          else {
+            const msg = res.error?.message ?? res.context?.message ?? '?';
+            const wait = parseWait(msg);
+            if (wait !== null) {
+              const ms = Math.max(wait, 2000);
+              setStat(horsStat, 'WAITING');
+              log(`  Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+              const cancel = startCountdown(horsTimer, ms); await sleep(ms); cancel();
+              setStat(horsStat, 'RUNNING');
+              const r2 = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
+              log(r2.success ? `  OK: ${horse.name}` : `  ERR: ${r2.error?.message ?? r2.context?.message}`, r2.success ? 'good' : 'err');
+            } else { log(`  ERR: ${msg}`, 'err'); }
+          }
+          await sleep(600);
+        }
+      }
+      if (!stop.hors) await sleep(600000);
+    }
+    log('Horse Auto-Bet stopped', 'info');
+    setStat(horsStat, 'OFF');
+  }
+
+  async function runCrimes() {
+    log('Small Crimes started', 'info');
+    while (!stop.crim) {
+      const data = await GET('small');
+      if (data.type === 'error') {
+        const dataMsg = data.context?.message ?? '';
+        if (isPrisonError(dataMsg)) { await waitOutPrison(crimStat, crimTimer); continue; }
+        log('ERR: ' + dataMsg, 'err'); break;
+      }
+      const tasks = data.payload;
+      if (!Array.isArray(tasks)) { log('ERR: unexpected /small response', 'err'); break; }
+      let idx = -1;
+      for (let i = tasks.length - 1; i >= 0; i--) {
+        if (!tasks[i].locked) { idx = i; break; }
+      }
+      if (idx === -1) { log('No unlocked crimes found', 'warn'); break; }
+      const task = tasks[idx];
+      log(`Attempting: ${task.name} (${task.chance}%)`, 'info');
+      const res = await POST('small', { task_index: idx });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(crimStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(crimTimer, ms); await sleep(ms); cancel();
+          setStat(crimStat, 'RUNNING');
+        } else {
+          if (isPrisonError(msg)) { await waitOutPrison(crimStat, crimTimer); continue; }
+          if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(crimStat, 'WAITING'); const cancel = startCountdown(crimTimer, 10000); await sleep(10000); cancel(); setStat(crimStat, 'RUNNING'); continue; }
+          log('ERR: ' + msg, 'err'); crimTog.checked = false; setStat(crimStat, 'ERROR'); return;
+        }
+      } else {
+        const chanceNow = res.payload?.chance_now ?? task.chance;
+        log(`${task.name} → ${chanceNow}%`, 'good');
+        await sleep(500);
+      }
+    }
+    log('Small Crimes stopped', 'info');
+    setStat(crimStat, 'OFF');
+  }
+
+  async function runBullets() {
+    log('Bullets Auto-Buy started', 'info');
+    function msUntilNextHour() {
+      const now = new Date();
+      return ((60 - now.getMinutes()) * 60 - now.getSeconds()) * 1000 + 3000;
+    }
+    while (!stop.bull) {
+      const info = await GET('bullets');
+      if (info.type === 'error') {
+        const bullMsg = info.context?.message ?? '';
+        if (isPrisonError(bullMsg)) { await waitOutPrison(bullStat, bullTimer); continue; }
+        log('ERR: ' + (bullMsg || 'failed to load store'), 'err');
+        bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+      }
+      const { stock, price } = info.payload?.purchase ?? {};
+      if (stock == null || price == null) { log('ERR: unexpected bullet store response', 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return; }
+      // bulks = number of "buy 300 at once" perk charges from the player's inventory.
+      // The bullets API sometimes reports 300 even when the perk is absent (spoofed),
+      // so we check payload.bulks directly rather than hardcoding 300.
+      let bulksLeft = info.payload?.bulks ?? 0;
+      if (stock <= 0) {
+        const ms = msUntilNextHour();
+        log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'warn');
+        setStat(bullStat, 'WAITING');
+        const _bullTok = makeWakeToken();
+        addWake('bull', _bullTok.wake);
+        const cancel = startCountdown(bullTimer, ms);
+        try { await sleepOrWake(ms, _bullTok); } finally { cancel(); removeWake('bull', _bullTok.wake); }
+        setStat(bullStat, 'RUNNING'); continue;
+      }
+      let remaining = stock;
+      let moneyRetries = 0;
+      const MONEY_RETRY_MAX = 2;
+      const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
+      while (remaining > 0 && !stop.bull) {
+        // Use 300-per-batch only when we have bulk-purchase perk charges left;
+        // without the perk the API caps each purchase at 100.
+        const batchMax = bulksLeft > 0 ? 300 : 100;
+        const buyQty   = Math.min(batchMax, remaining);
+        const totalCost = buyQty * price;
+        log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
+        const wRes = await POST('bank/withdraw', { amount: totalCost });
+        if (wRes.type === 'error') {
+          const wMsg = wRes.context?.message ?? 'withdrawal failed';
+          if (isPrisonError(wMsg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
+          if (isMoneyError(wMsg)) {
+            if (moneyRetries >= MONEY_RETRY_MAX) {
+              log(`Still not enough funds after ${MONEY_RETRY_MAX} deposit attempts — waiting 2m`, 'warn');
+              setStat(bullStat, 'WAITING');
+              const cancel = startCountdown(bullTimer, MONEY_RETRY_WAIT); await sleep(MONEY_RETRY_WAIT); cancel();
+              setStat(bullStat, 'RUNNING'); moneyRetries = 0; break;
+            }
+            log('Not enough cash — depositing to bank then retrying...', 'warn');
+            await doDeposit(); moneyRetries++;
+            continue; // retry this batch: withdraw → buy
+          }
+          log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+        }
+        moneyRetries = 0; // successful withdraw resets the counter
+        log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
+        const bRes = await POST('bullets', { amount: buyQty });
+        if (bRes.type === 'error' || bRes.success === false) {
+          const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait * 1000, 2000);
+            setStat(bullStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(bullTimer, ms); await sleep(ms); cancel();
+            setStat(bullStat, 'RUNNING'); break;
+          }
+          if (bRes.context?.code === 'bullets_purchase_stock' || bRes.error?.code === 'bullets_purchase_stock') {
+            log('Stock ran out mid-purchase — waiting for restock', 'warn'); remaining = 0; break;
+          }
+          if (isPrisonError(msg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
+          if (isMoneyError(msg)) {
+            if (moneyRetries >= MONEY_RETRY_MAX) {
+              log(`Still not enough funds after ${MONEY_RETRY_MAX} deposit attempts — waiting 2m`, 'warn');
+              setStat(bullStat, 'WAITING');
+              const cancel = startCountdown(bullTimer, MONEY_RETRY_WAIT); await sleep(MONEY_RETRY_WAIT); cancel();
+              setStat(bullStat, 'RUNNING'); moneyRetries = 0; break;
+            }
+            log('Not enough cash to buy bullets — depositing then retrying...', 'warn');
+            await doDeposit(); moneyRetries++;
+            continue; // retry: withdraw → buy
+          }
+          log('ERR (buy): ' + msg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
+        }
+        moneyRetries = 0;
+        remaining = bRes.payload?.stock ?? 0;
+        // If a bulk-perk charge was consumed, reflect that locally so the next
+        // iteration knows whether another 300-batch is still allowed.
+        if (bRes.payload?.bulk_used) bulksLeft = Math.max(0, bulksLeft - 1);
+        const batchLabel = buyQty > 100 ? ` (bulk, ${bulksLeft} left)` : '';
+        log(`Bought ${buyQty} bullets${batchLabel}! Store stock left: ${remaining.toLocaleString()}`, 'good');
+        if (remaining > 0 && !stop.bull) {
+          log('Waiting 60s before next purchase (rate limit)...', 'info');
+          setStat(bullStat, 'WAITING');
+          const cancel = startCountdown(bullTimer, 60000); await sleep(60000); cancel();
+          setStat(bullStat, 'RUNNING');
+        }
+      }
+      if (!stop.bull) {
+        const ms = msUntilNextHour();
+        log(`Next restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'info');
+        setStat(bullStat, 'WAITING');
+        const _bullTok2 = makeWakeToken();
+        addWake('bull', _bullTok2.wake);
+        const cancel = startCountdown(bullTimer, ms);
+        try { await sleepOrWake(ms, _bullTok2); } finally { cancel(); removeWake('bull', _bullTok2.wake); }
+        setStat(bullStat, 'RUNNING');
+      }
+    }
+    log('Bullets Auto-Buy stopped', 'info');
+    setStat(bullStat, 'OFF');
+  }
+
+  async function runExtortion() {
+    log('Extortion started', 'info');
+    while (!stop.exto) {
+      const data = await GET('extortion');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(extoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(extoTimer, ms); await sleep(ms); cancel();
+          setStat(extoStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(extoStat, extoTimer); continue; }
+        log('ERR: ' + (msg || 'failed to load targets'), 'err');
+        extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
+      }
+      const all = data.payload?.targets ?? [];
+      if (!all.length) {
+        log('No targets available — retry in 10s', 'warn');
+        setStat(extoStat, 'WAITING');
+        const cancel = startCountdown(extoTimer, 10000); await sleep(10000); cancel();
+        setStat(extoStat, 'RUNNING'); continue;
+      }
+      const withMoney = all.filter(t => t.money != null && t.money > 0);
+      let target;
+      if (withMoney.length) {
+        target = withMoney.reduce((best, t) => t.money > best.money ? t : best);
+        log(`Extorting ${target.username} ($${target.money.toLocaleString()})...`);
+      } else {
+        target = all[Math.floor(Math.random() * all.length)];
+        log(`Extorting ${target.username} (money hidden — random pick)...`);
+      }
+      const res = await POST('extortion', { character_id: target.id });
+      const p = res.payload ?? {};
+      if (p.success) {
+        const earned = p.money != null ? `$${p.money.toLocaleString()}` : 'some cash';
+        log(`Got ${earned} from ${target.username}`, 'good');
+      } else if (p.target) {
+        log(`${target.username} refused — waiting for list reset`, 'warn');
+      } else {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(extoStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(extoTimer, ms); await sleep(ms); cancel();
+          setStat(extoStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(extoStat, extoTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(extoStat, 'WAITING'); const cancel = startCountdown(extoTimer, 10000); await sleep(10000); cancel(); setStat(extoStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err'); extoTog.checked = false; setStat(extoStat, 'ERROR'); return;
+      }
+      await sleep(500);
+    }
+    log('Extortion stopped', 'info');
+    setStat(extoStat, 'OFF');
+  }
+
+  async function runPoliceChase() {
+    log('Police Chase started', 'info');
+    while (!stop.poli) {
+      const data = await GET('chase');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(poliStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(poliTimer, ms); await sleep(ms); cancel();
+          setStat(poliStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(poliStat, poliTimer); continue; }
+        log('ERR: ' + (msg || 'failed to load chase'), 'err');
+        poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+      }
+      const p = data.payload ?? {};
+      if (!p.reference) {
+        log('No active chase — waiting 15s', 'info');
+        setStat(poliStat, 'WAITING');
+        const cancel = startCountdown(poliTimer, 15000); await sleep(15000); cancel();
+        setStat(poliStat, 'RUNNING'); continue;
+      }
+      const chances    = p.reference.split(':').map(Number);
+      const unitsStart = p.units_start ?? chances.length;
+      const validSteps = chances.map((c, i) => ({ c, i })).filter(x => !isNaN(x.c) && x.c > 0);
+      let chosen = validSteps.find(x => x.c > 40);
+      if (!chosen) chosen = validSteps.reduce((best, x) => x.c > best.c ? x : best, validSteps[0]);
+      const step      = chosen ? chosen.i : chances.length - 1;
+      const unitsLeft = Math.max(1, unitsStart - step);
+      log(`Chase: [${chances.map(c => isNaN(c) ? '-' : c + '%').join(', ')}] — step ${step} (${chances[step]}%, units left ${unitsLeft})`);
+      const res = await POST('chase/complete', { units: unitsLeft });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(poliStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(poliTimer, ms); await sleep(ms); cancel();
+          setStat(poliStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(poliStat, poliTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR (complete): ' + msg + ' — retry in 10s', 'warn'); setStat(poliStat, 'WAITING'); const cancel = startCountdown(poliTimer, 10000); await sleep(10000); cancel(); setStat(poliStat, 'RUNNING'); continue; }
+        log('ERR (complete): ' + (msg || 'unknown'), 'err');
+        poliTog.checked = false; setStat(poliStat, 'ERROR'); return;
+      }
+      const rp = res.payload ?? {};
+      if (rp.success) log(`Escaped! +${rp.units ?? '?'} units`, 'good');
+      else log('Chase complete — ' + (rp.message ?? 'done'), 'warn');
+      await sleep(500);
+    }
+    log('Police Chase stopped', 'info');
+    setStat(poliStat, 'OFF');
+  }
+
+  const WIRES = ['blue', 'red', 'yellow', 'green'];
+  function wirePerms(arr) {
+    if (arr.length <= 1) return [arr.slice()];
+    return arr.flatMap((v, i) =>
+      wirePerms([...arr.slice(0, i), ...arr.slice(i + 1)]).map(p => [v, ...p])
+    );
+  }
+  const ORDINAL_IDX = { '1st':0,'first':0,'2nd':1,'second':1,'3rd':2,'third':2,'4th':3,'fourth':3 };
+  function parseClues(clues) {
+    const fns = [];
+    for (const raw of clues) {
+      const c = raw.toLowerCase().replace(/\.$/, '');
+      let m;
+      if      ((m = c.match(/the (\w+) wire must be cut immediately after the (\w+) wire/)))  { const [,a,b]=m; fns.push(p=>p.indexOf(a)===p.indexOf(b)+1); }
+      else if ((m = c.match(/the (\w+) wire must be cut immediately before the (\w+) wire/))) { const [,a,b]=m; fns.push(p=>p.indexOf(b)===p.indexOf(a)+1); }
+      else if ((m = c.match(/the (\w+) wire must be cut before the (\w+) wire/)))             { const [,a,b]=m; fns.push(p=>p.indexOf(a)<p.indexOf(b)); }
+      else if ((m = c.match(/the (\w+) wire must be cut after the (\w+) wire/)))              { const [,a,b]=m; fns.push(p=>p.indexOf(a)>p.indexOf(b)); }
+      else if ((m = c.match(/the (\w+) wire must be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/)))     { const [,a,ord]=m; const pos=ord==='last'?WIRES.length-1:ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)===pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else if ((m = c.match(/the (\w+) wire must not be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/))) { const [,a,ord]=m; const pos=ord==='last'?WIRES.length-1:ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)!==pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else if ((m = c.match(/the (1st|2nd|3rd|4th|first|second|third|fourth) wire is never (\w+)$/)))             { const [,ord,a]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p[pos]!==a); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else if ((m = c.match(/the (\w+) wire must be cut first/)))     { const [,a]=m; fns.push(p=>p.indexOf(a)===0); }
+      else if ((m = c.match(/the (\w+) wire must be cut last/)))      { const [,a]=m; fns.push(p=>p.indexOf(a)===WIRES.length-1); }
+      else if ((m = c.match(/the (\w+) wire must not be cut first/))) { const [,a]=m; fns.push(p=>p.indexOf(a)!==0); }
+      else if ((m = c.match(/the (\w+) wire must not be cut last/)))  { const [,a]=m; fns.push(p=>p.indexOf(a)!==WIRES.length-1); }
+      else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth) or (1st|2nd|3rd|4th|first|second|third|fourth)$/))) { const [,a,o1,o2]=m; const p1=ORDINAL_IDX[o1],p2=ORDINAL_IDX[o2]; if(p1!==undefined&&p2!==undefined) fns.push(p=>p.indexOf(a)===p1||p.indexOf(a)===p2); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else if ((m = c.match(/the (\w+) wire is never (1st|2nd|3rd|4th|first|second|third|fourth)$/)))   { const [,a,ord]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)!==pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth)$/)))  { const [,a,ord]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)===pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
+      else { log(`Unrecognized clue: "${raw}"`, 'warn'); }
+    }
+    return fns;
+  }
+  function solveBomb(clues, snipped) {
+    const constraints = parseClues(clues);
+    return wirePerms(WIRES).filter(p => {
+      if (!constraints.every(fn => fn(p))) return false;
+      const sp = snipped.map(w => p.indexOf(w));
+      const up = WIRES.filter(w => !snipped.includes(w)).map(w => p.indexOf(w));
+      return sp.every(s => up.every(u => s < u));
+    });
+  }
+  async function bombCut(wire, snippedRef, cluesRef) {
+    while (!stop.bomb) {
+      const res = await POST('bomb', { wire });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(bombStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(bombTimer, ms); await sleep(ms); cancel();
+          setStat(bombStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(bombStat, bombTimer); continue; }
+        if (/already been snipped/i.test(msg)) {
+          log(`Wire ${wire} already snipped — skipping`, 'warn');
+          if (!snippedRef.v.includes(wire)) snippedRef.v = [...snippedRef.v, wire];
+          return 'ok';
+        }
+        if (isRetryableError(msg)) {
+          log(`ERR (wire): ${msg} — retry in 10s`, 'warn');
+          setStat(bombStat, 'WAITING');
+          const cancel = startCountdown(bombTimer, 10000); await sleep(10000); cancel();
+          setStat(bombStat, 'RUNNING'); continue;
+        }
+        log('ERR (wire): ' + (msg || 'unknown'), 'err'); return 'stop';
+      }
+      const p = res.payload ?? {};
+      if (p.success === true)  { log(`DEFUSED! +$${p.money?.toLocaleString() ?? '?'}`, 'good'); return 'defused'; }
+      if (p.success === false) { log(`Wrong wire (${wire})! Bomb exploded`, 'warn'); if (p.clues?.length) cluesRef.v=p.clues; if (p.wires_snipped) snippedRef.v=p.wires_snipped; return 'exploded'; }
+      log(`Unexpected bomb response for ${wire}`, 'warn'); return 'ok';
+    }
+    return 'stop';
+  }
+  async function runBomb() {
+    log('Bomb Defusal started', 'info');
+    while (!stop.bomb) {
+      const init = await GET('bomb');
+      if (init.type === 'error') {
+        const initMsg = init.context?.message ?? '';
+        const initWait = parseWait(initMsg);
+        if (initWait !== null) {
+          const ms = Math.max(initWait, 2000);
+          setStat(bombStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(bombTimer, ms); await sleep(ms); cancel();
+          setStat(bombStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(initMsg)) { await waitOutPrison(bombStat, bombTimer); continue; }
+        log('ERR: ' + (initMsg || 'failed to load bomb'), 'err');
+        bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
+      }
+      const cluesRef   = { v: init.payload?.clues ?? [] };
+      const snippedRef = { v: init.payload?.wires_snipped ?? [] };
+      if (!cluesRef.v.length) { log('No clues returned — cannot solve', 'err'); bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
+      log(`Clues: ${cluesRef.v.map((c, i) => `${i+1}) ${c}`).join(' | ')}`, 'info');
+      let outerDone = false;
+      while (!stop.bomb && !outerDone) {
+        const solutions = solveBomb(cluesRef.v, snippedRef.v);
+        if (!solutions.length) {
+          const allPerms = wirePerms(WIRES.filter(w => !snippedRef.v.includes(w)));
+          const fallback = allPerms[Math.floor(Math.random() * allPerms.length)];
+          log('No valid wire order found — falling back to random: ' + fallback.join(' → '), 'warn');
+          solutions.push(fallback);
+        }
+        if (solutions.length > 1) log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
+        else log(`Order: ${solutions[0].join(' → ')}`, 'info');
+        let exploded = false;
+        for (const wire of solutions[0]) {
+          if (stop.bomb) { outerDone = true; break; }
+          if (snippedRef.v.includes(wire)) continue;
+          log(`Cutting ${wire}...`);
+          const outcome = await bombCut(wire, snippedRef, cluesRef);
+          if (outcome === 'defused') { outerDone = true; break; }
+          if (outcome === 'stop')    { bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
+          if (outcome === 'exploded') { exploded = true; break; }
+          await sleep(400);
+        }
+        if (!exploded) outerDone = true;
+      }
+      if (!stop.bomb) await sleep(1000);
+    }
+    log('Bomb Defusal stopped', 'info');
+    setStat(bombStat, 'OFF');
+  }
+
+  async function scratchClaimCard(c) {
+    if (!c?.id) { log('No card id to claim', 'warn'); return; }
+    const cr = await POST(`scratch/${c.id}/claim`);
+    if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
+    else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
+  }
+
+  async function runScratch() {
+    log('Scratch & Win started', 'info');
+    while (!stop.scra) {
+      const info = await GET('scratch/create');
+      if (info.type === 'error') {
+        const msg = info.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(scraStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
+          setStat(scraStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(scraStat, scraTimer); continue; }
+        // "buy for $X" error — no free cards but we can purchase one
+        const priceMatch = msg.match(/\$([\d,]+)/);
+        if (priceMatch && /buy|purchase/i.test(msg)) {
+          const priceAmt = Number(priceMatch[1].replace(/,/g, ''));
+          log(`No free cards — buying paid card for $${priceAmt.toLocaleString()}...`, 'info');
+          const wRes = await POST('bank/withdraw', { amount: priceAmt });
+          if (wRes.type === 'error') {
+            const wMsg = wRes.context?.message ?? '';
+            if (isMoneyError(wMsg)) { log('Not enough funds for paid scratch card — waiting for midnight', 'warn'); }
+            else { log('ERR (withdraw for scratch): ' + wMsg, 'err'); scraTog.checked = false; setStat(scraStat, 'ERROR'); return; }
+          } else {
+            const buyRes = await POST('scratch', { paid: true });
+            if (buyRes.type === 'error') {
+              const bMsg = buyRes.context?.message ?? '';
+              log('ERR (buy paid scratch): ' + (bMsg || 'unknown'), 'err');
+              await POST('bank/deposit', { amount: priceAmt }); // refund
+            } else {
+              await scratchClaimCard(buyRes.payload);
+              await sleep(500);
+              continue; // loop back to check for more cards
+            }
+          }
+          // Fall through to midnight wait below
+          const now = new Date(); const midnight = new Date(now); midnight.setHours(24, 0, 5, 0);
+          const msUntilMidnight = midnight - now;
+          log(`Waiting for midnight refill (${Math.round(msUntilMidnight / 60000)}m)`, 'info');
+          setStat(scraStat, 'WAITING');
+          const cancel = startCountdown(scraTimer, msUntilMidnight); await sleep(msUntilMidnight); cancel();
+          if (!stop.scra) setStat(scraStat, 'RUNNING');
+          continue;
+        }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(scraStat, 'WAITING'); const cancel = startCountdown(scraTimer, 10000); await sleep(10000); cancel(); setStat(scraStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load scratch'), 'err');
+        scraTog.checked = false; setStat(scraStat, 'ERROR'); return;
+      }
+      let { available = 0, available_bonus = 0, card, price: scraPaidPrice = 0 } = info.payload ?? {};
+      log(`Cards: ${available} free, ${available_bonus} bonus`, 'info');
+      if (card?.id) { log('Claiming existing card...', 'info'); await scratchClaimCard(card); await sleep(400); }
+      while (available > 0 && !stop.scra) {
+        const res = await POST('scratch');
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(scraStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
+            setStat(scraStat, 'RUNNING'); continue;
+          }
+          log('ERR (scratch): ' + (msg || 'unknown'), 'err'); break;
+        }
+        available--;
+        await scratchClaimCard(res.payload);
+        await sleep(600);
+      }
+      if (available_bonus > 0) log(`Scratching ${available_bonus} bonus card(s)...`, 'info');
+      while (available_bonus > 0 && !stop.scra) {
+        const res = await POST('scratch/bonus');
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(scraStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
+            setStat(scraStat, 'RUNNING'); continue;
+          }
+          log('ERR (bonus): ' + (msg || 'unknown'), 'err'); break;
+        }
+        available_bonus--;
+        await scratchClaimCard(res.payload);
+        await sleep(600);
+      }
+      // Buy paid scratch cards if the API exposes a price for them
+      if (!stop.scra && scraPaidPrice > 0) {
+        log(`Buying paid scratch cards at $${scraPaidPrice.toLocaleString()} each...`, 'info');
+        let paidBought = 0;
+        while (!stop.scra) {
+          const wRes = await POST('bank/withdraw', { amount: scraPaidPrice });
+          if (wRes.type === 'error') {
+            const wMsg = wRes.context?.message ?? '';
+            if (isMoneyError(wMsg)) { log(`No funds for more paid scratch cards (bought ${paidBought})`, paidBought > 0 ? 'info' : 'warn'); break; }
+            log('ERR (withdraw for paid scratch): ' + wMsg, 'err'); break;
+          }
+          const buyRes = await POST('scratch', { paid: true });
+          if (buyRes.type === 'error') {
+            const bMsg = buyRes.context?.message ?? '';
+            log('ERR (buy paid scratch): ' + (bMsg || 'unknown'), 'err');
+            await POST('bank/deposit', { amount: scraPaidPrice }); // refund
+            break;
+          }
+          paidBought++;
+          await scratchClaimCard(buyRes.payload);
+          await sleep(600);
+        }
+      }
+      if (!stop.scra) {
+        const now = new Date();
+        const midnight = new Date(now); midnight.setHours(24, 0, 5, 0);
+        const msUntilMidnight = midnight - now;
+        log(`All cards done — next refill in ${Math.round(msUntilMidnight / 60000)}m`, 'info');
+        setStat(scraStat, 'WAITING');
+        const cancel = startCountdown(scraTimer, msUntilMidnight); await sleep(msUntilMidnight); cancel();
+        if (!stop.scra) setStat(scraStat, 'RUNNING');
+      }
+    }
+    log('Scratch & Win stopped', 'info');
+    setStat(scraStat, 'OFF');
+  }
+
+  async function runPrison() {
+    log('Prison Busting started', 'info');
+    while (!stop.pris) {
+      const data = await GET('prison');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(prisStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(prisTimer, ms); await sleep(ms); cancel();
+          setStat(prisStat, 'RUNNING'); continue;
+        }
+        log('ERR: ' + (msg || 'failed to load prison'), 'err');
+        prisTog.checked = false; setStat(prisStat, 'ERROR'); return;
+      }
+
+      const prisoners = (data.payload?.prisoners ?? []).filter(p => !p.left);
+      if (!prisoners.length) {
+        log('No prisoners available — retry in 30s', 'warn');
+        setStat(prisStat, 'WAITING');
+        const cancel = startCountdown(prisTimer, 30000); await sleep(30000); cancel();
+        setStat(prisStat, 'RUNNING'); continue;
+      }
+
+      // Pick the prisoner with the highest success chance (easiest / lowest level)
+      const target = prisoners.reduce((best, p) => (p.chance ?? 0) > (best.chance ?? 0) ? p : best, prisoners[0]);
+      const name   = target.npc?.name ?? target.character?.username ?? 'unknown';
+      log(`Busting ${name} (${target.chance ?? '?'}% chance)...`, 'info');
+
+      const body = {};
+      if (target.npc)       body.npc_id       = target.npc.id;
+      else if (target.character) body.character_id = target.character.id;
+
+      const res = await POST('prison', body);
+
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        // Already left prison before we got to them — just loop for the next one
+        if (res.context?.code === 'prison_bust_left' || res.error?.code === 'prison_bust_left') {
+          log(`${name} already left`, 'warn'); continue;
+        }
+        // Player is in prison themselves — try bribe, then wait
+        if (isPrisonError(msg)) { await waitOutPrison(prisStat, prisTimer); continue; }
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(prisStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(prisTimer, ms); await sleep(ms); cancel();
+          setStat(prisStat, 'RUNNING'); continue;
+        }
+        log('ERR: ' + (msg || 'unknown'), 'err');
+        prisTog.checked = false; setStat(prisStat, 'ERROR'); return;
+      }
+
+      const p = res.payload ?? {};
+      if (p.success) log(`Busted ${name}! +XP`, 'good');
+      else log(`Failed to bust ${name}`, 'warn');
+
+      await sleep(800);
+    }
+    log('Prison Busting stopped', 'info');
+    setStat(prisStat, 'OFF');
+  }
+
+  async function runFraud() {
+    log('Fraud Planner started', 'info');
+    while (!stop.frau) {
+      // 1. Fetch fraud types and find current stage
+      const data = await GET('fraud');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(frauStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(frauTimer, ms); await sleep(ms); cancel();
+          setStat(frauStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load fraud'), 'err');
+        frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
+      }
+
+      const types = Array.isArray(data.payload) ? data.payload : (data.payload?.types ?? []);
+      // Current stage = the one actively in progress (chance !== null)
+      let current = types.find(t => t.chance !== null && t.chance !== undefined);
+      if (!current) {
+        // No active stage — pick the highest-id (most advanced) unlocked type
+        const unlocked = types.filter(t => !t.locked);
+        if (!unlocked.length) { log('No unlocked fraud stages', 'warn'); frauTog.checked = false; setStat(frauStat, 'ERROR'); return; }
+        current = unlocked[unlocked.length - 1];
+        current.chance = 0;
+      }
+      log(`Fraud stage: ${current.name ?? current.id} | current chance: ${current.chance}%`, 'info');
+
+      // 2. Plan until chance >= 70%
+      while ((current.chance ?? 0) < 70 && !stop.frau) {
+        log(`Planning ${current.name ?? current.id} (${current.chance}% → need 70%)...`);
+        const planRes = await POST('fraud', { action: 'plan', type_id: current.id });
+        if (planRes.type === 'error') {
+          const msg = planRes.context?.message ?? planRes.error?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(frauStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(frauTimer, ms); await sleep(ms); cancel();
+            setStat(frauStat, 'RUNNING'); continue;
+          }
+          if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); break; }
+          if (isRetryableError(msg)) { log('ERR (plan): ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
+          log('ERR (plan): ' + (msg || 'unknown'), 'err');
+          frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
+        }
+        current.chance = planRes.payload?.chance ?? planRes.payload?.chance_now ?? current.chance;
+        log(`  → chance now ${current.chance}%`, current.chance >= 70 ? 'good' : 'info');
+        await sleep(400);
+      }
+      if (stop.frau) break;
+
+      // 3. Attempt the fraud
+      log(`Attempting fraud (chance: ${current.chance}%)...`, 'info');
+      const attRes = await POST('fraud', { action: 'attempt' });
+      if (attRes.type === 'error') {
+        const msg = attRes.context?.message ?? attRes.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(frauStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(frauTimer, ms); await sleep(ms); cancel();
+          setStat(frauStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(frauStat, frauTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR (attempt): ' + msg + ' — retry in 10s', 'warn'); setStat(frauStat, 'WAITING'); const cancel = startCountdown(frauTimer, 10000); await sleep(10000); cancel(); setStat(frauStat, 'RUNNING'); continue; }
+        log('ERR (attempt): ' + (msg || 'unknown'), 'err');
+        frauTog.checked = false; setStat(frauStat, 'ERROR'); return;
+      }
+      const ap = attRes.payload ?? {};
+      if (ap.success) {
+        const earned = ap.money != null ? `$${Number(ap.money).toLocaleString()}` : 'rewards';
+        log(`FRAUD SUCCESS! Earned ${earned}`, 'good');
+      } else {
+        log('Fraud attempt failed — replanning', 'warn');
+      }
+      await sleep(800);
+    }
+    log('Fraud Planner stopped', 'info');
+    setStat(frauStat, 'OFF');
+  }
+
+  const LOOT_CHANCE_FLOOR = 70;
+
+  // Maps API type_label values → display icon + canonical key
+  // The game reports "heist equipment", "vehicle mod", "weapon", "valuable",
+  // "exchange item" (and possibly minor variations — lowercase, spaces).
+  const LOOT_CAT_MAP = [
+    { keys: ['heist equipment', 'heist_equipment'],              icon: '🚛', id: 'heist'    },
+    { keys: ['vehicle mod', 'vehicle_mod', 'vehicle,mod'],       icon: '🚗', id: 'vehicle'  },
+    { keys: ['exchange item', 'exchange_item', 'exchange'],      icon: '🔧', id: 'exchange' },
+    { keys: ['weapon'],                                          icon: '🔫', id: 'weapon'   },
+    { keys: ['valuable', 'valuables'],                           icon: '💎', id: 'valuable' },
+  ];
+
+  // One-shot debug: log all category fields on the first loot attempt so we can
+  // see exact category.id / category.name values from the live API.
+  let _lootCatDebugged = false;
+  function lootCatOf(opt) {
+    if (!_lootCatDebugged) {
+      _lootCatDebugged = true;
+      log(`[Loot debug] category fields: id=${JSON.stringify(opt.category?.id)} name=${JSON.stringify(opt.category?.name)} type_label=${JSON.stringify(opt.type_label)}`, 'info');
+    }
+    // The API returns opt.category as {id, name}; also fall back to flat fields.
+    const catId   = String(opt.category?.id   ?? '').toLowerCase().trim();
+    const catName = String(opt.category?.name ?? opt.type_label ?? opt.item_type ?? '').toLowerCase().trim();
+    const raw = catName || catId;
+    return LOOT_CAT_MAP.find(c => c.keys.some(k => raw.includes(k))) ?? null;
+  }
+
+  function lootItemLabel(opt) {
+    const cat = lootCatOf(opt);
+    const name = opt.name ?? opt.id;
+    return cat ? `${cat.icon}${name}` : name;
+  }
+
+  // Returns the set of checked priority category IDs (e.g. {'heist','weapon'})
+  function activeLootCats() {
+    const active = new Set();
+    if (ref('lcat-heist')?.checked)    active.add('heist');
+    if (ref('lcat-vehicle')?.checked)  active.add('vehicle');
+    if (ref('lcat-exchange')?.checked) active.add('exchange');
+    if (ref('lcat-weapon')?.checked)   active.add('weapon');
+    if (ref('lcat-valuable')?.checked) active.add('valuable');
+    return active;
+  }
+
+  // Greedy selection respecting the LOOT_CHANCE_FLOOR.
+  // pool: array of options to choose from (already sorted by chance_deduction asc)
+  function greedySelect(pool) {
+    let remainingChance = 100;
+    const selected = [];
+    for (const opt of pool) {
+      const deduction = opt.chance_deduction ?? 0;
+      if (deduction === 0) {
+        selected.push(opt);
+      } else if (remainingChance - deduction >= LOOT_CHANCE_FLOOR) {
+        selected.push(opt);
+        remainingChance -= deduction;
+      }
+    }
+    return { selected, remainingChance };
+  }
+
+  async function runLooting() {
+    log('Auto-Loot started', 'info');
+    while (!stop.loot) {
+      const data = await GET('looting');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(lootStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(lootTimer, ms); await sleep(ms); cancel();
+          setStat(lootStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(lootStat, lootTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(lootStat, 'WAITING'); const cancel = startCountdown(lootTimer, 10000); await sleep(10000); cancel(); setStat(lootStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load looting'), 'err');
+        lootTog.checked = false; setStat(lootStat, 'ERROR'); return;
+      }
+
+      const current = data.payload?.current;
+      if (!current) {
+        log('No active loot opportunity — retry in 30s', 'warn');
+        setStat(lootStat, 'WAITING');
+        const cancel = startCountdown(lootTimer, 30000); await sleep(30000); cancel();
+        setStat(lootStat, 'RUNNING'); continue;
+      }
+
+      const options = current.options ?? [];
+      if (!options.length) {
+        log('No loot options available — retry in 30s', 'warn');
+        setStat(lootStat, 'WAITING');
+        const cancel = startCountdown(lootTimer, 30000); await sleep(30000); cancel();
+        setStat(lootStat, 'RUNNING'); continue;
+      }
+
+      // Sort by chance_deduction ascending (cheapest first) for greedy selection
+      const sorted = [...options].sort((a, b) => (a.chance_deduction ?? 0) - (b.chance_deduction ?? 0));
+
+      const cats   = activeLootCats();
+      const search = ref('loot-search-tog')?.checked ?? false;
+
+      let selected, remainingChance, searchModeActive = false;
+
+      if (search && cats.size > 0) {
+        // Search mode: restrict to priority-category items only (if any exist)
+        const priorityPool = sorted.filter(o => {
+          const cat = lootCatOf(o);
+          return cat && cats.has(cat.id);
+        });
+        if (priorityPool.length > 0) {
+          ({ selected, remainingChance } = greedySelect(priorityPool));
+          searchModeActive = true;
+        } else {
+          // No priority items available this round — fall through to normal algo
+          ({ selected, remainingChance } = greedySelect(sorted));
+        }
+      } else {
+        ({ selected, remainingChance } = greedySelect(sorted));
+      }
+
+      const takenIds   = selected.map(o => o.id);
+      const takenNames = selected.map(lootItemLabel).join(', ') || 'none';
+      const modeTag    = searchModeActive ? ' [search]' : '';
+      log(`Looting${modeTag}: [${takenNames}] | chance: ${remainingChance}%`, 'info');
+
+      const res = await POST('looting', { taken: takenIds, assured_loot_perk_expected: false });
+
+      if (res.type === 'error' || (res.success === false && res.error)) {
+        const msg = res.context?.message ?? res.error?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(lootStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(lootTimer, ms); await sleep(ms); cancel();
+          setStat(lootStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(lootStat, lootTimer); continue; }
+        // "assured_loot_perk_expired" — non-fatal, just retry without perk
+        if (res.error?.code === 'assured_loot_perk_expired') {
+          log('Assured Loot perk expired — retrying', 'warn'); await sleep(500); continue;
+        }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(lootStat, 'WAITING'); const cancel = startCountdown(lootTimer, 10000); await sleep(10000); cancel(); setStat(lootStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err');
+        lootTog.checked = false; setStat(lootStat, 'ERROR'); return;
+      }
+
+      if (res.success || res.payload?.next) {
+        log(`Loot attempt complete! Items taken: ${takenNames}`, 'good');
+      } else {
+        log('Loot attempt returned no success — retrying', 'warn');
+      }
+
+      await sleep(800);
+    }
+    log('Auto-Loot stopped', 'info');
+    setStat(lootStat, 'OFF');
+  }
+
+  const ROB_WEAPON_PRIORITY = ['knife'];
+  // Black market buy option
+  const BM_WEAPONS = [
+    { slug: 'knife', label: 'Knife' },
+  ];
+
+  // Pick highest-priority weapon the player actually owns (count > 0, or null = free)
+  function pickRobWeapon(weapons) {
+    const available = (weapons ?? []).filter(w => w.count === null || w.count > 0);
+    for (const priority of ROB_WEAPON_PRIORITY) {
+      const match = available.find(w => w.name?.toLowerCase().includes(priority));
+      if (match) return match;
+    }
+    return null;
+  }
+
+  // Wire up buy buttons once (idempotent — only runs when first needed)
+  let _buyBtnsWired = false;
+  function wireRobBuyButtons() {
+    if (_buyBtnsWired) return;
+    _buyBtnsWired = true;
+    ref('rob-buy').querySelectorAll('.buy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const slug = btn.dataset.weapon;
+        const weapon = BM_WEAPONS.find(w => w.slug === slug);
+        if (!weapon || btn.disabled) return;
+        ref('rob-buy').querySelectorAll('.buy-btn').forEach(b => { b.disabled = true; });
+        btn.textContent = 'Buying…';
+        log(`Black market: looking up ${weapon.label}...`, 'info');
+
+        // 1. Find deal in black market (GET returns payload.stores[].deals[])
+        const bm = await GET('blackmarket');
+        if (bm.type === 'error') {
+          log('ERR (blackmarket): ' + (bm.context?.message ?? 'failed'), 'err');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        const stores = bm.payload?.stores ?? [];
+        const slugHyphen = slug.replace(/_/g, '-');           // 'submachine_gun' → 'submachine-gun'
+        const labelLower = weapon.label.toLowerCase();
+        let foundStore = null, foundDeal = null;
+        for (const st of stores) {
+          for (const deal of (st.deals ?? [])) {
+            const did = (deal.id ?? '').toLowerCase();
+            const dname = (deal.name ?? '').toLowerCase();
+            if (did.startsWith(slugHyphen) || labelLower.split(' ').every(w => dname.includes(w))) {
+              foundStore = st; foundDeal = deal; break;
+            }
+          }
+          if (foundDeal) break;
+        }
+        log(`Black market: ${stores.length} stores — ${stores.map(s => s.id).join(', ')}`, 'info');
+        if (!foundDeal) {
+          log(`${weapon.label} not found in black market (slug="${slug}", looked for deal id starting with "${slugHyphen}")`, 'warn');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        const price = foundDeal.price ?? foundDeal.cost ?? 0;
+        log(`${weapon.label} found — store="${foundStore.id}" deal="${foundDeal.id}" costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
+
+        // 2. Withdraw funds
+        if (price > 0) {
+          const wRes = await POST('bank/withdraw', { amount: price });
+          if (wRes.type === 'error') {
+            const wMsg = wRes.context?.message ?? 'failed';
+            if (isMoneyError(wMsg)) {
+              log('Not enough in bank — trying anyway with cash on hand...', 'warn');
+            } else {
+              log('ERR (withdraw): ' + wMsg, 'err');
+              ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+              return;
+            }
+          } else {
+            log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
+          }
+        }
+
+        // 3. Buy the weapon — real API: {store_id, deal_id, hash}
+        const buyRes = await POST('blackmarket', { store_id: foundStore.id, deal_id: foundDeal.id, hash: foundDeal.hash });
+        if (buyRes.type === 'error') {
+          const buyMsg = buyRes.context?.message ?? 'failed';
+          if (isMoneyError(buyMsg)) {
+            log('Not enough money to buy — withdraw more funds and try again', 'warn');
+            ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+            return;
+          }
+          log('ERR (buy): ' + buyMsg, 'err');
+          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+          return;
+        }
+        log(`Bought ${weapon.label}!`, 'good');
+        ref('rob-buy').style.display = 'none';
+        ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+      });
+    });
+  }
+
+  async function runRobbery() {
+    log('Armed Robbery started', 'info');
+    wireRobBuyButtons();
+
+    const robBlocklist = new Set(); // target ids confirmed locked this session
+    while (!stop.rob) {
+      setStat(robStat, 'RUNNING');
+      const data = await GET('armed');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(robStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
+          setStat(robStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
+        log('ERR: ' + (msg || 'failed to load robbery'), 'err');
+        robTog.checked = false; setStat(robStat, 'ERROR'); return;
+      }
+
+      const p = data.payload ?? {};
+      const weapons = p.weapons ?? [];
+      const targets = p.targets ?? p.victims ?? p.characters ?? [];
+
+      // Pick highest-priority weapon the player owns
+      const weapon = pickRobWeapon(weapons);
+      if (!weapon) {
+        log('No knife found — check buy panel', 'warn');
+        ref('rob-buy').style.display = '';
+        setStat(robStat, 'WAITING');
+        while (!stop.rob) {
+          await sleep(5000);
+          const rechk = await GET('armed');
+          if (rechk.type !== 'error') {
+            const w = pickRobWeapon(rechk.payload?.weapons ?? []);
+            if (w) { log(`Found ${w.name} — resuming`, 'good'); ref('rob-buy').style.display = 'none'; break; }
+          }
+        }
+        setStat(robStat, 'RUNNING'); continue;
+      }
+      ref('rob-buy').style.display = 'none';
+
+      // Populate the tier dropdown once with all targets (locked or not) so the user
+      // can see and pick them. Preserve any existing user selection.
+      if (!_robTiersPopulated && targets.length) {
+        _robTiersPopulated = true;
+        const prev = robTierSel.value;
+        // Remove all options except the first placeholder
+        while (robTierSel.options.length > 1) robTierSel.remove(1);
+        targets.forEach((t, i) => {
+          const name = t.username ?? t.name ?? `#${t.id}`;
+          const money = t.money != null ? ` ($${Number(t.money).toLocaleString()})` : '';
+          const locked = t.locked ? ' 🔒' : '';
+          const opt = document.createElement('option');
+          opt.value = String(t.id ?? i);
+          opt.textContent = `${name}${money}${locked}`;
+          robTierSel.appendChild(opt);
+        });
+        // Restore previous selection if it still exists, otherwise stay on __auto
+        if ([...robTierSel.options].some(o => o.value === prev)) robTierSel.value = prev;
+      }
+
+      // Pick target according to dropdown selection
+      const tierPref = robTierSel.value;
+      let available;
+      if (tierPref === '__auto') {
+        // Default: highest unlocked tier (last in list), skipping blocklist
+        available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+      } else {
+        // User picked a specific tier — try it first; fall back to auto if locked/missing
+        const picked = targets.find(t => String(t.id) === tierPref);
+        if (picked && !picked.locked && !robBlocklist.has(picked.id)) {
+          available = [picked];
+        } else {
+          if (picked?.locked) log(`Selected target is locked — falling back to highest`, 'warn');
+          available = targets.filter(t => !t.locked && !robBlocklist.has(t.id));
+        }
+      }
+      if (!available.length) {
+        log('No available robbery targets — retry in 15s', 'warn');
+        setStat(robStat, 'WAITING');
+        const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
+        setStat(robStat, 'RUNNING'); continue;
+      }
+      const target = tierPref === '__auto' ? available[available.length - 1] : available[0];
+      const targetName = target.username ?? target.name ?? `#${target.id}`;
+      const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
+      log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
+
+      const res = await POST('armed', { target_id: target.id ?? target.character_id, weapon_id: weapon.id });
+
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(robStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s — will re-fetch`, 'warn');
+          const cancel = startCountdown(robTimer, ms); await sleep(ms); cancel();
+          setStat(robStat, 'RUNNING'); continue; // re-fetch
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(robStat, robTimer); continue; }
+        if (msg.toLowerCase().includes("haven't unlocked") || msg.toLowerCase().includes('not unlocked')) {
+          log(`${targetName} is locked — skipping permanently this session`, 'warn');
+          robBlocklist.add(target.id); continue;
+        }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(robStat, 'WAITING'); const cancel = startCountdown(robTimer, 10000); await sleep(10000); cancel(); setStat(robStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err'); robTog.checked = false; setStat(robStat, 'ERROR'); return;
+      }
+
+      const rp = res.payload ?? {};
+      if (rp.success) {
+        const earned = rp.money != null ? `$${Number(rp.money).toLocaleString()}` : 'cash';
+        log(`Robbed ${targetName} for ${earned}!`, 'good');
+      } else {
+        log(`${targetName} resisted`, 'warn');
+      }
+      await sleep(600);
+    }
+    log('Armed Robbery stopped', 'info');
+    setStat(robStat, 'OFF');
+    ref('rob-buy').style.display = 'none';
+  }
+
+  let _cachedMissions = [];
+
+  function renderMissionList(missions) {
+    missList.innerHTML = '';
+    if (!missions || !missions.length) {
+      missList.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:4px 2px">No missions found.</div>';
+      return;
+    }
+    missions.forEach(m => {
+      const card = document.createElement('div');
+      card.className = 'miss-card';
+      let badge, badgeCls;
+      if (m.locked_message) {
+        badge = 'LOCKED'; badgeCls = 'miss-badge-lock';
+      } else if (m.wait_until) {
+        badge = 'COOLDOWN'; badgeCls = 'miss-badge-wait';
+      } else if (m.attempt_id) {
+        badge = 'IN PROGRESS'; badgeCls = 'miss-badge-prog';
+      } else {
+        badge = 'AVAILABLE'; badgeCls = 'miss-badge-ok';
+      }
+      card.innerHTML = `<div class="miss-card-row">
+        <span class="miss-card-name" title="${m.name}">${m.name}</span>
+        <span class="miss-card-badge ${badgeCls}">${badge}</span>
+      </div>`;
+      // Show stages if mid-fulfill
+      if (m._stages && m._stages.length) {
+        m._stages.forEach(s => {
+          const sd = document.createElement('div');
+          sd.className = s.complete ? 'miss-stage done' : s._active ? 'miss-stage active-stage' : 'miss-stage';
+          const prog = s.progress ? ` (${s.progress})` : '';
+          sd.textContent = (s.complete ? '✓ ' : s._active ? '▶ ' : '· ') + s.title + prog;
+          card.appendChild(sd);
+        });
+      }
+      // Action buttons
+      if (!m.locked_message && !m.wait_until) {
+        const btnRow = document.createElement('div');
+        btnRow.style.cssText = 'margin-top:6px;display:flex;gap:5px';
+        if (!m.attempt_id) {
+          // Available — Start button
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn start';
+          btn.textContent = '▶ Start';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Starting…';
+            await startMission(m);
+          };
+          btnRow.appendChild(btn);
+        } else if (m._canClaim) {
+          // Jewelry mission — items supplied, waiting for manual claim
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn start';
+          btn.textContent = '🎯 Claim Mission';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Claiming…';
+            await claimMission(m);
+          };
+          btnRow.appendChild(btn);
+        } else {
+          // In progress — Fulfill button
+          const btn = document.createElement('button');
+          btn.className = 'miss-action-btn fulfill';
+          btn.textContent = '⚡ Fulfill';
+          btn.onclick = async () => {
+            btn.disabled = true; btn.textContent = 'Working…';
+            await fulfillMission(m);
+          };
+          btnRow.appendChild(btn);
+        }
+        card.appendChild(btnRow);
+      }
+      missList.appendChild(card);
+    });
+  }
+
+  async function loadMissions() {
+    missList.innerHTML = '<div style="font-size:10px;color:#4a607a;padding:4px 2px">Loading…</div>';
+    const listRes = await GET('missions');
+    if (listRes.type === 'error') {
+      const msg = listRes.context?.message ?? 'failed';
+      missList.innerHTML = `<div style="font-size:10px;color:#c84a4a;padding:4px 2px">ERR: ${msg}</div>`;
+      log('Missions load ERR: ' + msg, 'err');
+      return;
+    }
+    _cachedMissions = listRes.payload?.missions ?? [];
+    renderMissionList(_cachedMissions);
+  }
+
+  async function startMission(m) {
+    log(`Starting mission: ${m.name}`);
+    const startRes = await POST('missions', { type_id: m.type_id });
+    if (startRes.type === 'error') {
+      log(`Cannot start ${m.name}: ${startRes.context?.message ?? 'error'}`, 'err');
+      await loadMissions(); return;
+    }
+    const attemptId = startRes.payload?.attempt_id ?? startRes.payload?.mission?.attempt_id;
+    if (!attemptId) { log(`No attempt_id returned for ${m.name}`, 'warn'); await loadMissions(); return; }
+    log(`Mission started: ${m.name}`, 'good');
+    await loadMissions();
+  }
+
+  async function fulfillMission(m) {
+    const attemptId = m.attempt_id;
+    if (!attemptId) { log('No active attempt for ' + m.name, 'warn'); await loadMissions(); return; }
+    log(`Fulfilling: ${m.name}`);
+
+    let _items = null, _vehicles = null;
+    async function fetchItems() {
+      const r = await GET('items');
+      _items = r.type === 'error' ? null : (r.payload?.items ?? r.payload ?? []);
+      return _items;
+    }
+    async function fetchGarage() {
+      const r = await GET('garage');
+      _vehicles = r.type === 'error' ? null : (r.payload?.vehicles ?? r.payload ?? []);
+      return _vehicles;
+    }
+
+    const attRes = await GET(`missions/${attemptId}`);
+    if (attRes.type === 'error') {
+      log(`ERR loading ${m.name}: ${attRes.context?.message ?? 'failed'}`, 'err');
+      await loadMissions(); return;
+    }
+    const mission = attRes.payload ?? {};
+    const stages = mission.stages ?? [];
+    m._stages = stages.map(s => ({ ...s, _active: false }));
+    renderMissionList(_cachedMissions);
+
+    for (const stage of stages) {
+      if (stage.complete || stage.failed) continue;
+      const entry = m._stages.find(s => s.id === stage.id);
+      if (entry) { entry._active = true; renderMissionList(_cachedMissions); }
+
+      const act = stage.action;
+      if (!act) {
+        log(`${m.name} → "${stage.title}" needs manual action${stage.progress ? ` (${stage.progress})` : ''}`, 'warn');
+        if (entry) { entry._active = false; }
+        continue;
+      }
+
+      log(`${m.name} → "${stage.title}" [${act.type}]${stage.progress ? ` (${stage.progress})` : ''}`);
+
+      if (act.type === 'supply') {
+        const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id });
+        if (r.type === 'error') { log(`Supply ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+        else { log(`Supplied: ${stage.title}`, 'good'); if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+
+      } else if (act.type === 'item') {
+        if (!_items) await fetchItems();
+        const validSet = new Set(act.valid_items ?? []);
+        const needed = act.quantity ?? act.amount ?? 1;
+        let item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count >= needed));
+        if (!item) {
+          log(`No matching item for "${stage.title}" (need: ${[...validSet].join(', ') || 'any'} x${needed}) — refreshing`, 'warn');
+          await fetchItems();
+          item = _items?.find(i => validSet.size === 0 || (validSet.has(i.type_id) && i.count >= needed));
+        }
+        if (!item) { log(`Still no item — skipping stage`, 'warn'); }
+        else {
+          log(`Supplying item: ${item.name ?? item.type_id} x${needed}`);
+          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, item_type: item.type_id, quantity: needed });
+          if (r.type === 'error') { log(`Item ERR: ${r.context?.message ?? 'failed'}`, 'warn'); _items = null; }
+          else { log(`Item supplied: ${item.name ?? item.type_id} x${needed}`, 'good'); _items = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+        }
+
+      } else if (act.type === 'vehicle') {
+        if (!_vehicles) await fetchGarage();
+        const validNames = act.valid_vehicle_names ?? [];
+        const match = _vehicles?.find(v => !v.in_use && (validNames.length === 0 || validNames.includes(v.name)));
+        if (!match) { log(`No matching vehicle for "${stage.title}" (need: ${validNames.join(', ') || 'any'})`, 'warn'); }
+        else {
+          log(`Supplying vehicle: ${match.name}`);
+          const r = await POST(`missions/${attemptId}/supply`, { stage_id: stage.id, vehicle_id: match.id });
+          if (r.type === 'error') { log(`Vehicle ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+          else { log(`Vehicle supplied: ${match.name}`, 'good'); _vehicles = null; if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+        }
+
+      } else if (act.type === 'withdraw') {
+        const r = await POST(`missions/${attemptId}/remove`, { stage_id: stage.id });
+        if (r.type === 'error') { log(`Remove ERR: ${r.context?.message ?? 'failed'}`, 'warn'); }
+        else { log(`Removed: ${stage.title}`, 'good'); if (r.payload?.mission) Object.assign(mission, r.payload.mission); }
+
+      } else if (act.type === 'navigate') {
+        log(`"${stage.title}" needs manual navigation to ${act.target ?? '?'}`, 'warn');
+      }
+
+      if (entry) { entry._active = false; }
+      await sleep(400);
+    }
+
+    // Try to claim — Jewelry missions stop here and hand off to the user
+    const rechk = await GET(`missions/${attemptId}`);
+    const fresh = rechk.type === 'error' ? mission : (rechk.payload ?? mission);
+    const isJewelry = /jewel/i.test(m.name);
+    if (fresh.can_claim && isJewelry) {
+      log(`${m.name} — items supplied. Click "Claim Mission" when ready.`, 'info');
+      m._canClaim = true;
+      renderMissionList(_cachedMissions);
+    } else if (fresh.can_claim) {
+      log(`Claiming: ${m.name}…`);
+      const claimRes = await POST(`missions/${attemptId}/claim`, {});
+      if (claimRes.type === 'error') {
+        log(`Claim ERR: ${claimRes.context?.message ?? 'failed'}`, 'warn');
+      } else {
+        log(`Claimed: ${m.name}! Reward: ${fresh.current_reward ?? 'done'}`, 'good');
+      }
+      await loadMissions();
+    } else {
+      log(`${m.name} — not yet claimable; some stages may need manual steps`, 'warn');
+      await loadMissions();
+    }
+  }
+
+  async function claimMission(m) {
+    const attemptId = m.attempt_id;
+    if (!attemptId) { log('No attempt ID to claim', 'warn'); await loadMissions(); return; }
+    log(`Claiming: ${m.name}…`);
+    const claimRes = await POST(`missions/${attemptId}/claim`, {});
+    if (claimRes.type === 'error') {
+      log(`Claim ERR: ${claimRes.context?.message ?? 'failed'}`, 'warn');
+    } else {
+      log(`Claimed: ${m.name}!`, 'good');
+    }
+    m._canClaim = false;
+    await loadMissions();
+  }
+
+  // theft priority: 750k+ (most expensive) → Vinny mission car → named vans → Viper → best chance (skip ≥90%)
+  // stolen car auto-sold unless it's 750k+, a van, viper, or vinny target
+  const VT_PRIORITY_VANS = ['mercedes sprinter', 'nissan nv', 'savanna gmc'];
+  const VT_VIPER = 'dodge viper srt';
+
+  // Returns vehicle names currently needed by the active My Cousin Vinny mission.
+  // Returns [] if the mission is not active or has no pending vehicle stage.
+  async function getVinnyVehicleNames() {
+    try {
+      const ms = await GET('missions');
+      if (ms.type === 'error') return [];
+      const missions = ms.payload?.missions ?? ms.payload ?? [];
+      const vinny = missions.find(m => m.name?.toLowerCase().includes('vinny'));
+      if (!vinny || !vinny.attempt_id) return [];
+      const att = await GET(`missions/${vinny.attempt_id}`);
+      if (att.type === 'error') return [];
+      const stages = att.payload?.stages ?? [];
+      const names = [];
+      for (const stage of stages) {
+        if (stage.complete || stage.failed) continue;
+        if (stage.action?.type === 'vehicle') {
+          names.push(...(stage.action.valid_vehicle_names ?? []));
+        }
+      }
+      return names;
+    } catch (e) { /* non-critical */ }
+    return [];
+  }
+
+  function pickVehicle(vehicles, vinnyNames = []) {
+    if (!vehicles || !vehicles.length) return null;
+    const val = v => v.value ?? v.price ?? v.reward ?? 0;
+    const pct = v => v.chance ?? 0;
+    const vinnySet = new Set(vinnyNames.map(n => n.toLowerCase()));
+
+    // Priority 1: 750k+ car — pick most expensive
+    const expensive = vehicles.filter(v => val(v) >= 750000);
+    if (expensive.length) {
+      return expensive.reduce((best, v) => val(v) > val(best) ? v : best);
+    }
+
+    // Priority 2: My Cousin Vinny mission car
+    if (vinnySet.size) {
+      const vinnyMatch = vehicles.find(v => vinnySet.has(v.name?.toLowerCase()));
+      if (vinnyMatch) return vinnyMatch;
+    }
+
+    // Priority 3: named priority vans in order
+    for (const vanKey of VT_PRIORITY_VANS) {
+      const match = vehicles.find(v => v.name?.toLowerCase().includes(vanKey));
+      if (match) return match;
+    }
+
+    // Priority 4: Dodge Viper SRT
+    const viper = vehicles.find(v => v.name?.toLowerCase().includes(VT_VIPER));
+    if (viper) return viper;
+
+    // Priority 5: highest chance, skipping >= 90%; tie-break by value
+    const sorted = [...vehicles].sort((a, b) => {
+      const dc = pct(b) - pct(a);
+      return dc !== 0 ? dc : val(b) - val(a);
+    });
+    for (const v of sorted) {
+      if (pct(v) < 90) return v;
+    }
+    // All >= 90% — pick most expensive
+    return vehicles.reduce((best, v) => val(v) > val(best) ? v : best);
+  }
+
+  async function runVehicleTheft() {
+    log('Vehicle Theft started', 'info');
+    while (!stop.vtft) {
+      setStat(vtftStat, 'RUNNING');
+      const data = await GET('vehicletheft');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(vtftStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(vtftTimer, ms); await sleep(ms); cancel();
+          setStat(vtftStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(vtftStat, vtftTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 10000); await sleep(10000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'failed to load vehicles'), 'err');
+        vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
+      }
+
+      const vehicles = data.payload?.vehicles ?? [];
+      if (!vehicles.length) {
+        log('No vehicles available — retry in 30s', 'warn');
+        setStat(vtftStat, 'WAITING');
+        const cancel = startCountdown(vtftTimer, 30000); await sleep(30000); cancel();
+        setStat(vtftStat, 'RUNNING'); continue;
+      }
+
+      const vinnyNames = await getVinnyVehicleNames();
+      if (vinnyNames.length) log(`Vinny needs: ${vinnyNames.join(', ')}`, 'info');
+      const target = pickVehicle(vehicles, vinnyNames);
+      if (!target) {
+        log('Could not pick a target vehicle — retry in 30s', 'warn');
+        setStat(vtftStat, 'WAITING');
+        const cancel = startCountdown(vtftTimer, 30000); await sleep(30000); cancel();
+        setStat(vtftStat, 'RUNNING'); continue;
+      }
+
+      const tVal = target.value ?? target.price ?? target.reward ?? 0;
+      const tPct = target.chance ?? '?';
+      log(`Stealing ${target.name} (${tPct}% | $${Number(tVal).toLocaleString()})...`, 'info');
+
+      const res = await POST('vehicletheft', { vehicle_name: target.name });
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(vtftStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(vtftTimer, ms); await sleep(ms); cancel();
+          setStat(vtftStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(vtftStat, vtftTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(vtftStat, 'WAITING'); const cancel = startCountdown(vtftTimer, 10000); await sleep(10000); cancel(); setStat(vtftStat, 'RUNNING'); continue; }
+        log('ERR: ' + (msg || 'unknown'), 'err');
+        vtftTog.checked = false; setStat(vtftStat, 'ERROR'); return;
+      }
+
+      const p = res.payload ?? {};
+      // Real success indicator: payload.attempt.success (confirmed from API response).
+      // payload.vehicle is also present on success and contains id + value.
+      const attempt = p.attempt ?? {};
+      if (!attempt.success) {
+        log(`${target.name} — attempt failed`, 'warn');
+      } else if (attempt.vehicle_abandoned) {
+        log(`Stole ${target.name} but garage is full — vehicle abandoned`, 'warn');
+      } else {
+        const stolenVehicle = p.vehicle ?? {};
+        const earned = stolenVehicle.value != null
+          ? `$${Number(stolenVehicle.value).toLocaleString()}` : '';
+        log(`Stole ${target.name}!${earned ? ` (value ${earned})` : ''}`, 'good');
+
+        // Dispose of stolen cars according to the disposal mode.
+        // When filter is ON: only dispose junk (< 750k, not a van / Viper / Vinny target).
+        // When filter is OFF: dispose every stolen car regardless of type.
+        const isVan   = VT_PRIORITY_VANS.some(k => target.name?.toLowerCase().includes(k));
+        const isViper = target.name?.toLowerCase().includes(VT_VIPER);
+        const isVinny = vinnyNames.some(n => n.toLowerCase() === target.name?.toLowerCase());
+        const isJunk  = tVal < 750000 && !isVan && !isViper && !isVinny;
+        if (!vtftFilter || isJunk) {
+          const garageId = stolenVehicle.id ?? null;
+          if (!garageId) {
+            log(`No garage ID in response for ${target.name} — skipping disposal`, 'warn');
+          } else if (vtftMode === 'sell') {
+            log(`${target.name} — selling...`, 'info');
+            const sellRes = await POST('garage/action', { action: 'sell', vehicle_ids: [garageId] });
+            if (sellRes.type === 'error') {
+              log(`Sell ERR: ${sellRes.context?.message ?? 'failed'}`, 'warn');
+            } else {
+              const sellAmt = sellRes.payload?.amount ?? sellRes.payload?.vehicles?.[0]?.value;
+              log(`Sold ${target.name} for $${Number(sellAmt ?? tVal).toLocaleString()}`, 'good');
+            }
+          } else if (vtftMode === 'repair-scrap') {
+            log(`${target.name} — repairing then scrapping...`, 'info');
+            const repairRes = await POST('garage/action', { action: 'repair', vehicle_ids: [garageId] });
+            if (repairRes.type === 'error') {
+              log(`Repair ERR: ${repairRes.context?.message ?? 'failed'} — scrapping anyway`, 'warn');
+            } else {
+              log(`Repaired ${target.name}`, 'good');
+            }
+            const scrapRes = await POST('garage/action', { action: 'scrap', vehicle_ids: [garageId] });
+            if (scrapRes.type === 'error') {
+              log(`Scrap ERR: ${scrapRes.context?.message ?? 'failed'}`, 'warn');
+            } else {
+              const scrapAmt = scrapRes.payload?.amount ?? scrapRes.payload?.vehicles?.[0]?.value;
+              log(`Scrapped ${target.name}${scrapAmt ? ` for $${Number(scrapAmt).toLocaleString()}` : ''}`, 'good');
+            }
+          } else {
+            // vtftMode === 'keep' — do nothing, leave it in the garage
+            log(`${target.name} — keeping`, 'info');
+          }
+        }
+      }
+      await sleep(500);
+    }
+    log('Vehicle Theft stopped', 'info');
+    setStat(vtftStat, 'OFF');
+  }
+
+  // ── Garage Tracker ──────────────────────────────────────────────────────────
+  // Polls GET garage every 30 s. On any change updates a BBCode block at the END
+  // of the profile with three sub-sections (each omitted when empty):
+  //
+  //   Heist Vehicles — vans + Dodge Viper SRT, each with its own listed price
+  //     Mercedes Sprinter $475k | Nissan NV $450k | Savanna GMC $425k | Viper $100k
+  //   Vinny — everything else (not a van / Viper / Milli); always shown when non-empty
+  //     all go for $400k, labelled as a group rather than per-car
+  //   Millis — vehicles with API value ≥ $1 000 000; shown only when present
+  //     price displayed as 40× the API value
+  async function runGarageTracker() {
+    log('Garage Tracker started', 'info');
+    const POLL_MS     = 30_000;
+    const BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
+
+    // Per-vehicle prices for heist cars (keyed by lowercased substring match)
+    const HEIST_PRICES = [
+      { key: 'mercedes sprinter', label: '$500k' },
+      { key: 'nissan nv',         label: '$450k' },
+      { key: 'savanna gmc',       label: '$425k' },
+      { key: VT_VIPER,            label: '$100k' },
+    ];
+
+    function heistPrice(nameLower) {
+      return (HEIST_PRICES.find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
+    }
+
+    function isHeist(nameLower) {
+      return HEIST_PRICES.some(h => nameLower.includes(h.key));
+    }
+
+    function formatMilliPrice(apiValue) {
+      const total = apiValue * 40;
+      if (total >= 1_000_000) {
+        const m = total / 1_000_000;
+        return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+      }
+      return `$${Math.round(total / 1000)}k`;
+    }
+
+    let lastGarageSnap = null; // { [name]: count } — for change detection only
+
+    function buildCountMap(vehicles) {
+      const map = {};
+      for (const v of vehicles) {
+        const name = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
+        map[name] = (map[name] ?? 0) + 1;
+      }
+      return map;
+    }
+
+    function countMapEqual(a, b) {
+      if (!a || !b) return false;
+      const ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+      if (ka.join('\0') !== kb.join('\0')) return false;
+      return ka.every(k => a[k] === b[k]);
+    }
+
+    function buildGarageBlock(vehicles) {
+      // heistMap: { name → { count, price } }
+      // vinnyMap: { name → count }
+      // millisMap: { name → { count, price } }
+      const heistMap = {}, vinnyMap = {}, millisMap = {};
+
+      for (const v of vehicles) {
+        const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
+        const nl    = name.toLowerCase();
+        const value = v.value ?? v.price ?? 0;
+
+        if (value >= 1_000_000) {
+          if (!millisMap[name]) millisMap[name] = { count: 0, price: formatMilliPrice(value) };
+          millisMap[name].count++;
+        } else if (isHeist(nl)) {
+          if (!heistMap[name]) heistMap[name] = { count: 0, price: heistPrice(nl) };
+          heistMap[name].count++;
+        } else {
+          vinnyMap[name] = (vinnyMap[name] ?? 0) + 1;
+        }
+      }
+
+      const sections = [];
+
+      // Heist Vehicles — individual prices per car model
+      const heistEntries = Object.entries(heistMap);
+      if (heistEntries.length) {
+        const lines = heistEntries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, { count, price }]) =>
+            `[center][b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color][/center]`)
+          .join('\n');
+        sections.push(`[center][b][size=15]Heist Vehicles[/size][/b][/center]\n${lines}`);
+      }
+
+      // Vinny — group label, always shown when non-empty
+      const vinnyEntries = Object.entries(vinnyMap);
+      if (vinnyEntries.length) {
+        const lines = vinnyEntries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, cnt]) => `[center][b]${name}[/b] — x${cnt}[/center]`)
+          .join('\n');
+        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: $500k)[/color][/center]\n${lines}`);
+      }
+
+      // Millis — 40× API value, shown only when present
+      const millisEntries = Object.entries(millisMap);
+      if (millisEntries.length) {
+        const lines = millisEntries
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, { count, price }]) =>
+            `[center][b]${name}[/b] — x${count} [color=#aaaaaa](${price} each)[/color][/center]`)
+          .join('\n');
+        sections.push(`[center][b][size=15]Millis[/size][/b][/center]\n${lines}`);
+      }
+
+      return `${BLOCK_START}\n${sections.join('\n\n')}`;
+    }
+
+    function spliceGarageBlock(existing, newBlock) {
+      const s = existing.indexOf(BLOCK_START);
+      if (s !== -1) {
+        // Always at the end — replace from heading to end-of-string
+        return existing.slice(0, s) + newBlock;
+      }
+      return existing + (existing.trim().length > 0 ? '\n\n' : '') + newBlock;
+    }
+
+    while (!stop.gtrk) {
+      setStat(gtrkStat, 'RUNNING');
+
+      // 1. Fetch garage
+      const garageRes = await GET('garage');
+      if (garageRes.type === 'error') {
+        const msg = garageRes.context?.message ?? '';
+        if (isPrisonError(msg)) { await waitOutPrison(gtrkStat, gtrkTimer); continue; }
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          setStat(gtrkStat, 'WAITING');
+          const cancel = startCountdown(gtrkTimer, wait); await sleep(wait); cancel();
+          continue;
+        }
+        log('Garage Tracker ERR: ' + (msg || 'failed to load garage'), 'err');
+        gtrkTog.checked = false; setStat(gtrkStat, 'ERROR'); return;
+      }
+      const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+      const countMap = buildCountMap(vehicles);
+
+      // Keep Garage Viewer in sync with every Tracker poll
+      _gviewVehicles = vehicles.map(v => ({
+        name: (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim(),
+        value: v.value ?? v.price ?? 0,
+      }));
+      renderGview();
+
+      // 2. Skip if nothing changed
+      if (lastGarageSnap !== null && countMapEqual(lastGarageSnap, countMap)) {
+        setStat(gtrkStat, 'WAITING');
+        const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+        continue;
+      }
+
+      // 3. Log deltas
+      if (lastGarageSnap !== null) {
+        const allNames = new Set([...Object.keys(lastGarageSnap), ...Object.keys(countMap)]);
+        const gained = [], lost = [];
+        for (const n of allNames) {
+          const prev = lastGarageSnap[n] ?? 0, curr = countMap[n] ?? 0;
+          if (curr > prev) gained.push(`${n} (+${curr - prev})`);
+          else if (curr < prev) lost.push(`${n} (-${prev - curr})`);
+        }
+        if (gained.length) log(`Garage gained: ${gained.join(', ')}`, 'good');
+        if (lost.length)   log(`Garage lost: ${lost.join(', ')}`, 'warn');
+      }
+      lastGarageSnap = countMap;
+
+      // 4. Fetch current profile content
+      log('Garage changed — updating profile...', 'info');
+      const profRes = await GET('profile');
+      if (profRes.type === 'error') {
+        log('Garage Tracker: could not fetch profile — ' + (profRes.context?.message ?? 'failed'), 'warn');
+        setStat(gtrkStat, 'WAITING');
+        const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+        continue;
+      }
+      const profile         = profRes.payload?.profile ?? profRes.payload ?? {};
+      const existingContent = profile.content ?? '';
+      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(vehicles));
+
+      // 5. Patch — only the content field is touched
+      const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
+      if (patchRes.type === 'error') {
+        log('Garage Tracker: profile update failed — ' + (patchRes.context?.message ?? 'failed'), 'warn');
+      } else {
+        log('Profile garage section updated ✓', 'good');
+      }
+
+      setStat(gtrkStat, 'WAITING');
+      const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+    }
+    log('Garage Tracker stopped', 'info');
+    setStat(gtrkStat, 'OFF');
+  }
+
+  async function runExchange() {
+    log('BM Exchange started', 'info');
+    while (!stop.exch) {
+      setStat(exchStat, 'RUNNING');
+      const data = await GET('blackmarket/exchange');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(exchStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(exchTimer, ms); await sleep(ms); cancel();
+          setStat(exchStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(exchStat, exchTimer); continue; }
+        log('ERR: ' + (msg || 'failed to load exchange'), 'err');
+        exchTog.checked = false; setStat(exchStat, 'ERROR'); return;
+      }
+
+      const deals = data.payload?.deals ?? [];
+      if (!deals.length) {
+        setStat(exchStat, 'WAITING');
+        const cancel = startCountdown(exchTimer, 30000); await sleep(30000); cancel();
+        setStat(exchStat, 'RUNNING'); continue;
+      }
+
+      log(`Exchange: ${deals.length} deal(s) available`, 'info');
+      for (const deal of deals) {
+        if (stop.exch) break;
+        const label = deal.name ?? deal.type ?? `#${deal.id}`;
+        log(`Taking deal: ${label} (x${deal.multiplier ?? 1})...`);
+        const res = await POST('blackmarket/exchange', { deal_id: deal.id, multiplier: deal.multiplier ?? 1 });
+        if (res.type === 'error') {
+          const msg = res.context?.message ?? '';
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            const ms = Math.max(wait, 2000);
+            setStat(exchStat, 'WAITING');
+            log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+            const cancel = startCountdown(exchTimer, ms); await sleep(ms); cancel();
+            setStat(exchStat, 'RUNNING');
+          } else if (isPrisonError(msg)) {
+            await waitOutPrison(exchStat, exchTimer); break;
+          } else {
+            log(`Deal ERR (${label}): ` + (msg || 'failed'), 'warn');
+          }
+        } else {
+          const updatedDeals = res.payload?.deals ?? null;
+          log(`Deal taken: ${label}`, 'good');
+          // If server returned updated deals list, stop iterating stale list
+          if (updatedDeals !== null) break;
+        }
+        await sleep(400);
+      }
+
+      if (!stop.exch) {
+        setStat(exchStat, 'WAITING');
+        const cancel = startCountdown(exchTimer, 30000); await sleep(30000); cancel();
+        if (!stop.exch) setStat(exchStat, 'RUNNING');
+      }
+    }
+    log('BM Exchange stopped', 'info');
+    setStat(exchStat, 'OFF');
+  }
+
+  // ── Roulette Bot ─────────────────────────────────────────────────────────────
+  // Strategies:
+  //   flat       — same bet every round
+  //   martingale — double on loss, reset to base on win
+  //   dalembert  — +1 unit on loss, -1 unit on win (floors at base)
+  //
+  // Bet targets map directly to the roulette API's bets object keys.
+  // Even-money bets (red/black/odd/even/low/high) pay 1:1 so profit === bet on win.
+  async function runRoulette() {
+    const roulInfo = ref('roul-info');
+    function setInfo(t) { if (roulInfo) roulInfo.textContent = t; }
+
+    function getParams() {
+      const strategy   = ref('roul-strategy')?.value  ?? 'flat';
+      const target     = ref('roul-target')?.value    ?? 'red';
+      const baseBet    = Math.max(100, parseInt(ref('roul-base')?.value    ?? '1000', 10) || 1000);
+      const stopProfit = Math.max(0,   parseInt(ref('roul-stop-profit')?.value ?? '0', 10)  || 0);
+      const stopLoss   = Math.max(0,   parseInt(ref('roul-stop-loss')?.value   ?? '0', 10)  || 0);
+      return { strategy, target, baseBet, stopProfit, stopLoss };
+    }
+
+    // Trio Spread: three rotating sets of 3 numbers, each spread across the wheel.
+    // Each spin uses one set, betting ⅓ of currentBet on each number.
+    // A hit pays 35:1 on ⅓ = 11.67× total bet; chance ≈ 8.1% per spin.
+    const TRIO_SETS = [
+      [2,  14, 26],
+      [6,  18, 30],
+      [10, 22, 34],
+    ];
+    let trioIdx = 0; // which set is active; advances every spin
+
+    log('Roulette Bot started', 'info');
+    let sessionProfit = 0;
+    let { baseBet: initBase } = getParams();
+    let currentBet = initBase;
+
+    while (!stop.roul) {
+      const { strategy, target, baseBet, stopProfit, stopLoss } = getParams();
+
+      // Re-anchor flat/trio base if the user changed the input mid-run
+      if (strategy === 'flat' || strategy === 'trio') currentBet = baseBet;
+
+      const trioNums = TRIO_SETS[trioIdx % TRIO_SETS.length];
+      const displayTarget = strategy === 'trio' ? `[${trioNums.join(',')}]` : target;
+      setInfo(`net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()} | bet: $${currentBet.toLocaleString()} | ${strategy} on ${displayTarget}`);
+
+      // Stop-condition checks
+      if (stopProfit > 0 && sessionProfit >= stopProfit) {
+        log(`🎲 Profit target reached (+$${sessionProfit.toLocaleString()}) — stopping`, 'good');
+        roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+      }
+      if (stopLoss > 0 && sessionProfit <= -stopLoss) {
+        log(`🎲 Stop-loss hit (-$${Math.abs(sessionProfit).toLocaleString()}) — stopping`, 'err');
+        roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+      }
+
+      // Make sure we have enough cash on hand — withdraw from bank if short
+      const charRes = await GET('character');
+      if (charRes.type === 'error') {
+        const msg = charRes.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(roulStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(roulTimer, ms); await sleep(ms); cancel();
+          setStat(roulStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(roulStat, roulTimer); continue; }
+        log('ERR (character): ' + (msg || 'failed'), 'err');
+        roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+      }
+      const cash = charRes.payload?.character?.money ?? charRes.payload?.money ?? 0;
+      if (cash < currentBet) {
+        const needed = currentBet - cash;
+        const wRes = await POST('bank/withdraw', { amount: needed });
+        if (wRes.type === 'error') {
+          const wMsg = wRes.context?.message ?? '';
+          if (isMoneyError(wMsg)) {
+            log(`🎲 Not enough funds (need $${currentBet.toLocaleString()}) — stopping`, 'err');
+            roulTog.checked = false; setStat(roulStat, 'OFF'); setInfo(''); return;
+          }
+          log('ERR (withdraw): ' + wMsg, 'err');
+          roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+        }
+      }
+
+      // Build the bets object — trio splits into three equal number bets, others use a single target
+      let betsObj;
+      if (strategy === 'trio') {
+        const third = Math.floor(currentBet / 3);
+        const rem   = currentBet - third * 2; // remainder goes on last number
+        betsObj = {
+          [`number-${trioNums[0]}`]: third,
+          [`number-${trioNums[1]}`]: third,
+          [`number-${trioNums[2]}`]: rem,
+        };
+      } else {
+        betsObj = { [target]: currentBet };
+      }
+
+      // Place the bet
+      setStat(roulStat, 'RUNNING');
+      const betRes = await POST('roulette', { bets: betsObj });
+
+      if (betRes.type === 'error') {
+        const msg = betRes.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(roulStat, 'WAITING');
+          log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(roulTimer, ms); await sleep(ms); cancel();
+          setStat(roulStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(roulStat, roulTimer); continue; }
+        log('ERR (roulette): ' + (msg || 'unknown'), 'err');
+        roulTog.checked = false; setStat(roulStat, 'ERROR'); setInfo(''); return;
+      }
+
+      const result  = betRes.payload?.result  ?? null;
+      const profit  = betRes.payload?.profit  ?? 0;
+      sessionProfit += profit;
+      const won = profit > 0;
+
+      const rollStr = result !== null ? `Roll ${result} | ` : '';
+      log(`🎲 ${rollStr}${won ? `+$${profit.toLocaleString()}` : `-$${Math.abs(profit).toLocaleString()}`} | net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()}`,
+          won ? 'good' : 'warn');
+
+      // Adjust bet for next round
+      if (strategy === 'martingale') {
+        currentBet = won ? baseBet : Math.min(currentBet * 2, 10_000_000);
+      } else if (strategy === 'dalembert') {
+        currentBet = won
+          ? Math.max(baseBet, currentBet - baseBet)  // -1 unit on win, floor at base
+          : currentBet + baseBet;                     // +1 unit on loss
+      } else if (strategy === 'trio') {
+        trioIdx++;  // rotate to next number set every spin
+        // currentBet stays at baseBet (re-anchored at top of loop)
+      }
+      // flat: currentBet stays = baseBet (re-anchored at top of loop)
+
+      await sleep(600);
+    }
+    log('Roulette Bot stopped', 'info');
+    setStat(roulStat, 'OFF');
+    setInfo('');
+  }
+
+  // ── Slots Bot ─────────────────────────────────────────────────────────────
+  // Generates the same 32-char session token the game client uses, opens its
+  // own GN WebSocket to obtain a real socket_id (required by the server to
+  // deliver reel results), then spins with random delays to mimic human timing.
+  function genSlotSession() {
+    const C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let s = '';
+    for (let i = 0; i < 32; i++) s += C[Math.floor(Math.random() * C.length)];
+    return s;
+  }
+
+  // Open a real GN WebSocket and wait for the Pusher-protocol connection_established
+  // message so we have a valid socket_id to send with each spin POST.
+  function getSlotSocketId() {
+    return new Promise(resolve => {
+      try {
+        const k = localStorage.getItem('gn-session-key') ?? '';
+        const ws = new WebSocket(`wss://www.gangsternation.net/ws?sessionKey=${encodeURIComponent(k)}`);
+        const tid = setTimeout(() => { try { ws.close(); } catch(e){} resolve(null); }, 6000);
+        ws.addEventListener('message', e => {
+          try {
+            const msg = JSON.parse(e.data);
+            // Pusher protocol: {"event":"pusher:connection_established","data":"{\"socket_id\":\"...\"}"}
+            const inner = typeof msg.data === 'string' ? JSON.parse(msg.data) : (msg.data ?? {});
+            if (inner.socket_id) {
+              clearTimeout(tid);
+              // Keep ws alive for the duration of the session so the socket_id stays valid
+              resolve({ socket_id: inner.socket_id, ws });
+            }
+          } catch(e) {}
+        });
+        ws.addEventListener('error', () => { clearTimeout(tid); resolve(null); });
+        ws.addEventListener('close', () => { clearTimeout(tid); resolve(null); });
+      } catch(e) { resolve(null); }
+    });
+  }
+
+  function setSlotInfo(txt) { const el = ref('slot-info'); if (el) el.textContent = txt; }
+
+  async function runSlots() {
+    log('🎰 Slots Bot started', 'info');
+    setStat(slotStat, 'RUNNING');
+
+    // Establish WS connection for a valid socket_id
+    log('🎰 Connecting to GN WebSocket for socket_id…', 'info');
+    const conn = await getSlotSocketId();
+    let socketId, _slotWs;
+    if (conn) {
+      socketId = conn.socket_id;
+      _slotWs  = conn.ws;
+      log(`🎰 socket_id: ${socketId}`, 'info');
+    } else {
+      // Fallback: generate a plausible-looking ID — server may reject spins without a live socket
+      socketId = Math.floor(Math.random() * 999999) + '.' + Math.floor(Math.random() * 999999);
+      log(`🎰 WS timed out — using fallback socket_id (spins may fail)`, 'warn');
+    }
+
+    const session = genSlotSession();
+    let sessionProfit = 0, spins = 0;
+
+    while (!stop.slot) {
+      const amountEl  = ref('slot-amount');
+      const amount    = parseInt(amountEl?.value ?? '0', 10);
+      if (!amount) {
+        log('🎰 No bet amount — select one from the dropdown', 'err');
+        slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
+      }
+
+      const minMs = Math.max(1000, parseFloat(ref('slot-min')?.value ?? '2') * 1000);
+      const maxMs = Math.max(minMs, parseFloat(ref('slot-max')?.value ?? '6') * 1000);
+
+      setStat(slotStat, 'RUNNING');
+      setSlotInfo(`spins: ${spins} | net: ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()}`);
+
+      const res = await POST('slots/spin', { amount, session, socket_id: socketId });
+
+      if (res.type === 'error') {
+        const msg = res.context?.message ?? '';
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          const ms = Math.max(wait, 2000);
+          setStat(slotStat, 'WAITING');
+          log(`🎰 Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
+          const cancel = startCountdown(slotTimer, ms); await sleep(ms); cancel();
+          setStat(slotStat, 'RUNNING'); continue;
+        }
+        if (isPrisonError(msg)) { await waitOutPrison(slotStat, slotTimer); continue; }
+        log('🎰 ERR: ' + (msg || 'unknown'), 'err');
+        slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
+      }
+
+      const payout = res.payload?.payout ?? 0;
+      const profit = payout - amount;
+      sessionProfit += profit;
+      spins++;
+
+      // Result is an array of reel symbols
+      const reels = res.payload?.result ?? [];
+      const reelStr = Array.isArray(reels) ? reels.join(' | ') : String(reels);
+      log(`🎰 [${spins}] ${reelStr} → ${profit >= 0 ? '+' : ''}$${profit.toLocaleString()} (net ${sessionProfit >= 0 ? '+' : ''}$${sessionProfit.toLocaleString()})`,
+          profit > 0 ? 'good' : '');
+
+      // ── Human-like delay ─────────────────────────────────────────────────
+      // Base random delay in the configured range, plus a ~10% chance of a
+      // longer "distraction" pause (15–45 s) to break the constant spin pattern.
+      let delay = minMs + Math.random() * (maxMs - minMs);
+      if (Math.random() < 0.10) {
+        const extra = 15000 + Math.random() * 30000;
+        delay += extra;
+        log(`🎰 Taking a short break (${Math.round(delay / 1000)}s)…`, 'info');
+      }
+
+      setStat(slotStat, 'WAITING');
+      const cancel = startCountdown(slotTimer, delay);
+      await sleep(delay);
+      cancel();
+    }
+
+    if (_slotWs) try { _slotWs.close(); } catch(e) {}
+    log('🎰 Slots Bot stopped', 'info');
+    setStat(slotStat, 'OFF');
+    setSlotInfo('');
+  }
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function wire(tog, stat, key, fn) {
+    tog.addEventListener('change', () => {
+      if (tog.checked) {
+        stop[key] = false; setStat(stat, 'RUNNING');
+        fn().catch(e => { log('ERR: ' + e.message, 'err'); setStat(stat, 'ERROR'); tog.checked = false; });
+      } else { stop[key] = true; }
+    });
+  }
+
+  wire(safeTog, safeStat, 'safe', runSafe);
+  wire(horsTog, horsStat, 'hors', runHorses);
+  wire(crimTog, crimStat, 'crim', runCrimes);
+  wire(bullTog, bullStat, 'bull', runBullets);
+  wire(bombTog, bombStat, 'bomb', runBomb);
+  wire(extoTog, extoStat, 'exto', runExtortion);
+  wire(poliTog, poliStat, 'poli', runPoliceChase);
+  wire(depoTog, depoStat, 'depo', runDeposit);
+  wire(scraTog, scraStat, 'scra', runScratch);
+  wire(prisTog, prisStat, 'pris', runPrison);
+  wire(frauTog, frauStat, 'frau', runFraud);
+  wire(lootTog, lootStat, 'loot', runLooting);
+  wire(robTog,  robStat,  'rob',  runRobbery);
+  wire(vtftTog, vtftStat, 'vtft', runVehicleTheft);
+  wire(exchTog, exchStat, 'exch', runExchange);
+  wire(roulTog, roulStat, 'roul', runRoulette);
+  wire(slotTog, slotStat, 'slot', runSlots);
+  wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
+
+  // ── Cross-device safe sync ──────────────────────────────────────────────────
+  function startSync() {
+    const raw = (syncUrl.value || '').trim();
+    if (!raw) {
+      log('[sync] paste your Replit URL into the sync box first', 'err');
+      syncTog.checked = false; setStat(syncStat, 'OFF'); return;
+    }
+    let origin;
+    try { origin = new URL(raw).origin; } catch (e) { origin = raw.replace(/\/+$/, ''); }
+    const wsUrl = origin.replace(/^http/, 'ws') + '/sync-ws';
+    _syncWs = new WebSocket(wsUrl);
+
+    _syncWs.onopen = () => {
+      setStat(syncStat, 'RUNNING');
+      log('[sync] connected — sharing safe ranges cross-device', 'info');
+    };
+
+    _syncWs.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type !== 'safe_range') return;
+        const { safe_id, lo, hi } = msg;
+
+        if (safe_id === safeRange.id) {
+          // Same safe currently being worked — narrow our bounds immediately
+          const prevLo = safeRange.lo, prevHi = safeRange.hi;
+          safeRange.lo = Math.max(safeRange.lo, lo);
+          safeRange.hi = Math.min(safeRange.hi, hi);
+          if (safeRange.lo !== prevLo || safeRange.hi !== prevHi) {
+            log(`[sync] range narrowed → ${safeRange.lo}-${safeRange.hi}`, 'info');
+          }
+        } else if (safeRange.id === null) {
+          // No safe loaded yet — accept the incoming range so we start pre-narrowed
+          safeRange.id = safe_id;
+          safeRange.lo = lo;
+          safeRange.hi = hi;
+          log(`[sync] pre-loaded safe #${safe_id} range ${lo}-${hi}`, 'info');
+        }
+        // Different safe_id and we already have one — ignore (their safe, not ours)
+      } catch (err) {}
+    };
+
+    _syncWs.onclose = () => {
+      _syncWs = null;
+      if (syncTog.checked) {
+        setStat(syncStat, 'WAITING');
+        log('[sync] disconnected — reconnecting in 3s', 'warn');
+        setTimeout(startSync, 3000);
+      } else {
+        setStat(syncStat, 'OFF');
+      }
+    };
+
+    _syncWs.onerror = () => {
+      log('[sync] connection error', 'err');
+    };
+  }
+
+  syncTog.addEventListener('change', () => {
+    if (syncTog.checked) {
+      startSync();
+    } else {
+      if (_syncWs) { _syncWs.close(); _syncWs = null; }
+      setStat(syncStat, 'OFF');
+      log('[sync] disabled', 'info');
+    }
+  });
+  // ───────────────────────────────────────────────────────────────────────────
+
+  ref('miss-refresh').addEventListener('click', loadMissions);
+  ref('depo-now-btn').addEventListener('click', async () => {
+    const btn = ref('depo-now-btn');
+    btn.disabled = true; btn.textContent = 'Depositing…';
+    await doDeposit();
+    btn.disabled = false; btn.textContent = '💰 Deposit Now';
+  });
+
+  // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
+  let _gnHoVehicleId = null;
+  const _gnHoOrigFetch = window.fetch.bind(window);
+  window.fetch = function(input, init, ...rest) {
+    const url = typeof input === 'string' ? input : (input?.url ?? '');
+    // Match both /gn-api/vehicles/{id} and /api/vehicles/{id} (absolute or relative)
+    const m = url.match(/\/(?:gn-api|api)\/vehicles\/(\d+)(?:[/?#].*)?$/);
+    if (m && (!init?.method || init.method.toUpperCase() === 'GET')) {
+      _gnHoVehicleId = m[1];
+    }
+    return _gnHoOrigFetch(input, init, ...rest);
+  };
+
+  // Heist profiles — stat priority arrays (index 0 = most important).
+  // Stats available per mod: speed, acceleration, capacity, bullets, susp.
+  const GN_HEIST_PROFILES = {
+    traphouse: { label: '🏠 Traphouse', stats: ['speed', 'acceleration'], tip: 'Speed + Acceleration' },
+    bank:      { label: '🏦 Bank',      stats: ['capacity', 'speed'],      tip: 'Capacity + Speed'     },
+    dh:        { label: '💎 DH',        stats: ['bullets', 'susp'],         tip: 'Bullets + Susp'      },
+  };
+
+  // Score a mod for a profile: first stat weighted 3×, second 2×.
+  function gnHoScore(mod, stats) {
+    return stats.reduce((s, k, i) => s + (mod[k] ?? 0) * (3 - i), 0);
+  }
+
+  async function gnHoApply(vehicleId, heistKey) {
+    const profile = GN_HEIST_PROFILES[heistKey];
+    log(`Heist optimize: ${profile.label} on vehicle ${vehicleId}`, 'info');
+
+    // Use the real game API origin directly — /gn-api/ only works on the local proxy
+    const GN_ORIGIN = 'https://www.gangsternation.net/api';
+    const sessKey = localStorage.getItem('gn-session-key');
+    const sessH = {
+      'Authorization':  `Bearer ${sessKey}`,
+      'Accept':          'application/json',
+      'GN-Version':      '2',
+      'GN-Interface':    'desktop',
+      'GN-Platform':     'website',
+      'Origin':          'https://www.gangsternation.net',
+      'Referer':         'https://www.gangsternation.net/app/',
+    };
+    const liveCid = localStorage.getItem('gn-client-id') || localStorage.getItem('gn-cid');
+    if (liveCid) sessH['GN-CID'] = liveCid;
+    const jsonH = { ...sessH, 'Content-Type': 'application/json;charset=UTF-8' };
+
+    // 1. Fetch vehicle data to get mod list + limit
+    // Response: { payload: { vehicle, mod_options: [...], mod_groups: [...] } }
+    const vRes  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}`, {
+      headers: sessH, credentials: 'include',
+    });
+    const vData = await vRes.json();
+    if (vData.type === 'error') {
+      log(`Heist optimize fetch: ${vData.context?.message ?? 'unknown error'}`, 'err');
+      return false;
+    }
+    const vehicle  = vData.payload.vehicle;
+    const modLimit = vehicle.mod_limit ?? 6;
+    // The endpoint returns mod_options (all available mods), not "mods" (installed mods)
+    const allMods  = vData.payload.mod_options ?? vData.payload.mods ?? [];
+
+    if (!vehicle.can_edit_mods) {
+      log('Heist optimize: cannot edit mods on this vehicle right now.', 'err');
+      return false;
+    }
+
+    // 2. Clear all installed mods (no body — matches what the game sends)
+    const clrRes  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}/clear-mods`, {
+      method: 'POST', headers: jsonH, credentials: 'include',
+    });
+    const clrData = await clrRes.json();
+    if (clrData.type === 'error') {
+      log(`Heist optimize clear: ${clrData.context?.message ?? 'failed'}`, 'err');
+      return false;
+    }
+    log('  Mods cleared.', 'info');
+    // clear-mods response returns the refreshed mod_options
+    const freshMods = clrData.payload?.mod_options ?? clrData.payload?.mods ?? allMods;
+
+    // 3. Rank by heist profile score, install best mods up to mod_limit
+    const ranked    = [...freshMods].sort((a, b) => gnHoScore(b, profile.stats) - gnHoScore(a, profile.stats));
+    const toInstall = ranked.slice(0, modLimit);
+
+    for (const mod of toInstall) {
+      // mod.id is the string key (e.g. "sports_suspension") — confirmed from DevTools
+      const r  = await _gnHoOrigFetch(`${GN_ORIGIN}/vehicles/${vehicleId}/change-mod`, {
+        method: 'POST', headers: jsonH, credentials: 'include',
+        body: JSON.stringify({ mod: mod.id, installed: true }),
+      });
+      const rd = await r.json();
+      if (rd.type === 'error') {
+        log(`  Install mod ${mod.id}: ${rd.context?.message ?? 'failed'}`, 'err');
+        return false;
+      }
+      await new Promise(res => setTimeout(res, 250));
+    }
+
+    log(`✅ ${toInstall.length} mods applied (${profile.tip}). Refresh the modal to see updated stats.`, 'good');
+    return true;
+  }
+
+  // Inject the "Optimize for Heist" button row into the VehicleModal.
+  // Called with a small delay so Vue finishes rendering action buttons after the img.
+  function gnHoInjectButton(anchor) {
+    const vehicleId = _gnHoVehicleId;
+    if (!vehicleId) return;
+
+    // Walk up from anchor (up to 20 levels) to find a container that has
+    // the modal action buttons (Sell, Scrap, Crush, Repair, Mods, etc.).
+    // querySelectorAll on each ancestor searches ALL descendants, so sibling
+    // branches of the DOM tree are included once we reach a common ancestor.
+    let btnContainer = null;
+    let el = anchor;
+    for (let i = 0; i < 20 && el; i++) {
+      const btns = Array.from(el.querySelectorAll('button'));
+      // Match known action button labels OR any cluster of ≥2 primary buttons
+      const hasSellBtn = btns.some(b => /Sell|Scrap|Crush|Repair|Mods|Insure|Recover/i.test(b.textContent));
+      const hasPrimaryCluster = el.querySelectorAll('button.button.primary, button.button.secondary').length >= 2;
+      if (hasSellBtn || hasPrimaryCluster) {
+        btnContainer = el;
+        break;
+      }
+      el = el.parentElement;
+    }
+    if (!btnContainer) return;
+    if (btnContainer.querySelector('[data-gn-ho]')) return; // already injected
+
+    // Outer wrapper
+    const wrap = document.createElement('div');
+    wrap.setAttribute('data-gn-ho', vehicleId);
+    wrap.style.cssText = 'margin-top:8px;display:flex;flex-direction:column;gap:5px;';
+
+    // Main toggle button — matches game's own .button.primary style
+    const mainBtn = document.createElement('button');
+    mainBtn.className = 'button primary';
+    mainBtn.style.cssText = 'width:100%;display:flex;align-items:center;justify-content:center;gap:6px;';
+    mainBtn.innerHTML = '<span class="label">🎯 Optimize for Heist</span><span style="font-size:10px;opacity:.7;">▼</span>';
+
+    // Heist picker row (hidden by default)
+    const picker = document.createElement('div');
+    picker.style.cssText = 'display:none;gap:5px;';
+
+    Object.entries(GN_HEIST_PROFILES).forEach(([key, profile]) => {
+      const btn = document.createElement('button');
+      btn.className = 'button primary';
+      btn.title = profile.tip;
+      btn.style.cssText = 'flex:1;font-size:11px;padding:6px 4px;';
+      btn.innerHTML = `<span class="label">${profile.label}</span>`;
+      btn.onclick = async () => {
+        picker.style.display = 'none';
+        mainBtn.disabled = true;
+        mainBtn.querySelector('.label').textContent = `Applying ${profile.label}…`;
+        try {
+          const ok = await gnHoApply(vehicleId, key);
+          mainBtn.querySelector('.label').textContent = ok
+            ? `✅ ${profile.label} applied`
+            : `❌ Error — check log`;
+        } catch(e) {
+          mainBtn.querySelector('.label').textContent = '❌ Error — check log';
+          log('Heist optimize error: ' + e.message, 'err');
+        } finally {
+          mainBtn.disabled = false;
+        }
+      };
+      picker.appendChild(btn);
+    });
+
+    mainBtn.onclick = () => {
+      const open = picker.style.display !== 'none';
+      picker.style.display = open ? 'none' : 'flex';
+    };
+
+    wrap.appendChild(mainBtn);
+    wrap.appendChild(picker);
+    btnContainer.appendChild(wrap);
+  }
+
+  // Watch for VehicleModal appearing — detect by img.vehicle-image being added.
+  // We delay the inject by 120 ms so Vue has time to finish rendering the action
+  // buttons (Sell/Scrap/etc.) which are siblings of the img in the template.
+  const _gnHoObserver = new MutationObserver(muts => {
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        // Node itself is the img, or contains it
+        const isImg = node.tagName === 'IMG' && node.classList.contains('vehicle-image');
+        const img   = isImg ? node : node.querySelector?.('img.vehicle-image');
+        if (img) {
+          // First try immediately; if the action buttons aren't rendered yet,
+          // retry after a short delay to let Vue finish the render cycle.
+          gnHoInjectButton(img);
+          setTimeout(() => gnHoInjectButton(img), 150);
+          setTimeout(() => gnHoInjectButton(img), 500);
+        }
+      }
+    }
+  });
+  _gnHoObserver.observe(document.body, { childList: true, subtree: true });
+
+  // ── Background state poller ──────────────────────────────────────────────
+  // Every 30 s this checks the actual API state for any modules currently
+  // sitting in a timed wait, and fires their wake token early when the
+  // blocking condition has already cleared — no more waiting for the clock
+  // when the game has already moved on.
+  //
+  // Covered conditions:
+  //   'prison' — any module paused by waitOutPrison()
+  //              Probe: GET crimes. If the response is NOT a prison error the
+  //              character is free, so the 60 s blind wait is cancelled.
+  //   'bull'   — runBullets() waiting for the hourly restock
+  //              Probe: GET bullets. If stock > 0 a special restock already
+  //              happened; no need to wait until the top of the hour.
+  (function startStatePoll() {
+    const POLL_MS = 30_000;
+    async function poll() {
+      if (paused) return;
+
+      // 1. Prison release check — use rawGet so the probe can fire even while
+      //    _inPrisonHold has the normal queue frozen.
+      if (_wakeMap['prison']) {
+        try {
+          const data = await rawGet('crimes');
+          const msg = data.context?.message ?? data.error?.message ?? '';
+          // If we're still imprisoned the server returns a prison-flavoured error.
+          // Any other response (success OR a non-prison error) means we're free.
+          if (!isPrisonError(msg)) {
+            log('[Poll] No longer in prison — resuming early', 'good');
+            fireWake('prison');
+          }
+        } catch (e) { /* network blip — try again next tick */ }
+      }
+
+      // 2. Bullets restock check — rawGet so it works even during a prison hold.
+      if (_wakeMap['bull']) {
+        try {
+          const data = await rawGet('bullets');
+          if (data.type !== 'error') {
+            const stock = data.payload?.purchase?.stock ?? 0;
+            // Only wake when there's enough for at least one full batch (100).
+            // A partial stock below 100 would cause the buy POST to error out.
+            if (stock >= 100) {
+              log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
+              fireWake('bull');
+              addEvtNotif('bull', '🔫', 'Bullet Restock', null);
+            }
+          }
+        } catch (e) { /* network blip — try again next tick */ }
+      }
+    }
+    // Expose so POST() can fire an immediate check after every action
+    _pollNow = poll;
+    setInterval(poll, POLL_MS);
+    log('[Poll] State poller active (30 s interval)', 'info');
+  })();
+
+  // ── Safe Deposit Watcher ─────────────────────────────────────────────────
+  // When Safe Cracker is active and a game notification announces a large
+  // deposit in a remote safe, automatically travel there — unless in a heist.
+  const SAFE_DEPOSIT_RE = /A large amount of money was deposited in the (.+?) safe/i;
+  let _lastSafeDepositCity = null; // debounce: ignore repeated notices for same city
+
+  async function handleSafeDeposit(cityName) {
+    if (!safeTog.checked || stop.safe) return;          // safe cracker is off
+    if (cityName === _lastSafeDepositCity) return;       // duplicate DOM mutation
+    _lastSafeDepositCity = cityName;
+    setTimeout(() => { if (_lastSafeDepositCity === cityName) _lastSafeDepositCity = null; }, 30_000);
+
+    log(`💰 Safe deposit spotted in ${cityName} — checking travel...`, 'info');
+    addEvtNotif('safe', '💰', 'Safe Deposit', cityName);
+
+    // Heist check
+    const charRes = await GET('character');
+    if (charRes.type === 'error') {
+      log(`Safe deposit travel: character fetch failed — skipping`, 'warn');
+      return;
+    }
+    const character = charRes.payload?.character ?? charRes.payload;
+    if (character?.in_heist) {
+      log(`💰 ${cityName} safe deposit: skipping — currently in a heist`, 'warn');
+      return;
+    }
+
+    // Fetch airport to resolve location IDs and available flight types
+    const airportRes = await GET('airport');
+    if (airportRes.type === 'error') {
+      log(`Safe deposit travel: airport fetch failed — ${airportRes.context?.message ?? 'unknown'}`, 'warn');
+      return;
+    }
+    const locations = airportRes.payload?.locations ?? [];
+    const types     = airportRes.payload?.types     ?? [];
+
+    // Match city name (case-insensitive)
+    const target = locations.find(l =>
+      (l.name ?? '').toLowerCase() === cityName.toLowerCase()
+    );
+    if (!target) {
+      log(`Safe deposit travel: city "${cityName}" not found in airport list (got: ${locations.map(l=>l.name).join(', ')})`, 'warn');
+      return;
+    }
+
+    // Already there?
+    if (character?.location_id === target.id) {
+      log(`💰 Already in ${cityName} — no travel needed`, 'info');
+      return;
+    }
+
+    if (types.length === 0) {
+      log(`Safe deposit travel: no flight types returned by airport API`, 'warn');
+      return;
+    }
+
+    // type_id is the array INDEX of the chosen type (0 = first/cheapest).
+    // The game's own UI passes the loop index c, not the type object's .id field.
+    const typeIndex = 0;
+    const flightType = types[typeIndex];
+    log(`✈️ Travelling to ${cityName} (${flightType.name ?? typeIndex}, $${(flightType.cost ?? 0).toLocaleString()})...`, 'info');
+    const travelRes = await POST('airport', { location_id: parseInt(target.id, 10), type_id: typeIndex });
+    if (travelRes.type === 'error') {
+      log(`Safe deposit travel ERR: ${travelRes.context?.message ?? 'failed'}`, 'err');
+      return;
+    }
+    log(`✈️ En route to ${cityName}! Safe cracker will pick up the new safe on arrival.`, 'good');
+    safeRange.id = null; // force fresh safe fetch at new location
+  }
+
+  // Observe the game's DOM for safe deposit notification text
+  new MutationObserver(muts => {
+    if (!safeTog.checked || stop.safe) return;
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const m = (node.textContent ?? '').match(SAFE_DEPOSIT_RE);
+        if (m) handleSafeDeposit(m[1].trim());
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  // ───────────────────────────────────────────────────────────────────────────
+
+  // ── Event Notification Box ───────────────────────────────────────────────
+  // Draggable floating panel on the left side of the screen.
+  // Starts empty; cards appear as events are detected.
+  // Header shows a 12-hour countdown to the next guaranteed event,
+  // persisted in localStorage and reset whenever a new event fires.
+  const _EVT_WIN_MS   = 12 * 3600 * 1000;
+  const _EVT_LS_KEY   = 'gn-evt-last';
+  const _EVT_MAX      = 8;
+  const _evtSeen      = {}; // dedupe: kind|city → last timestamp
+
+  const evtHost = document.createElement('div');
+  evtHost.id = 'gn-evt-host';
+  evtHost.style.cssText = 'position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:2147483646;font-family:sans-serif;';
+  document.body.appendChild(evtHost);
+  const evtShadow = evtHost.attachShadow({ mode: 'open' });
+  evtShadow.innerHTML = `<style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    #evt-panel{width:200px;background:#0a0e1a;border:1px solid #1e2d4a;border-radius:6px;
+               overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
+    #evt-titlebar{display:flex;align-items:center;justify-content:space-between;
+                  padding:6px 10px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
+    #evt-titlebar:active{cursor:grabbing}
+    #evt-title{font-size:11px;font-weight:600;color:#c8962a}
+    #evt-cd{font-size:11px;font-weight:700;font-family:monospace;color:#4a607a}
+    #ebox{display:flex;flex-direction:column;gap:0}
+    .ec{background:#0d1526;border-top:1px solid #1e2d4a;border-left:3px solid #1e2d4a;padding:7px 10px}
+    .ec.bull{border-left-color:#4caf6e}
+    .ec.drug{border-left-color:#9b59b6}
+    .ec.safe{border-left-color:#c8962a}
+    .ec-head{display:flex;align-items:center;gap:5px}
+    .ec-icon{font-size:13px;line-height:1}
+    .ec-name{font-size:11px;font-weight:700;color:#cdd9e5}
+    .ec-city{font-size:10px;color:#4a8fc8;margin-top:3px}
+    .ec-when{font-size:9px;color:#2a4060;margin-top:2px}
+    .ec-cd{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;margin-top:4px}
+    .ec-cd.done{color:#2a3040;font-size:10px}
+  </style>
+  <div id="evt-panel">
+    <div id="evt-titlebar">
+      <span id="evt-title">&#128197; events</span>
+      <span id="evt-cd">--:--:--</span>
+    </div>
+    <div id="ebox"></div>
+  </div>`;
+
+  const _ebox    = evtShadow.getElementById('ebox');
+  const _evtCdEl = evtShadow.getElementById('evt-cd');
+
+  // ── 12-hour header countdown ──────────────────────────────────────────────
+  function fmtHms(ms) {
+    if (ms <= 0) return '0:00:00';
+    const s = Math.ceil(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function _evtResetCd() {
+    const now = Date.now();
+    try { localStorage.setItem(_EVT_LS_KEY, String(now)); } catch {}
+    return now + _EVT_WIN_MS;
+  }
+  function _evtLoadExp() {
+    try {
+      const v = localStorage.getItem(_EVT_LS_KEY);
+      if (v) {
+        const exp = Number(v) + _EVT_WIN_MS;
+        if (exp > Date.now()) return exp;
+      }
+    } catch {}
+    return _evtResetCd();
+  }
+  let _evtExp = _evtLoadExp();
+  setInterval(() => {
+    const left = _evtExp - Date.now();
+    _evtCdEl.textContent = fmtHms(left);
+    if (left <= 0) { _evtExp = _evtResetCd(); }
+  }, 1000);
+  _evtCdEl.textContent = fmtHms(_evtExp - Date.now());
+
+  // ── Drag ─────────────────────────────────────────────────────────────────
+  const _evtTbar = evtShadow.getElementById('evt-titlebar');
+  let _evtDrag = false, _evtOx = 0, _evtOy = 0;
+  _evtTbar.addEventListener('mousedown', e => {
+    _evtDrag = true;
+    const r = evtHost.getBoundingClientRect();
+    _evtOx = e.clientX - r.left; _evtOy = e.clientY - r.top;
+    evtHost.style.transform = 'none';
+  });
+  document.addEventListener('mousemove', e => {
+    if (!_evtDrag) return;
+    evtHost.style.left = (e.clientX - _evtOx) + 'px';
+    evtHost.style.top  = Math.max(0, e.clientY - _evtOy) + 'px';
+  });
+  document.addEventListener('mouseup', () => { _evtDrag = false; });
+
+  // ── Add a card ────────────────────────────────────────────────────────────
+  function addEvtNotif(kind, icon, label, city) {
+    const key = kind + '|' + (city || '');
+    const now = Date.now();
+    if (_evtSeen[key] && now - _evtSeen[key] < 30_000) return; // suppress dups within 30s
+    _evtSeen[key] = now;
+
+    // Reset the 12-hour header countdown on every real event
+    _evtExp = _evtResetCd();
+
+    const exp = now + _EVT_WIN_MS;
+    const t = new Date(now);
+    const whenStr = t.toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' }) +
+                    '  ' + t.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
+
+    const card = document.createElement('div');
+    card.className = `ec ${kind}`;
+    card.innerHTML =
+      `<div class="ec-head"><span class="ec-icon">${icon}</span><span class="ec-name">${label}</span></div>` +
+      (city ? `<div class="ec-city">\u{1F4CD} ${city}</div>` : '') +
+      `<div class="ec-when">${whenStr}</div><div class="ec-cd"></div>`;
+
+    const cdEl = card.querySelector('.ec-cd');
+    cdEl.textContent = fmtHms(_EVT_WIN_MS);
+    const iv = setInterval(() => {
+      const left = exp - Date.now();
+      cdEl.textContent = fmtHms(left);
+      if (left <= 0) {
+        cdEl.classList.add('done');
+        clearInterval(iv);
+        setTimeout(() => card.isConnected && card.remove(), 60_000);
+      }
+    }, 1000);
+
+    _ebox.insertBefore(card, _ebox.firstChild);
+    while (_ebox.children.length > _EVT_MAX) _ebox.lastChild.remove();
+  }
+
+  // Drug surge observer — exact format: "The demand for drugs in Atlanta has surged."
+  const DRUG_SURGE_RE = /The demand for drugs in (.+?) has surged/i;
+  // Bullet bonus restock observer — exact format: "The Atlanta Bullet Store received a bonus restock."
+  const BULL_RESTOCK_RE = /The (.+?) Bullet Store received a bonus restock/i;
+
+  new MutationObserver(muts => {
+    for (const mut of muts) {
+      for (const node of mut.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const text = (node.textContent ?? '').trim();
+        if (text.length > 300) continue; // skip large page-content blocks
+
+        const drugM = text.match(DRUG_SURGE_RE);
+        if (drugM) { addEvtNotif('drug', '💊', 'Drug Surge', drugM[1].trim()); continue; }
+
+        const bullM = text.match(BULL_RESTOCK_RE);
+        if (bullM) { addEvtNotif('bull', '🔫', 'Bullet Restock', bullM[1].trim()); }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  // ────────────────────────────────────────────────────────────────────────────
+
+  // ── Bank amount shorthand ────────────────────────────────────────────────
+  // The game's Vue component blocks non-numeric keystrokes on .number-input fields.
+  // Fix: MutationObserver patches each input as it appears — capture-phase keydown
+  // runs BEFORE Vue's bubble-phase handler, so k/m letters are inserted manually
+  // and Vue never gets a chance to block them.  On Enter the value is translated
+  // and the native input+change events make Vue pick up the final number.
+  (function setupBankShorthand() {
+    const _valSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+
+    function parseShorthand(str) {
+      const s = str.trim().toLowerCase().replace(/,/g, '').replace(/\s/g, '');
+      const m = s.match(/^([\d.]+)([km]?)$/);
+      if (!m) return null;
+      const n = parseFloat(m[1]);
+      if (isNaN(n) || n < 0) return null;
+      if (m[2] === 'k') return Math.round(n * 1_000);
+      if (m[2] === 'm') return Math.round(n * 1_000_000);
+      return Math.round(n);
+    }
+
+    function setNativeValue(input, val) {
+      _valSetter.call(input, val);
+      input.dispatchEvent(new Event('input',  { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function applyShorthand(input) {
+      if (!/[km]/i.test(input.value)) return;
+      const parsed = parseShorthand(input.value);
+      if (parsed !== null) setNativeValue(input, String(parsed));
+    }
+
+    function patchInput(input) {
+      if (input._gnShorthandPatched) return;
+      input._gnShorthandPatched = true;
+
+      // Remove inputmode so mobile keyboards also allow letters
+      input.removeAttribute('inputmode');
+
+      // Capture phase — runs before Vue's bubble-phase validator
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          // Translate shorthand first, then let the form submit fire naturally
+          applyShorthand(input);
+          return;
+        }
+        if (/^[km]$/i.test(e.key)) {
+          // Prevent Vue's handler from blocking the letter, then insert it ourselves
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          const cur = input.value;
+          const sel = input.selectionStart ?? cur.length;
+          const end = input.selectionEnd   ?? sel;
+          input.value = cur.slice(0, sel) + e.key + cur.slice(end);
+          input.setSelectionRange(sel + 1, sel + 1);
+        }
+      }, true); // ← capture phase
+
+      // Also translate when the field loses focus
+      input.addEventListener('blur', () => applyShorthand(input));
+    }
+
+    function scanInputs() {
+      document.querySelectorAll('input.number-input').forEach(patchInput);
+    }
+
+    // Patch inputs that appear after Vue renders the bank page
+    const _obs = new MutationObserver(scanInputs);
+    _obs.observe(document.body, { childList: true, subtree: true });
+    // Patch any already-rendered inputs
+    scanInputs();
+
+    log('Bank shorthand active — type 100k / 2m in deposit or withdraw fields', 'info');
+  })();
+
+  log('Ready — press ` to hide/show', 'good');
+})();
