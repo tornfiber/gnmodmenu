@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.1.0
+// @version      2.2.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -62,6 +62,51 @@ const __gnBoot = () => {
       _sleepers.add(rec);
     });
   };
+  // ── Server state, read passively ──────────────────────────────────────────
+  // Every API response carries a top-level `state` ({ character, timers }) — the game's own
+  // client reads cash and cooldown expiries from it. We do the same, so we never have to fire a
+  // request just to make the server tell us the balance or how long a cooldown has left.
+  const _timers = {};          // name -> expiry (epoch ms)
+  let _cash = null, _cashAt = 0, _skew = 0, _timersLogged = false;
+  function toMs(v) {           // tolerant: epoch seconds, epoch ms, or ISO string
+    if (v == null) return null;
+    if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
+    const s = String(v).trim();
+    const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+    return Number.isNaN(t) ? null : t;
+  }
+  function noteServerDate(h) { const t = h ? Date.parse(h) : NaN; if (!Number.isNaN(t)) _skew = t - Date.now(); }
+  function ingestState(res) {
+    const st = res && res.state;
+    if (!st || typeof st !== 'object') return;
+    const money = st.character && Number(st.character.money);
+    if (Number.isFinite(money)) { _cash = money; _cashAt = Date.now(); }
+    if (st.timers && typeof st.timers === 'object') {
+      for (const [name, t] of Object.entries(st.timers)) {
+        const ms = toMs(t && t.timestamp);
+        if (ms !== null) _timers[name] = ms;
+      }
+      if (!_timersLogged && Object.keys(_timers).length) {
+        _timersLogged = true;
+        const sample = Object.entries(st.timers).slice(0, 2).map(([k, v]) => `${k}=${JSON.stringify(v && v.timestamp)}`).join(' ');
+        log('[state] reading cooldown timers from server replies — raw sample: ' + sample, 'info');
+      }
+    }
+  }
+  const timerLeft = name => (name in _timers) ? Math.max(0, _timers[name] - (Date.now() + _skew)) : 0;
+  window.__gnTimers = () => Object.fromEntries(Object.keys(_timers).map(k => [k, Math.round(timerLeft(k) / 1000) + 's'])); // debug helper
+  const PREFLIGHT_MAX = 30 * 60_000; // don't trust a timer further out than this (stale/odd data)
+  // Wait out a known cooldown BEFORE sending the action, instead of sending it and being told "wait N seconds".
+  async function preflight(name, stat, timerEl, stopKey) {
+    const left = timerLeft(name);
+    if (left <= 0 || left > PREFLIGHT_MAX) return;
+    const ms = left + 500;
+    setStat(stat, 'WAITING');
+    log(`${name}: cooldown ${Math.ceil(left / 1000)}s (from server state — no request sent)`, 'info');
+    const cancel = startCountdown(timerEl, ms);
+    await sleep(ms); cancel();
+    if (!stop[stopKey]) setStat(stat, 'RUNNING');
+  }
   const esc = s => String(s ?? '').replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -107,6 +152,8 @@ const __gnBoot = () => {
       try { out = JSON.parse(txt); }
       catch { out = { type: 'error', context: { code: 'bad_response', message: `HTTP ${r.status} (non-JSON response)` } }; }
       if (r.status === 429) await sleep(5000); // server asked us to slow down
+      noteServerDate(r.headers && r.headers.get ? r.headers.get('date') : null);
+      ingestState(out);
       return out;
     } catch {
       return { type: 'error', context: { code: 'network', message: 'network error' } };
@@ -956,40 +1003,40 @@ const __gnBoot = () => {
     }
   }
 
-  // probe with a huge amount — server replies "you only have $X", parse that, deposit it
+  // Read cash from the server's state (the same GET the game polls every 15 s) and deposit exactly
+  // that — one valid request, no impossible-amount probe.
   async function doDeposit() {
-    const PROBE = 999999999999;
-    const probe = await POST('bank/deposit', { amount: PROBE });
-    if (probe.type !== 'error') {
-      // Somehow succeeded (balance >= probe, unlikely) — log it
-      const deposited = probe.payload?.amount ?? PROBE;
-      log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
-      return 'ok';
+    const st = await GET('state');
+    if (st.type === 'error') {
+      const msg = st.context?.message ?? '';
+      const wait = parseWait(msg);
+      if (wait !== null) return { cooldown: Math.max(wait, 2000) };
+      if (isPrisonError(msg)) return 'prison';
+      log('Deposit: could not read balance — ' + (msg || 'unknown error'), 'err');
+      return 'err';
     }
-    const msg = probe.context?.message ?? '';
-    // Cooldown / prison checks
-    const wait = parseWait(msg);
-    if (wait !== null) return { cooldown: Math.max(wait, 2000) };
-    if (isPrisonError(msg)) return 'prison';
-    // Parse actual balance from error — "you only have $1,234" or similar
-    const match = msg.match(/[\d,]+/g);
-    const cash = match ? Number(match[match.length - 1].replace(/,/g, '')) : 0;
-    if (!cash || cash <= 0) {
-      // No numbers found — might genuinely be broke, or unexpected error
-      log('Deposit probe: ' + (msg || 'no cash / unexpected error'), 'warn');
-      return 'empty';
-    }
-    log(`Probe says balance $${cash.toLocaleString()} — depositing...`);
-    const res = await POST('bank/deposit', { amount: cash });
+    const raw = st.payload?.character?.money ?? st.state?.character?.money;
+    const cash = Math.floor(Number(raw));
+    if (!Number.isFinite(cash)) { log('Deposit: balance missing from state response', 'err'); return 'err'; }
+    if (cash <= 0) return 'empty';
+    log(`Balance $${cash.toLocaleString()} — depositing...`);
+    let res = await POST('bank/deposit', { amount: cash });
     if (res.type === 'error') {
       const m2 = res.context?.message ?? '';
       const w2 = parseWait(m2);
       if (w2 !== null) return { cooldown: Math.max(w2, 2000) };
+      if (isPrisonError(m2)) return 'prison';
+      // Balance changed between the read and the deposit (e.g. money spent): retry once with the figure in the error.
+      const nums = m2.match(/[\d,]+/g);
+      const fixed = nums ? Number(nums[nums.length - 1].replace(/,/g, '')) : 0;
+      if (isMoneyError(m2) && fixed > 0 && fixed < cash) {
+        res = await POST('bank/deposit', { amount: fixed });
+        if (res.type !== 'error') { log(`Deposited $${fixed.toLocaleString()}`, 'good'); return 'ok'; }
+      }
       log('Deposit ERR: ' + (m2 || 'failed'), 'err');
       return 'err';
     }
-    const deposited = res.payload?.amount ?? cash;
-    log(`Deposited $${Number(deposited).toLocaleString()}`, 'good');
+    log(`Deposited $${Number(res.payload?.amount ?? cash).toLocaleString()}`, 'good');
     return 'ok';
   }
 
@@ -1077,6 +1124,7 @@ const __gnBoot = () => {
           }
           if (!found) { log('All guesses in range gave null clue — re-fetching safe', 'warn'); break; }
         }
+        await preflight('safe', safeStat, safeTimer, 'safe'); if (stop.safe) break;
         n++;
         log(`[${n}] -> ${guess}`);
         const res = await POST('safe', { safe_id, guess: String(guess).padStart(4, '0') });
@@ -1201,6 +1249,7 @@ const __gnBoot = () => {
   async function runCrimes() {
     log('Small Crimes started', 'info');
     while (!stop.crim) {
+      await preflight('small', crimStat, crimTimer, 'crim'); if (stop.crim) break;
       const data = await GET('small');
       if (data.type === 'error') {
         const dataMsg = data.context?.message ?? '';
@@ -1361,6 +1410,7 @@ const __gnBoot = () => {
   async function runExtortion() {
     log('Extortion started', 'info');
     while (!stop.exto) {
+      await preflight('extortion', extoStat, extoTimer, 'exto'); if (stop.exto) break;
       const data = await GET('extortion');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
@@ -1422,6 +1472,7 @@ const __gnBoot = () => {
   async function runPoliceChase() {
     log('Police Chase started', 'info');
     while (!stop.poli) {
+      await preflight('chase', poliStat, poliTimer, 'poli'); if (stop.poli) break;
       const data = await GET('chase');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
@@ -1554,6 +1605,7 @@ const __gnBoot = () => {
   async function runBomb() {
     log('Bomb Defusal started', 'info');
     while (!stop.bomb) {
+      await preflight('bomb', bombStat, bombTimer, 'bomb'); if (stop.bomb) break;
       const init = await GET('bomb');
       if (init.type === 'error') {
         const initMsg = init.context?.message ?? '';
@@ -1807,6 +1859,7 @@ const __gnBoot = () => {
   async function runFraud() {
     log('Fraud Planner started', 'info');
     while (!stop.frau) {
+      await preflight('fraud', frauStat, frauTimer, 'frau'); if (stop.frau) break;
       // 1. Fetch fraud types and find current stage
       const data = await GET('fraud');
       if (data.type === 'error') {
@@ -1958,6 +2011,7 @@ const __gnBoot = () => {
   async function runLooting() {
     log('Auto-Loot started', 'info');
     while (!stop.loot) {
+      await preflight('looting', lootStat, lootTimer, 'loot'); if (stop.loot) break;
       const data = await GET('looting');
       if (data.type === 'error') {
         const msg = data.context?.message ?? '';
@@ -2158,6 +2212,7 @@ const __gnBoot = () => {
 
     const robBlocklist = new Set(); // target ids confirmed locked this session
     while (!stop.rob) {
+      await preflight('armed', robStat, robTimer, 'rob'); if (stop.rob) break;
       setStat(robStat, 'RUNNING');
       const data = await GET('armed');
       if (data.type === 'error') {
@@ -2579,6 +2634,7 @@ const __gnBoot = () => {
   async function runVehicleTheft() {
     log('Vehicle Theft started', 'info');
     while (!stop.vtft) {
+      await preflight('vehicletheft', vtftStat, vtftTimer, 'vtft'); if (stop.vtft) break;
       setStat(vtftStat, 'RUNNING');
       const data = await GET('vehicletheft');
       if (data.type === 'error') {
