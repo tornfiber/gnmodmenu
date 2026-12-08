@@ -264,7 +264,7 @@ const __gnBoot = () => {
   /* Glass panel */
   #panel{
     position:relative;width:420px;overflow:hidden;user-select:none;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    font-family:Verdana,Geneva,Tahoma,sans-serif;
     background:linear-gradient(160deg,rgba(28,28,32,.62) 0%,rgba(8,8,10,.78) 55%,rgba(0,0,0,.84) 100%);
     -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
     border:1px solid rgba(255,255,255,.09);border-top:none;
@@ -292,21 +292,26 @@ const __gnBoot = () => {
 
   /* Tab bar */
   #tabs{display:flex;padding:0 6px;background:rgba(0,0,0,.28);border-bottom:1px solid rgba(255,255,255,.06)}
-  .tab{flex:1;padding:9px 2px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:lowercase;
+  button,input,select{font-family:inherit}
+  .tab{flex:1;padding:9px 1px;font-size:9px;font-weight:600;letter-spacing:0;text-transform:lowercase;
     color:#6b7380;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;
     transition:color .15s,border-color .15s,text-shadow .15s}
   .tab:hover{color:#c3c9d2}
   .tab.active{color:#f2f4f7;border-bottom-color:#5ee08a;text-shadow:0 0 12px rgba(94,224,138,.45)}
 
   /* Body */
-  #body{display:flex;flex-direction:column}
+  /* Body scrolls instead of growing forever (title, tabs and log stay put) */
+  #body{display:flex;flex-direction:column;max-height:calc(100vh - 300px);min-height:140px;overflow-y:auto;
+    scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+  #body::-webkit-scrollbar{width:6px}
+  #body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:6px}
   #body.collapsed{display:none}
-  .tab-content{display:none;padding:12px;flex-direction:column;gap:8px}
+  .tab-content{display:none;padding:10px 12px;flex-direction:column;gap:6px}
   .tab-content.active{display:flex}
 
   /* Feature cards — frosted */
   .feature{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.025));
-    border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;
+    border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 11px;
     box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 4px 14px rgba(0,0,0,.25);
     transition:border-color .2s,background .2s}
   .feature:hover{border-color:rgba(255,255,255,.16)}
@@ -402,10 +407,9 @@ const __gnBoot = () => {
     border-bottom:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;align-items:center}
   #clear-log,#copy-log{cursor:pointer;color:#5a616c;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:none;border:none;padding:0;transition:color .15s}
   #clear-log:hover,#copy-log:hover{color:#d0d5dc}
-  #log{height:110px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+  #log{height:90px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
   .ll{font-size:11px;line-height:1.45;color:#8b95a3;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
   .ll.good{color:#5ee08a}.ll.warn{color:#e0b24f}.ll.err{color:#e05c5c}.ll.info{color:#6ea8f0}
-  </style>
   <div id="panel">
     <div id="titlebar">
       <span id="title">gn mod</span>
