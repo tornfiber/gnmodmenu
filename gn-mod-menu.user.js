@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.1
+// @version      2.4.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3344,32 +3344,6 @@ select option{background:#161616;color:var(--text)}
     return s;
   }
 
-  // Open a real GN WebSocket and wait for the Pusher-protocol connection_established
-  // message so we have a valid socket_id to send with each spin POST.
-  function getSlotSocketId() {
-    return new Promise(resolve => {
-      try {
-        const k = localStorage.getItem('gn-session-key') ?? '';
-        const ws = new WebSocket(`wss://www.gangsternation.net/ws?sessionKey=${encodeURIComponent(k)}`);
-        const tid = setTimeout(() => { try { ws.close(); } catch(e){} resolve(null); }, 6000);
-        ws.addEventListener('message', e => {
-          try {
-            const msg = JSON.parse(e.data);
-            // Pusher protocol: {"event":"pusher:connection_established","data":"{\"socket_id\":\"...\"}"}
-            const inner = typeof msg.data === 'string' ? JSON.parse(msg.data) : (msg.data ?? {});
-            if (inner.socket_id) {
-              clearTimeout(tid);
-              // Keep ws alive for the duration of the session so the socket_id stays valid
-              resolve({ socket_id: inner.socket_id, ws });
-            }
-          } catch(e) {}
-        });
-        ws.addEventListener('error', () => { clearTimeout(tid); resolve(null); });
-        ws.addEventListener('close', () => { clearTimeout(tid); resolve(null); });
-      } catch(e) { resolve(null); }
-    });
-  }
-
   function setSlotInfo(txt) { const el = ref('slot-info'); if (el) el.textContent = txt; }
 
   // The game's own client reads the allowed bet sizes from GET slots -> payload.valid_amounts.
@@ -3397,19 +3371,10 @@ select option{background:#161616;color:var(--text)}
     log('🎰 Slots Bot started', 'info');
     setStat(slotStat, 'RUNNING');
 
-    // Establish WS connection for a valid socket_id
-    log('🎰 Connecting to GN WebSocket for socket_id…', 'info');
-    const conn = await getSlotSocketId();
-    let socketId, _slotWs;
-    if (conn) {
-      socketId = conn.socket_id;
-      _slotWs  = conn.ws;
-      log(`🎰 socket_id: ${socketId}`, 'info');
-    } else {
-      // Fallback: generate a plausible-looking ID — server may reject spins without a live socket
-      socketId = Math.floor(Math.random() * 999999) + '.' + Math.floor(Math.random() * 999999);
-      log(`🎰 WS timed out — using fallback socket_id (spins may fail)`, 'warn');
-    }
+    // No websocket needed: the spin result comes back in the HTTP response, and spins work with a
+    // generated socket_id. (Opening our own socket only delayed every start by ~6s and always timed out.)
+    let _slotWs = null;
+    const socketId = Math.floor(Math.random() * 999999) + '.' + Math.floor(Math.random() * 999999);
 
     const session = genSlotSession();
     let sessionProfit = 0, spins = 0;
