@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.4
+// @version      2.4.5
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -265,7 +265,7 @@ const __gnBoot = () => {
   if (!document.getElementById('gn-mod-fonts')) {
     const fl = document.createElement('link');
     fl.id = 'gn-mod-fonts'; fl.rel = 'stylesheet';
-    fl.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap';
+    fl.href = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap';
     document.head.appendChild(fl);
   }
   const host = document.createElement('div');
@@ -283,10 +283,10 @@ const __gnBoot = () => {
   --border:#262626;--border-s:#1E1E1E;--accent:#E6E6E6;
   --blue:#569CD6;--str:#CE9178;--num:#B5CEA8;--com:#6A9955;--fn:#DCDCAA;--var:#9CDCFE;
   --red:#F48771;--purple:#C586C0;
-  --mono:'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace;
+  --mono:'Geist Mono','JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace;
   position:relative;width:440px;overflow:hidden;user-select:none;color:var(--text);
-  font-family:'Inter','SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
-  font-size:12px;letter-spacing:-.005em;font-feature-settings:'tnum';-webkit-font-smoothing:antialiased;
+  font-family:'Geist','Inter','SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  font-size:12px;letter-spacing:-.011em;font-feature-settings:'tnum';-webkit-font-smoothing:antialiased;
   background:
     radial-gradient(110% 55% at 50% -12%,rgba(255,255,255,.075),rgba(255,255,255,0) 62%),
     linear-gradient(180deg,rgba(26,26,26,.80),rgba(13,13,13,.90));
@@ -783,7 +783,7 @@ select option{background:#161616;color:var(--text)}
               <span style="font-size:10px;color:#4a607a">–</span>
               <input id="slot-max" type="number" min="1" step="1" value="6" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
             </div>
-            <div id="slot-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+            <div id="slot-info" style="font-size:10px;color:#4a607a;font-family:var(--mono);padding-top:2px;min-height:14px"></div>
           </div>
         </div>
         <div class="feature">
@@ -829,7 +829,7 @@ select option{background:#161616;color:var(--text)}
               <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Stop loss</span>
               <input id="roul-stop-loss" type="number" min="0" step="1000" value="20000" placeholder="0 = off" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 6px;border-radius:4px;outline:none" />
             </div>
-            <div id="roul-info" style="font-size:10px;color:#4a607a;font-family:monospace;padding-top:2px;min-height:14px"></div>
+            <div id="roul-info" style="font-size:10px;color:#4a607a;font-family:var(--mono);padding-top:2px;min-height:14px"></div>
           </div>
         </div>
       </div>
@@ -949,7 +949,7 @@ select option{background:#161616;color:var(--text)}
     list.innerHTML = Object.entries(counts)
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([name, n]) =>
-        `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-family:monospace;color:#cdd9e5;padding:2px 5px;background:#060b14;border-radius:3px;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-family:var(--mono);color:#cdd9e5;padding:2px 5px;background:#060b14;border-radius:3px;">` +
         `<span>${esc(name)}</span>` +
         (n > 1 ? `<span style="color:#4a8fc8;font-weight:600">×${n}</span>` : '') +
         `</div>`)
@@ -1021,6 +1021,7 @@ select option{background:#161616;color:var(--text)}
   // Track active countdown per element so starting a new one always cancels the old one.
   const _cdCleanups = new WeakMap();
   const _cdEnds     = new WeakMap(); // tracks end timestamp for lowest-timer-wins logic
+  const _cdEndById = new Map(); // timer element id -> end timestamp; saved with the settings so waits survive a reload
   function startCountdown(timerEl, ms) {
     const now = Date.now();
     const newEnd = now + ms;
@@ -1048,11 +1049,11 @@ select option{background:#161616;color:var(--text)}
     const iv = setIv(() => {
       const left = end - Date.now();
       timerEl.textContent = fmt(left);
-      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); }
+      if (left <= 0) { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); _cdEndById.delete(timerEl.id); }
     }, 500);
-    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); };
+    const cancel = () => { clearInterval(iv); timerEl.classList.remove('active'); timerEl.textContent = ''; _cdCleanups.delete(timerEl); _cdEnds.delete(timerEl); _cdEndById.delete(timerEl.id); };
     _cdCleanups.set(timerEl, cancel);
-    _cdEnds.set(timerEl, end);
+    _cdEnds.set(timerEl, end); if (timerEl.id) _cdEndById.set(timerEl.id, end);
     return cancel;
   }
 
@@ -1135,7 +1136,7 @@ select option{background:#161616;color:var(--text)}
 
   // Shared safe search bounds — written by runSafe(), read/written by the sync module
   const safeRange = { id: null, lo: 0, hi: 9999 };
-  let _syncWs = null;
+  let _syncWs = null, _syncFails = 0;
   function syncBroadcast(msg) {
     if (_syncWs && _syncWs.readyState === WebSocket.OPEN) {
       try { _syncWs.send(JSON.stringify(msg)); } catch (e) {}
@@ -3367,7 +3368,7 @@ select option{background:#161616;color:var(--text)}
   }
 
   async function runSlots() {
-    if (!parseInt(ref('slot-amount')?.value || '0', 10)) await loadSlotAmounts();
+    if (!_slotAmtsLoaded || !parseInt(ref('slot-amount')?.value || '0', 10)) await loadSlotAmounts();
     log('🎰 Slots Bot started', 'info');
     setStat(slotStat, 'RUNNING');
 
@@ -3444,7 +3445,13 @@ select option{background:#161616;color:var(--text)}
   }
   // ─────────────────────────────────────────────────────────────────────────
 
-  function wire(tog, stat, key, fn) {
+  function wire(tog, stat, key, fn0) {
+    // fn0 runs after any wait that was still pending when the page was reloaded
+    const fn = async () => {
+      await _resumeGate(key, stat);
+      if (stop[key] || _dead) { setStat(stat, 'OFF'); return; }
+      return fn0();
+    };
     tog.addEventListener('change', async () => {
       if (!tog.checked) { stop[key] = true; return; }
       if (_running[key]) {
@@ -3497,6 +3504,7 @@ select option{background:#161616;color:var(--text)}
     _syncWs = new WebSocket(wsUrl);
 
     _syncWs.onopen = () => {
+      _syncFails = 0;
       setStat(syncStat, 'RUNNING');
       log('[sync] connected — sharing safe ranges cross-device', 'info');
     };
@@ -3533,8 +3541,9 @@ select option{background:#161616;color:var(--text)}
       _syncWs = null;
       if (syncTog.checked && !_dead) {
         setStat(syncStat, 'WAITING');
-        log('[sync] disconnected — reconnecting in 3s', 'warn');
-        setTimeout(startSync, 3000);
+        log('[sync] disconnected', 'warn');
+        if (++_syncFails > 5) { log('[sync] gave up after 5 failed reconnects — toggle sync off/on to retry', 'err'); syncTog.checked = false; setStat(syncStat, 'OFF'); }
+        else setTimeout(startSync, Math.min(30000, 3000 * 2 ** (_syncFails - 1)));
       } else {
         setStat(syncStat, 'OFF');
       }
@@ -3546,6 +3555,7 @@ select option{background:#161616;color:var(--text)}
   }
 
   syncTog.addEventListener('change', () => {
+    if (syncTog.checked) _syncFails = 0;
     if (syncTog.checked) {
       startSync();
     } else {
@@ -4164,6 +4174,19 @@ select option{background:#161616;color:var(--text)}
   const _NO_AUTOSTART = ['slot-tog', 'roul-tog', 'hors-tog']; // gambling bots: settings are remembered, but they never start by themselves
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
+  const _resumeWait = {};  // module key -> epoch ms its on-screen wait was due to end before the reload
+  // A module restored after a reload first sits out whatever wait it was in the middle of, so it doesn't fire early.
+  async function _resumeGate(key, stat) {
+    const end = _resumeWait[key]; delete _resumeWait[key];
+    const left = end ? end - Date.now() : 0;
+    if (left <= 1000 || left > 12 * 3600_000) return;
+    log(key + ': resuming saved wait — ' + Math.ceil(left / 1000) + 's left (no request sent)', 'info');
+    setStat(stat, 'WAITING');
+    const timerEl = ref(key + '-timer');
+    const cancel = timerEl ? startCountdown(timerEl, left) : () => {};
+    await sleep(left); cancel();
+    if (!stop[key]) setStat(stat, 'RUNNING');
+  }
 
   function _setCollect() {
     const checks = {}, values = {};
@@ -4173,7 +4196,10 @@ select option{background:#161616;color:var(--text)}
       if (el.tagName === 'SELECT' && el.value === '') return; // dropdown still loading: keep what was saved
       values[el.id] = el.value;
     });
-    return { v: 1, tab: shadow.querySelector('.tab.active')?.dataset.tab ?? 'general', vtftMode, checks, values };
+    const _live = o => Object.fromEntries(Object.entries(o).filter(([, e]) => Number.isFinite(e) && e > Date.now()));
+    return { v: 1, tab: shadow.querySelector('.tab.active')?.dataset.tab ?? 'general', vtftMode, checks, values,
+      waits: _live(Object.fromEntries(_cdEndById)),   // on-screen countdowns still running (key = timer element id)
+      timers: _live(_timers) };                       // server cooldown expiries, so a reload doesn't start blind
   }
 
   function saveSettings() {
@@ -4188,6 +4214,12 @@ select option{background:#161616;color:var(--text)}
     let st = null;
     try { st = JSON.parse(localStorage.getItem(_SET_KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!st || st.v !== 1) { _setReady = true; return; }
+
+    // 0. Cooldown expiries the server reported before the reload — so preflight() knows about them
+    //    straight away instead of every module sending a request just to be told "wait N seconds".
+    for (const [name, end] of Object.entries(st.timers || {})) {
+      if (Number.isFinite(end) && end > Date.now() && !(name in _timers)) _timers[name] = end;
+    }
 
     // 1. Field values
     for (const [id, val] of Object.entries(st.values || {})) {
@@ -4220,11 +4252,19 @@ select option{background:#161616;color:var(--text)}
     const skipped = _NO_AUTOSTART.filter(id => st.checks?.[id] && ref(id));
     if (skipped.length) log('Not auto-starting gambling bots: ' + skipped.map(id => id.replace('-tog', '')).join(', ') + ' (switch on manually)', 'warn');
 
-    // 5. Switch the saved modules back on, one at a time
+    // 5. Refresh server state once (cash + cooldowns), then switch the saved modules back on, one at a time
+    if (wasOn.length) {
+      const sr = await GET('state');
+      if (sr && sr.type === 'error') log('Restore: could not refresh server state — ' + (sr.context?.message ?? 'unknown'), 'warn');
+      for (const id of wasOn) {
+        const w = st.waits?.[id.replace('-tog', '-timer')];
+        if (Number.isFinite(w) && w > Date.now()) _resumeWait[id.replace('-tog', '')] = w;
+      }
+    }
     if (wasOn.length) log('Restoring ' + wasOn.length + ' saved module(s): ' + wasOn.map(id => id.replace('-tog', '')).join(', '), 'info');
     for (const id of wasOn) {
       if (_dead) return;
-      await new Promise(r => setTimeout(r, 1200));
+      await new Promise(r => setTimeout(r, 2000 + Math.random() * 1500));
       if (_dead) return;
       const tog = ref(id);
       if (tog.checked) continue;
