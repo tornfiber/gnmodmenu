@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.5.2
+// @version      2.5.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -232,6 +232,7 @@ const __gnBoot = () => {
   // the sentence.  A secondary module that hits a prison error while the hold is
   // active skips the bribe attempt and just waits for the wake signal instead.
   let _prisonFreeUntil = 0;
+  let _noBribesUntil = 0;
   async function waitOutPrison(stat, timer) {
     // The server just told us we already left prison: that "prison" error was a false alarm. Do not bribe or freeze again.
     if (Date.now() < _prisonFreeUntil) { await sleep(2000); return; }
@@ -248,6 +249,17 @@ const __gnBoot = () => {
     }
     // We are the primary handler — attempt a bribe via rawPost so the hold
     // does not block its own escape hatch.
+    if (Date.now() < _noBribesUntil) {
+      log('In prison, no bribes left - waiting it out (60s)', 'warn');
+      setStat(stat, 'WAITING');
+      _inPrisonHold = true;
+      const _tk0 = makeWakeToken(); addWake('prison', _tk0.wake);
+      const _cd0 = startCountdown(timer, 60_000);
+      try { await sleepOrWake(60_000, _tk0); }
+      finally { _cd0(); _inPrisonHold = false; removeWake('prison', _tk0.wake); fireWake('prison'); }
+      setStat(stat, 'RUNNING');
+      return;
+    }
     log('In prison — trying bribe...', 'warn');
     const res = await rawPost('prison/bribe');
     if (res.type !== 'error' && res.payload?.success) {
@@ -262,6 +274,7 @@ const __gnBoot = () => {
       setStat(stat, 'RUNNING');
       return;
     }
+    if (/need 1 prison bribe|currently have 0/i.test(why)) _noBribesUntil = Date.now() + 10 * 60_000;
     log(`Bribe failed (${why}) — freezing all requests until released`, 'warn');
     setStat(stat, 'WAITING');
     _inPrisonHold = true;        // block the shared request queue
@@ -3841,21 +3854,9 @@ select option{background:#161616;color:var(--text)}
     async function poll() {
       if (paused) return;
 
-      // 1. Prison release check — use rawGet so the probe can fire even while
-      //    _inPrisonHold has the normal queue frozen.
-      if (_wakeMap['prison']) {
-        try {
-          const data = await rawGet('crimes');
-          const msg = data.context?.message ?? data.error?.message ?? '';
-          // If we're still imprisoned the server returns a prison-flavoured error.
-          // Any other response (success OR a non-prison error) means we're free.
-          if (!isPrisonError(msg)) {
-            log('[Poll] No longer in prison — resuming early', 'good');
-            fireWake('prison');
-          }
-        } catch (e) { /* network blip — try again next tick */ }
-      }
-
+      // 1. (Prison early-wake removed.) GET crimes succeeds even while locked up, so it can never tell us we are free:
+      //    probing it woke every waiting module within a second of each bribe failure and caused a request loop.
+      //    A prison hold now simply runs its 60 s, then modules retry once.
       // 2. Bullets restock check — rawGet so it works even during a prison hold.
       if (_wakeMap['bull']) {
         try {

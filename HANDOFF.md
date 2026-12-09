@@ -1,6 +1,6 @@
 # GN Mod Menu — handoff notes
 
-Last updated for **v2.5.2** (2026-12-09).
+Last updated for **v2.5.3** (2026-12-09).
 
 ## What this is
 `gn-mod-menu.user.js` is a Tampermonkey userscript for gangsternation.net. It injects a floating glass panel
@@ -26,6 +26,7 @@ Last updated for **v2.5.2** (2026-12-09).
 | 2.5.0 | **Events no longer scraped from the DOM.** Mini events are read from the game's alerts API (`unread_alerts` in `state` → `GET alerts?page=1`), drug surges also from `GET drugs/prices` (`price_trend === 'surge'`). The fetch hook now also feeds the game's own replies (incl. its 15s `GET state`) into `ingestState`. Event cards use the server's `created_at`; dedupe/window fixes; safe-deposit card shows even when Safe Cracker is off. |
 | 2.5.1 | Font fix: Plus Jakarta Sans embedded in the script (FontFace API) instead of loading from Google Fonts, which the site CSP blocked. |
 | 2.5.2 | Thin CSS pause icon; loot category checkboxes styled as switches; Slots retries "too many simultaneous requests"; non-event alert types no longer logged; legacy prison path stops bribe-spamming after "already left prison". |
+| 2.5.3 | Prison loop fix: removed the poller's early-wake probe (GET crimes succeeds while imprisoned, so it always reported "free" and woke every module at once); once the server says there are no bribes, bribing is skipped for 10 min. NOTE: __gnPrison() and state-driven prison release (prison_until) do not exist in this version. |
 
 ## How the script is built (key ideas)
 - **Everything lives inside `__gnBoot`.** Re-running the script tears down the previous instance (`window.__gnModTeardown`).
