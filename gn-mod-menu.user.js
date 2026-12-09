@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.0
+// @version      2.4.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3372,7 +3372,28 @@ select option{background:#161616;color:var(--text)}
 
   function setSlotInfo(txt) { const el = ref('slot-info'); if (el) el.textContent = txt; }
 
+  // The game's own client reads the allowed bet sizes from GET slots -> payload.valid_amounts.
+  // Fill the dropdown from that. It used to stay on "loading…" forever, so Slots could never start.
+  let _slotAmtsLoaded = false;
+  async function loadSlotAmounts() {
+    const sel = ref('slot-amount');
+    if (!sel) return false;
+    const r = await GET('slots');
+    if (r.type === 'error') { log('Slots: could not load bet amounts — ' + (r.context?.message ?? 'unknown'), 'err'); return false; }
+    const amts = (r.payload?.valid_amounts ?? [])
+      .map(a => Number(typeof a === 'object' && a !== null ? (a.amount ?? a.value) : a))
+      .filter(n => Number.isFinite(n) && n > 0);
+    if (!amts.length) { log('Slots: server returned no valid bet amounts', 'err'); return false; }
+    const prev = sel.value;
+    sel.innerHTML = amts.map(a => '<option value="' + a + '">$' + a.toLocaleString() + '</option>').join('');
+    if (prev && amts.includes(Number(prev))) sel.value = prev;
+    _slotAmtsLoaded = true;
+    log('Slots: ' + amts.length + ' bet amounts loaded ($' + amts[0].toLocaleString() + ' to $' + amts[amts.length - 1].toLocaleString() + ')', 'info');
+    return true;
+  }
+
   async function runSlots() {
+    if (!parseInt(ref('slot-amount')?.value || '0', 10)) await loadSlotAmounts();
     log('🎰 Slots Bot started', 'info');
     setStat(slotStat, 'RUNNING');
 
@@ -3491,6 +3512,8 @@ select option{background:#161616;color:var(--text)}
   wire(exchTog, exchStat, 'exch', runExchange);
   wire(roulTog, roulStat, 'roul', runRoulette);
   wire(slotTog, slotStat, 'slot', runSlots);
+  // Load the Slots bet amounts the first time the casino tab is opened
+  shadow.querySelector('.tab[data-tab="casino"]').addEventListener('click', () => { if (!_slotAmtsLoaded) loadSlotAmounts(); });
   wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
 
   // ── Cross-device safe sync ──────────────────────────────────────────────────
