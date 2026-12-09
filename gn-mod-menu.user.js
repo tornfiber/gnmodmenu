@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.4
+// @version      2.3.5
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -1734,8 +1734,10 @@ const __gnBoot = () => {
     const cr = await POST(`scratch/${c.id}/claim`);
     if (cr.type === 'error') { log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn'); return; }
     const p = cr.payload ?? {};
-    const name = p.prize_name ?? (p.prize_type ? `${p.prize_type} ${p.prize_spec ?? ''}`.trim() : null);
-    if (name) log(`Won ${name}!`, 'good');
+        const name = p.prize_name ?? (p.prize_type ? `${p.prize_type} ${p.prize_spec ?? ''}`.trim() : null);
+    const ab = p.vehicle_abandoned;
+    if (ab) log(`⚠ ABANDONED: ${name ?? 'vehicle'} was NOT added to your garage (${JSON.stringify(ab).slice(0, 80)})`, 'err');
+    else if (name) log(`Won ${name}!`, 'good');
     else log('Scratched (no prize?) raw: ' + JSON.stringify(p).slice(0, 160), 'warn');
   }
 
