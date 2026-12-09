@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.3
+// @version      2.3.4
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -1731,14 +1731,12 @@ const __gnBoot = () => {
 
    async function scratchClaimCard(c) {
     if (!c?.id) { log('No card id to claim', 'warn'); return; }
-    const before = _cash;
     const cr = await POST(`scratch/${c.id}/claim`);
     if (cr.type === 'error') { log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn'); return; }
     const p = cr.payload ?? {};
-    let won = p.money ?? p.credits ?? p.prize?.money ?? p.reward?.money ?? p.amount ?? null;
-    if (won == null && before != null && _cash != null && _cash > before) won = _cash - before;
-    if (won) log(`Won $${Number(won).toLocaleString()}!`, 'good');
-    else log('Scratched (no win?) raw: ' + JSON.stringify(p).slice(0, 160), 'warn');
+    const name = p.prize_name ?? (p.prize_type ? `${p.prize_type} ${p.prize_spec ?? ''}`.trim() : null);
+    if (name) log(`Won ${name}!`, 'good');
+    else log('Scratched (no prize?) raw: ' + JSON.stringify(p).slice(0, 160), 'warn');
   }
 
  
@@ -1806,6 +1804,12 @@ const __gnBoot = () => {
             setStat(scraStat, 'WAITING');
             log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
             const cancel = startCountdown(scraTimer, ms); await sleep(ms); cancel();
+            setStat(scraStat, 'RUNNING'); continue;
+          }
+               if (isRetryableError(msg)) {
+            log('ERR (scratch): ' + msg + ' — retry in 10s', 'warn');
+            setStat(scraStat, 'WAITING');
+            const cancel = startCountdown(scraTimer, 10000); await sleep(10000); cancel();
             setStat(scraStat, 'RUNNING'); continue;
           }
           // Needs cash on hand: pull it from the bank once, then retry the same card
