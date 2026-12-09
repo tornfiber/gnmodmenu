@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.5
+// @version      2.5.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -67,6 +67,9 @@ const __gnBoot = () => {
   // client reads cash and cooldown expiries from it. We do the same, so we never have to fire a
   // request just to make the server tell us the balance or how long a cooldown has left.
   const _timers = {};          // name -> expiry (epoch ms)
+  // state.unread_alerts — the game's own alert counter. Mini events (drug surge, bullet restock, safe deposit) arrive
+  // as alerts, so a rise here is our cue to read them. The notifs section installs _onUnreadAlerts once it exists.
+  let _unreadAlerts = null, _onUnreadAlerts = null;
   let _cash = null, _cashAt = 0, _skew = 0, _timersLogged = false;
   function toMs(v) {           // tolerant: epoch seconds, epoch ms, or ISO string
     if (v == null) return null;
@@ -81,6 +84,11 @@ const __gnBoot = () => {
     if (!st || typeof st !== 'object') return;
     const money = st.character && Number(st.character.money);
     if (Number.isFinite(money)) { _cash = money; _cashAt = Date.now(); }
+    if (st.unread_alerts != null && Number.isFinite(Number(st.unread_alerts))) {
+      const n = Number(st.unread_alerts), prev = _unreadAlerts;
+      _unreadAlerts = n;
+      if (_onUnreadAlerts && n !== prev) { try { _onUnreadAlerts(n, prev); } catch (e) { /* never break a reply */ } }
+    }
     if (st.timers && typeof st.timers === 'object') {
       for (const [name, t] of Object.entries(st.timers)) {
         const ms = toMs(t && t.timestamp);
@@ -3585,7 +3593,19 @@ select option{background:#161616;color:var(--text)}
     if (m && (!init?.method || init.method.toUpperCase() === 'GET')) {
       _gnHoVehicleId = m[1];
     }
-    return _gnHoOrigFetch(input, init, ...rest);
+    const req = _gnHoOrigFetch(input, init, ...rest);
+    // Read the `state` block of the game's own replies too (its GET state runs every 15 s), so cash, cooldowns and
+    // the unread-alert counter stay current without us sending anything. GET state carries it as `payload`.
+    if (!_dead && /\/api\//.test(url)) {
+      req.then(r => {
+        if (!r || !r.ok) return;
+        r.clone().json().then(j => {
+          if (!j || typeof j !== 'object') return;
+          ingestState(/\/api\/state(?:[?#]|$)/.test(url) && j.payload ? { state: j.payload } : j);
+        }).catch(() => {});
+      }).catch(() => {});
+    }
+    return req;
   };
   _restoreFetch = () => { if (window.fetch === _gnHoPatchedFetch) window.fetch = _gnHoPrevFetch; };
 
@@ -3819,7 +3839,7 @@ select option{background:#161616;color:var(--text)}
             if (stock >= 100) {
               log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
               fireWake('bull');
-              addEvtNotif('bull', '🔫', 'Bullet Restock', null);
+              addEvtNotif('bull', '🔫', 'Bullet Restock', null, { window: false, dedupeMs: 30 * 60_000 });
             }
           }
         } catch (e) { /* network blip — try again next tick */ }
@@ -3838,13 +3858,13 @@ select option{background:#161616;color:var(--text)}
   let _lastSafeDepositCity = null; // debounce: ignore repeated notices for same city
 
   async function handleSafeDeposit(cityName) {
-    if (!safeTog.checked || stop.safe) return;          // safe cracker is off
     if (cityName === _lastSafeDepositCity) return;       // duplicate DOM mutation
     _lastSafeDepositCity = cityName;
-    setTimeout(() => { if (_lastSafeDepositCity === cityName) _lastSafeDepositCity = null; }, 30_000);
+    setTimeout(() => { if (_lastSafeDepositCity === cityName) _lastSafeDepositCity = null; }, 20 * 60_000);
 
     log(`💰 Safe deposit spotted in ${cityName} — checking travel...`, 'info');
-    addEvtNotif('safe', '💰', 'Safe Deposit', cityName);
+    addEvtNotif('safe', '💰', 'Safe Deposit', cityName, { dedupeMs: 20 * 60_000 });
+    if (!safeTog.checked || stop.safe) return;   // the card is always shown; only travel when Safe Cracker is on
 
     // Heist check
     const charRes = await GET('character');
@@ -3901,17 +3921,7 @@ select option{background:#161616;color:var(--text)}
     safeRange.id = null; // force fresh safe fetch at new location
   }
 
-  // Observe the game's DOM for safe deposit notification text
-  new MutationObserver(muts => {
-    if (!safeTog.checked || stop.safe) return;
-    for (const mut of muts) {
-      for (const node of mut.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        const m = (node.textContent ?? '').match(SAFE_DEPOSIT_RE);
-        if (m) handleSafeDeposit(m[1].trim());
-      }
-    }
-  }).observe(document.body, { childList: true, subtree: true });
+  // (Safe deposits are detected from the game's alerts — see "Event detection" in the Notifications section below.)
   // ───────────────────────────────────────────────────────────────────────────
 
   // ── Notifications tab ────────────────────────────────────────────────────
@@ -3941,22 +3951,25 @@ select option{background:#161616;color:var(--text)}
     if (s >= 3600) return fmtHms(ms);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
-  function _evtResetCd() {
-    const now = Date.now();
-    try { localStorage.setItem(_EVT_LS_KEY, String(now)); } catch {}
-    return now + _EVT_WIN_MS;
+  // _evtExp = when the next event window is due, anchored to the LAST REAL event. It is never invented:
+  // with no stored event it stays null and the header shows "--:--:--".
+  function _evtMark(ts) {
+    try { localStorage.setItem(_EVT_LS_KEY, String(ts)); } catch {}
+    return ts + _EVT_WIN_MS;
   }
   function _evtLoadExp() {
     try {
-      const v = localStorage.getItem(_EVT_LS_KEY);
-      if (v) {
-        const exp = Number(v) + _EVT_WIN_MS;
-        if (exp > Date.now()) return exp;
-      }
+      const v = Number(localStorage.getItem(_EVT_LS_KEY));
+      if (Number.isFinite(v) && v > 0) return v + _EVT_WIN_MS;
     } catch {}
-    return _evtResetCd();
+    return null;
   }
   let _evtExp = _evtLoadExp();
+  function _evtHeader() {
+    if (_evtExp == null) return '--:--:--';
+    const left = _evtExp - Date.now();
+    return left > 0 ? fmtHms(left) : 'due +' + fmtHms(-left);
+  }
 
   // Unread badge on the tab
   let _ntUnread = 0;
@@ -3997,14 +4010,9 @@ select option{background:#161616;color:var(--text)}
     _renderNotifs();
   });
 
-  // Header countdown to the next guaranteed event + 1s refresh of the tab
-  setIv(() => {
-    const left = _evtExp - Date.now();
-    _evtCdEl.textContent = fmtHms(left);
-    if (left <= 0) _evtExp = _evtResetCd();
-    _renderNotifs();
-  }, 1000);
-  _evtCdEl.textContent = fmtHms(_evtExp - Date.now());
+  // Header countdown to the next event window (anchored to the last real event) + 1s refresh of the tab
+  setIv(() => { _evtCdEl.textContent = _evtHeader(); _renderNotifs(); }, 1000);
+  _evtCdEl.textContent = _evtHeader();
 
   // Optional browser notification when an event fires
   _ntDesk.addEventListener('change', () => {
@@ -4017,52 +4025,77 @@ select option{background:#161616;color:var(--text)}
     try { new Notification('GN: ' + label, { body: city || '' }); } catch {}
   }
 
+  const _EVT_CARDS_KEY = 'gn-evt-cards';
+  const _EVT_DEDUP_MS  = 2 * 3600_000; // same kind+city again inside this window = the game re-showing an old notice, not a new event
+  let _evtCards = [];                  // saved so the list survives a reload
+  try {
+    _evtCards = (JSON.parse(localStorage.getItem(_EVT_CARDS_KEY) || '[]') || [])
+      .filter(c => c && Number.isFinite(c.ts) && c.ts + _EVT_WIN_MS > Date.now());
+  } catch {}
+  for (const c of _evtCards) {
+    const k = c.kind + '|' + (c.city || '');
+    _evtSeen[k] = Math.max(_evtSeen[k] || 0, c.ts);
+  }
+  function _evtSaveCards() {
+    try { localStorage.setItem(_EVT_CARDS_KEY, JSON.stringify(_evtCards.slice(0, _EVT_MAX))); } catch {}
+  }
+
   function _evtEnsureEmpty() {
     if (!_ebox.children.length) {
       _ebox.innerHTML = '<div class="nt-empty">no events yet — they show up here as they happen</div>';
     }
   }
 
-  // Add an event card (same signature as before, so existing calls keep working)
-  function addEvtNotif(kind, icon, label, city) {
-    const key = kind + '|' + (city || '');
-    const now = Date.now();
-    if (_evtSeen[key] && now - _evtSeen[key] < 30_000) return; // suppress dups within 30s
-    _evtSeen[key] = now;
-
-    // Reset the 12-hour header countdown on every real event
-    _evtExp = _evtResetCd();
-
-    const exp = now + _EVT_WIN_MS;
-    const t = new Date(now);
+  function _evtRenderCard(c) {
+    const exp = c.ts + _EVT_WIN_MS;
+    const t = new Date(c.ts);
     const whenStr = t.toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' }) +
                     '  ' + t.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
-
     const card = document.createElement('div');
-    card.className = `ec ${kind}`;
+    card.className = `ec ${c.kind}`;
     card.innerHTML =
-      `<div class="ec-head"><span class="ec-icon">${esc(icon)}</span><span class="ec-name">${esc(label)}</span></div>` +
-      (city ? `<div class="ec-city">\u{1F4CD} ${esc(city)}</div>` : '') +
+      `<div class="ec-head"><span class="ec-icon">${esc(c.icon)}</span><span class="ec-name">${esc(c.label)}</span></div>` +
+      (c.city ? `<div class="ec-city">\u{1F4CD} ${esc(c.city)}</div>` : '') +
       `<div class="ec-when">${whenStr}</div><div class="ec-cd"></div>`;
-
     const cdEl = card.querySelector('.ec-cd');
-    cdEl.textContent = fmtHms(_EVT_WIN_MS);
+    cdEl.textContent = fmtHms(exp - Date.now());
     const iv = setIv(() => {
       const left = exp - Date.now();
-      cdEl.textContent = fmtHms(left);
-      if (left <= 0) {
-        cdEl.classList.add('done');
-        clearInterval(iv);
-        setTimeout(() => { if (card.isConnected) { card.remove(); _evtEnsureEmpty(); } }, 60_000);
-      }
+      if (left > 0) { cdEl.textContent = fmtHms(left); return; }
+      cdEl.textContent = 'window ended';
+      cdEl.classList.add('done');
+      clearInterval(iv);
+      setTimeout(() => {
+        _evtCards = _evtCards.filter(x => x !== c); _evtSaveCards();
+        if (card.isConnected) { card.remove(); _evtEnsureEmpty(); }
+      }, 60_000);
     }, 1000);
+    return card;
+  }
 
+  // Add an event card. opts.window === false: leave the header window alone (for things that aren't real events).
+  // opts.dedupeMs: how long a repeat of the same kind+city is treated as the game re-rendering the old notice.
+  function addEvtNotif(kind, icon, label, city, opts = {}) {
+    const key = kind + '|' + (city || '');
+    const now = Number.isFinite(opts.ts) ? Math.min(opts.ts, Date.now()) : Date.now(); // opts.ts: when the server says it happened
+    if (_evtSeen[key] && Math.abs(now - _evtSeen[key]) < (opts.dedupeMs ?? _EVT_DEDUP_MS)) return;
+    _evtSeen[key] = Math.max(_evtSeen[key] || 0, now);
+    if (opts.window !== false && (_evtExp == null || now + _EVT_WIN_MS > _evtExp)) _evtExp = _evtMark(now);
+
+    const c = { kind, icon, label, city: city || '', ts: now };
+    _evtCards.unshift(c); _evtCards = _evtCards.slice(0, _EVT_MAX); _evtSaveCards();
     _ebox.querySelector('.nt-empty')?.remove();
-    _ebox.insertBefore(card, _ebox.firstChild);
+    _ebox.insertBefore(_evtRenderCard(c), _ebox.firstChild);
     while (_ebox.children.length > _EVT_MAX) _ebox.lastChild.remove();
 
     _ntBump();
     _evtDesktop(label, city);
+  }
+
+  // Bring the saved cards back (newest first) after a reload
+  if (_evtCards.length) {
+    _ebox.querySelector('.nt-empty')?.remove();
+    for (const c of _evtCards) _ebox.appendChild(_evtRenderCard(c));
   }
 
   // Drug surge observer — exact format: "The demand for drugs in Atlanta has surged."
@@ -4070,21 +4103,95 @@ select option{background:#161616;color:var(--text)}
   // Bullet bonus restock observer — exact format: "The Atlanta Bullet Store received a bonus restock."
   const BULL_RESTOCK_RE = /The (.+?) Bullet Store received a bonus restock/i;
 
-  new MutationObserver(muts => {
-    for (const mut of muts) {
-      for (const node of mut.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        const text = (node.textContent ?? '').trim();
-        if (text.length > 300) continue; // skip large page-content blocks
+  const _EVT_RES = [
+    { re: DRUG_SURGE_RE,   kind: 'drug', icon: '💊', label: 'Drug Surge' },
+    { re: BULL_RESTOCK_RE, kind: 'bull', icon: '🔫', label: 'Bullet Restock' },
+    { re: SAFE_DEPOSIT_RE, kind: 'safe', icon: '💰', label: 'Safe Deposit' },
+  ];
+  const _evtDef = kind => _EVT_RES.find(d => d.kind === kind);
 
-        const drugM = text.match(DRUG_SURGE_RE);
-        if (drugM) { addEvtNotif('drug', '💊', 'Drug Surge', drugM[1].trim()); continue; }
-
-        const bullM = text.match(BULL_RESTOCK_RE);
-        if (bullM) { addEvtNotif('bull', '🔫', 'Bullet Restock', bullM[1].trim()); }
+  // ── Event detection from the game's own data (no DOM scraping) ─────────────
+  // How the real client gets these (from its bundle in resources/):
+  //  • Mini events are server-side ALERTS. Every reply's `state` has `unread_alerts`; when it goes up we read
+  //    GET alerts?page=1 → { data: [{ id, type, message, created_at, read_at }], current_page, last_page }.
+  //    Each alert has a stable id and a real timestamp, so nothing is double-counted and the 12h window is exact.
+  //    Needs the game setting "Mini Event Alerts" switched on, otherwise the server never sends them.
+  //  • Drug surges are also flagged in GET drugs/prices: drugs[].locations[].price_trend === 'surge' (works
+  //    even with the alert setting off). Checked every 5 minutes.
+  const _ALERT_LS_KEY = 'gn-alert-last-id';
+  let _alertLastId = 0;
+  try { _alertLastId = Number(localStorage.getItem(_ALERT_LS_KEY)) || 0; } catch {}
+  const _alertOtherTypes = new Set();
+  let _alertBusy = false, _alertAgain = false;
+  // Alert text is game markup / HTML. DOMParser documents are inert (no scripts, no image loads).
+  function _plainText(s) {
+    let t = '';
+    try { t = new DOMParser().parseFromString(String(s ?? ''), 'text/html').body.textContent || ''; } catch { t = String(s ?? ''); }
+    return t.replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/gi, '').replace(/\s+/g, ' ').trim();
+  }
+  function _classifyAlert(text) {
+    for (const d of _EVT_RES) { const m = text.match(d.re); if (m) return { d, city: m[1].trim() }; }
+    return null;
+  }
+  async function _checkAlerts() {
+    if (_alertBusy) { _alertAgain = true; return; }
+    _alertBusy = true;
+    try {
+      const res = await rawGet('alerts?page=1');
+      if (!res || res.type === 'error') { log('[alerts] could not read alerts: ' + (res?.context?.message ?? 'unknown'), 'warn'); return; }
+      const list = Array.isArray(res.payload?.data) ? res.payload.data : [];
+      const fresh = list.filter(a => Number(a.id) > _alertLastId).sort((a, b) => Number(a.id) - Number(b.id));
+      if (!fresh.length) return;
+      _alertLastId = Math.max(_alertLastId, ...fresh.map(a => Number(a.id) || 0));
+      try { localStorage.setItem(_ALERT_LS_KEY, String(_alertLastId)); } catch {}
+      for (const a of fresh) {
+        const ts = toMs(a.created_at) ?? Date.now();
+        const age = Date.now() + _skew - ts;
+        if (age > _EVT_WIN_MS) continue;                 // older than the event window: history, not news
+        const text = _plainText(a.message);
+        const hit = _classifyAlert(text);
+        if (!hit) {
+          if (!_alertOtherTypes.has(a.type)) { _alertOtherTypes.add(a.type); log(`[alerts] type "${a.type}" is not an event: ${text.slice(0, 80)}`, 'info'); }
+          continue;
+        }
+        log(`[evt] ${hit.d.label}: ${hit.city}  (alert #${a.id}, type "${a.type}")`, 'info');
+        // Only travel for a fresh deposit; an old one just gets its card.
+        if (hit.d.kind === 'safe' && age < 10 * 60_000) handleSafeDeposit(hit.city);
+        else addEvtNotif(hit.d.kind, hit.d.icon, hit.d.label, hit.city, { ts: ts - _skew, dedupeMs: hit.d.kind === 'safe' ? 20 * 60_000 : undefined });
       }
+    } finally {
+      _alertBusy = false;
+      if (_alertAgain && !_dead) { _alertAgain = false; setTimeout(_checkAlerts, 1500); }
     }
-  }).observe(document.body, { childList: true, subtree: true });
+  }
+  _onUnreadAlerts = (n, prev) => { if (n > 0 && (prev == null || n > prev)) _checkAlerts(); };
+  if (_unreadAlerts > 0) _checkAlerts();   // a reply already arrived before this section loaded
+
+  let _surgeCities = null;                // null until the first read
+  async function _checkSurges() {
+    if (paused || _dead) return;
+    const res = await rawGet('drugs/prices');
+    const drugs = res && res.type !== 'error' ? res.payload?.drugs : null;
+    if (!Array.isArray(drugs)) return;
+    const now = new Set();
+    for (const drug of drugs) for (const loc of (drug.locations || [])) {
+      if (loc && loc.price_trend === 'surge' && loc.name) now.add(String(loc.name));
+    }
+    const d = _evtDef('drug');
+    for (const city of now) {
+      if (_surgeCities && _surgeCities.has(city)) continue;
+      log(`[evt] Drug Surge: ${city}  (surge pricing in drugs/prices)`, 'info');
+      // A surge that was already on when we loaded started at an unknown time, so it doesn't move the window.
+      addEvtNotif(d.kind, d.icon, d.label, city, { window: _surgeCities !== null });
+    }
+    _surgeCities = now;
+  }
+  setTimeout(_checkSurges, 6000);
+  setIv(_checkSurges, 5 * 60_000);
+
+  // Console helper: the latest alerts as plain text, to check how the server words each type.
+  window.__gnAlerts = async () => ((await rawGet('alerts?page=1')).payload?.data || [])
+    .map(a => ({ id: a.id, type: a.type, at: a.created_at, read: !!a.read_at, text: _plainText(a.message) }));
   // ────────────────────────────────────────────────────────────────────────────
 
   // ── Bank amount shorthand ────────────────────────────────────────────────

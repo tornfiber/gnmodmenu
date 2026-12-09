@@ -1,6 +1,6 @@
 # GN Mod Menu — handoff notes
 
-Last updated for **v2.4.4** (2026-12-08).
+Last updated for **v2.5.0** (2026-12-08).
 
 ## What this is
 `gn-mod-menu.user.js` is a Tampermonkey userscript for gangsternation.net. It injects a floating glass panel
@@ -22,6 +22,8 @@ Last updated for **v2.4.4** (2026-12-08).
 | 2.4.2 | Slots no longer opens its own websocket (it always timed out, cost ~6s per start). Uses a generated `socket_id`. |
 | 2.4.3 | Settings persistence (`gn-mod-settings` in localStorage): toggles, dropdowns, fields, loot categories, theft mode, open tab. Saved modules resume on load, staggered 1.2s apart. |
 | 2.4.4 | Gambling bots (Slots, Roulette, Horses) are remembered but never auto-start. |
+| 2.4.5 | Geist font, timers persist across reload, no blind requests on restore. |
+| 2.5.0 | **Events no longer scraped from the DOM.** Mini events are read from the game's alerts API (`unread_alerts` in `state` → `GET alerts?page=1`), drug surges also from `GET drugs/prices` (`price_trend === 'surge'`). The fetch hook now also feeds the game's own replies (incl. its 15s `GET state`) into `ingestState`. Event cards use the server's `created_at`; dedupe/window fixes; safe-deposit card shows even when Safe Cracker is off. |
 
 ## How the script is built (key ideas)
 - **Everything lives inside `__gnBoot`.** Re-running the script tears down the previous instance (`window.__gnModTeardown`).
@@ -33,7 +35,16 @@ Last updated for **v2.4.4** (2026-12-08).
 - **Modules** are `run*()` async loops started by `wire(toggle, status, key, fn)`. Pattern: preflight → request → handle
   cooldown (`parseWait`) / prison (`waitOutPrison`) / retryable errors (`isRetryableError`) → loop.
 - **Wake tokens** (`addWake` / `fireWake`) let the 30s state poller end a wait early (prison release, bullet restock).
-- **Notifs tab / events:** `addEvtNotif(kind, icon, label, city)` is called by DOM observers (drug surge, bullet restock, safe deposit).
+- **Notifs tab / events:** `addEvtNotif(kind, icon, label, city, {ts})` is fed from server data, not the page:
+  - **Alerts.** Mini events (drug surge, bullet restock, safe deposit) are server alerts. `ingestState` watches
+    `state.unread_alerts`; when it rises, `_checkAlerts()` reads `GET alerts?page=1` (`data[]: {id, type, message, created_at, read_at}`),
+    handles ids above `gn-alert-last-id` (localStorage) and classifies the text with `_EVT_RES`. Requires the in-game
+    **Mini Event Alerts** setting. Unknown alert types are logged once as `[alerts] type "..." is not an event`.
+    Console: `await __gnAlerts()` lists recent alerts as plain text with their `type`.
+  - **Drug prices.** `_checkSurges()` reads `GET drugs/prices` every 5 min; `drugs[].locations[].price_trend === 'surge'`.
+  - **Bullets.** The state poller's `GET bullets` stock check (unchanged).
+  - The game's realtime socket (`wss://www.gangsternation.net/ws`, `{channel, type, data}`) carries chat, prison,
+    slots, rps, horse races and properties only — no mini-event channel, so it isn't used for this.
 - **Settings:** `saveSettings` (on change + every 3s), `restoreSettings` (on boot). `_NO_AUTOSTART` lists modules never resumed.
   Dropdowns that fill late (`slot-amount`, `rob-tier`) get a temporary option so the saved value can be selected.
 
@@ -53,6 +64,9 @@ Last updated for **v2.4.4** (2026-12-08).
 - Cooldown pre-checks do not cover every module (Bullets and Scratch rely on their own waits).
 - Bonus scratch-card loop does not yet retry "too many simultaneous requests".
 - Idea not built: collapsible sections on the Crime tab to shorten it.
+- v2.5.0 not yet confirmed in a browser. Unknowns: the exact alert `type` strings for mini events (the text regexes do
+  the matching until they're known; once seen in the log, matching on `type` would be stricter), and whether
+  `GET alerts` marks alerts read server-side (the game's own client zeroes its badge after the same call).
 
 ## Working on it (maintainer's PC)
 - Clone: `C:\Users\Fiber\Claude\my-project` (remote `tornfiber/gnmodmenu`, branch `main`). Git identity is set per-repo, not globally.
