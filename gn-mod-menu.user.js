@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.3
+// @version      2.4.4
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -4161,6 +4161,7 @@ select option{background:#161616;color:var(--text)}
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
     'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync'].map(k => k + '-tog');
   const _LATE_SELECTS = ['slot-amount', 'rob-tier']; // options arrive after load, so a saved value needs a temporary option
+  const _NO_AUTOSTART = ['slot-tog', 'roul-tog', 'hors-tog']; // gambling bots: settings are remembered, but they never start by themselves
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
 
@@ -4214,9 +4215,10 @@ select option{background:#161616;color:var(--text)}
     if (st.vtftMode) ref('vtft-disposal')?.querySelector('.seg-btn[data-mode="' + st.vtftMode + '"]')?.click();
     if (st.tab && st.tab !== 'general') shadow.querySelector('.tab[data-tab="' + st.tab + '"]')?.click();
 
-    // 4. Slots needs its bet list loaded before it can start
-    const wasOn = _MODULE_TOGS.filter(id => st.checks?.[id] && ref(id));
-    if (wasOn.includes('slot-tog') && st.values?.['slot-amount']) await loadSlotAmounts();
+    // 4. Modules to resume (gambling bots are remembered but never auto-started)
+    const wasOn = _MODULE_TOGS.filter(id => st.checks?.[id] && ref(id) && !_NO_AUTOSTART.includes(id));
+    const skipped = _NO_AUTOSTART.filter(id => st.checks?.[id] && ref(id));
+    if (skipped.length) log('Not auto-starting gambling bots: ' + skipped.map(id => id.replace('-tog', '')).join(', ') + ' (switch on manually)', 'warn');
 
     // 5. Switch the saved modules back on, one at a time
     if (wasOn.length) log('Restoring ' + wasOn.length + ' saved module(s): ' + wasOn.map(id => id.replace('-tog', '')).join(', '), 'info');
