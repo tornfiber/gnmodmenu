@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.5.1
+// @version      2.5.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -231,7 +231,10 @@ const __gnBoot = () => {
   // the shared request queue so no other module fires API calls while we serve
   // the sentence.  A secondary module that hits a prison error while the hold is
   // active skips the bribe attempt and just waits for the wake signal instead.
+  let _prisonFreeUntil = 0;
   async function waitOutPrison(stat, timer) {
+    // The server just told us we already left prison: that "prison" error was a false alarm. Do not bribe or freeze again.
+    if (Date.now() < _prisonFreeUntil) { await sleep(2000); return; }
     if (_inPrisonHold) {
       // Another module is already the primary prison handler — piggyback on its wake.
       log('In prison (waiting for release)...', 'warn');
@@ -253,6 +256,12 @@ const __gnBoot = () => {
       return;
     }
     const why = res.context?.message ?? res.payload?.message ?? 'no bribes available';
+    if (/already left prison/i.test(why)) {
+      _prisonFreeUntil = Date.now() + 10_000;
+      log('Prison error, but the server says you already left prison - carrying on', 'info');
+      setStat(stat, 'RUNNING');
+      return;
+    }
     log(`Bribe failed (${why}) — freezing all requests until released`, 'warn');
     setStat(stat, 'WAITING');
     _inPrisonHold = true;        // block the shared request queue
@@ -329,6 +338,9 @@ button,input,select{font-family:inherit}
   transition:background .15s,color .15s,border-color .15s}
 .tbtn:hover{background:var(--active);color:var(--text);border-color:var(--border)}
 .tbtn.paused{background:rgba(220,220,170,.12);color:var(--fn);border-color:rgba(220,220,170,.3)}
+.ico-pause{display:inline-block;width:8px;height:10px;border-radius:1px;
+  background:linear-gradient(90deg,currentColor 0,currentColor 2px,transparent 2px,transparent 6px,currentColor 6px,currentColor 8px)}
+.ico-play{display:inline-block;width:0;height:0;margin-left:2px;border-left:8px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent}
 
 /* Tabs: pills that wrap onto two rows */
 #tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--border-s);background:rgba(0,0,0,.2)}
@@ -425,7 +437,11 @@ button,input,select{font-family:inherit}
 /* Loot chips */
 .loot-cat-lbl{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text2);cursor:pointer;padding:4px 9px;
   border:1px solid var(--border);border-radius:999px;background:var(--bg);user-select:none;transition:border-color .15s,background .15s,color .15s}
-.loot-cat-lbl input{accent-color:#E6E6E6;width:11px;height:11px;cursor:pointer}
+.loot-cat-lbl input{appearance:none;-webkit-appearance:none;position:relative;flex-shrink:0;width:24px;height:14px;margin:0;
+  border-radius:14px;background:var(--active);border:1px solid #333;cursor:pointer;outline:none;transition:background .2s,border-color .2s}
+.loot-cat-lbl input::before{content:'';position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--muted);transition:transform .2s,background .2s}
+.loot-cat-lbl input:checked{background:var(--accent);border-color:var(--accent)}
+.loot-cat-lbl input:checked::before{transform:translateX(10px);background:#121212}
 .loot-cat-lbl:has(input:checked){border-color:#4a4a4a;background:var(--active);color:var(--text)}
 
 /* Inputs and selects (override the inline colors in the markup) */
@@ -486,7 +502,7 @@ select option{background:#161616;color:var(--text)}
     <div id="titlebar">
       <span id="title">gn mod</span>
       <div id="tbright">
-        <button class="tbtn" id="btn-pause">&#9646;&#9646;</button>
+        <button class="tbtn" id="btn-pause"><span class="ico-pause"></span></button>
         <button class="tbtn" id="btn-min">&#8211;</button>
         <button class="tbtn" id="btn-close">&#x2715;</button>
       </div>
@@ -1098,7 +1114,7 @@ select option{background:#161616;color:var(--text)}
   ref('btn-pause').onclick = () => {
     paused = !paused;
     const btn = ref('btn-pause');
-    btn.innerHTML = paused ? '&#9654;' : '&#9646;&#9646;';
+    btn.innerHTML = paused ? '<span class="ico-play"></span>' : '<span class="ico-pause"></span>';
     btn.classList.toggle('paused', paused);
     log(paused ? '\u23f8 Paused — toggles preserved, no server calls until resumed' : '\u25b6 Resumed', 'warn');
   };
@@ -3421,6 +3437,12 @@ select option{background:#161616;color:var(--text)}
           setStat(slotStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(slotStat, slotTimer); continue; }
+        if (isRetryableError(msg)) {
+          log('Slots: ' + msg + ' - retrying in 10s', 'warn');
+          setStat(slotStat, 'WAITING');
+          const cancel = startCountdown(slotTimer, 10000); await sleep(10000); cancel();
+          setStat(slotStat, 'RUNNING'); continue;
+        }
         log('🎰 ERR: ' + (msg || 'unknown'), 'err');
         slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
       }
@@ -4157,7 +4179,7 @@ select option{background:#161616;color:var(--text)}
         const text = _plainText(a.message);
         const hit = _classifyAlert(text);
         if (!hit) {
-          if (!_alertOtherTypes.has(a.type)) { _alertOtherTypes.add(a.type); log(`[alerts] type "${a.type}" is not an event: ${text.slice(0, 80)}`, 'info'); }
+          // other alert types (gifts, respect, extortion...) are not events - skip them quietly
           continue;
         }
         log(`[evt] ${hit.d.label}: ${hit.city}  (alert #${a.id}, type "${a.type}")`, 'info');
