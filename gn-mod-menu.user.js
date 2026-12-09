@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.5
+// @version      2.4.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -262,6 +262,12 @@ const __gnBoot = () => {
     setStat(stat, 'RUNNING');
   }
 
+  if (!document.getElementById('gn-mod-fonts')) {
+    const fl = document.createElement('link');
+    fl.id = 'gn-mod-fonts'; fl.rel = 'stylesheet';
+    fl.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap';
+    document.head.appendChild(fl);
+  }
   const host = document.createElement('div');
   host.id = 'gn-mod-host';
   host.style.cssText = 'position:fixed;top:0;right:16px;z-index:2147483647;font-family:sans-serif;';
@@ -271,155 +277,195 @@ const __gnBoot = () => {
   shadow.innerHTML = `<style>
 *{box-sizing:border-box;margin:0;padding:0}
 
-  /* Glass panel */
-  #panel{
-    position:relative;width:420px;overflow:hidden;user-select:none;
-    font-family:Verdana,Geneva,Tahoma,sans-serif;
-    background:linear-gradient(160deg,rgba(28,28,32,.62) 0%,rgba(8,8,10,.78) 55%,rgba(0,0,0,.84) 100%);
-    -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
-    border:1px solid rgba(255,255,255,.09);border-top:none;
-    border-bottom-left-radius:16px;border-bottom-right-radius:16px;
-    box-shadow:0 18px 50px rgba(0,0,0,.65),0 2px 0 rgba(255,255,255,.05) inset,0 -1px 0 rgba(255,255,255,.03) inset;
-  }
-  /* soft top sheen */
-  #panel::before{
-    content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
-    background:linear-gradient(180deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,0) 28%);
-  }
-  #panel>*{position:relative;z-index:1}
+/* ===== Madium glass theme ===== */
+#panel{
+  --bg:#121212;--elev:#1A1A1A;--active:#232323;--text:#F2F2F2;--text2:#BDBDBD;--muted:#7C7C7C;
+  --border:#262626;--border-s:#1E1E1E;--accent:#E6E6E6;
+  --blue:#569CD6;--str:#CE9178;--num:#B5CEA8;--com:#6A9955;--fn:#DCDCAA;--var:#9CDCFE;
+  --red:#F48771;--purple:#C586C0;
+  --mono:'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace;
+  position:relative;width:440px;overflow:hidden;user-select:none;color:var(--text);
+  font-family:'Inter','SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  font-size:12px;letter-spacing:-.005em;font-feature-settings:'tnum';-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(110% 55% at 50% -12%,rgba(255,255,255,.075),rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,rgba(26,26,26,.80),rgba(13,13,13,.90));
+  -webkit-backdrop-filter:blur(22px) saturate(125%);backdrop-filter:blur(22px) saturate(125%);
+  border:1px solid rgba(255,255,255,.08);border-top:none;
+  border-bottom-left-radius:16px;border-bottom-right-radius:16px;
+  box-shadow:0 26px 70px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.07) inset;
+}
+#panel::before{
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(60% 40% at 85% 105%,rgba(255,255,255,.04),rgba(255,255,255,0) 70%);
+}
+#panel>*{position:relative;z-index:1}
+button,input,select{font-family:inherit}
 
-  /* Title bar */
-  #titlebar{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;
-    background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.07);cursor:grab}
-  #titlebar:active{cursor:grabbing}
-  #title{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#e8ebf0}
-  #tbright{display:flex;gap:6px}
-  .tbtn{width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.1);
-    background:rgba(255,255,255,.05);color:#9aa3af;font-size:13px;cursor:pointer;
-    display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s,border-color .15s}
-  .tbtn:hover{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.2)}
-  .tbtn.paused{background:rgba(214,164,60,.18);color:#e0b24f;border-color:rgba(214,164,60,.35)}
+/* Title bar */
+#titlebar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;
+  border-bottom:1px solid var(--border-s);cursor:grab}
+#titlebar:active{cursor:grabbing}
+#title{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--text)}
+#title::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px rgba(230,230,230,.7)}
+#tbright{display:flex;gap:4px}
+.tbtn{width:24px;height:24px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);
+  font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .15s,color .15s,border-color .15s}
+.tbtn:hover{background:var(--active);color:var(--text);border-color:var(--border)}
+.tbtn.paused{background:rgba(220,220,170,.12);color:var(--fn);border-color:rgba(220,220,170,.3)}
 
-  /* Tab bar */
-  #tabs{display:flex;padding:0 6px;background:rgba(0,0,0,.28);border-bottom:1px solid rgba(255,255,255,.06)}
-  button,input,select{font-family:inherit}
-  .tab{flex:1;padding:9px 1px;font-size:9px;font-weight:600;letter-spacing:0;text-transform:lowercase;
-    color:#6b7380;background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;
-    transition:color .15s,border-color .15s,text-shadow .15s}
-  .tab:hover{color:#c3c9d2}
-  .tab.active{color:#f2f4f7;border-bottom-color:#5ee08a;text-shadow:0 0 12px rgba(94,224,138,.45)}
+/* Tabs: pills that wrap onto two rows */
+#tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--border-s);background:rgba(0,0,0,.2)}
+.tab{position:relative;display:inline-flex;align-items:center;padding:5px 11px;font-size:11px;font-weight:500;
+  text-transform:capitalize;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:8px;
+  cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tab.active{color:var(--text);background:var(--active);border-color:var(--border)}
+.tab .badge{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 4px;margin-left:6px;
+  border-radius:8px;background:var(--accent);color:#121212;font-size:9px;font-weight:700}
+.tab .badge.hide{display:none}
 
-  /* Body */
-  /* Body scrolls instead of growing forever (title, tabs and log stay put) */
-  #body{display:flex;flex-direction:column;max-height:calc(100vh - 300px);min-height:140px;overflow-y:auto;
-    scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
-  #body::-webkit-scrollbar{width:6px}
-  #body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:6px}
-  #body.collapsed{display:none}
-  .tab-content{display:none;padding:10px 12px;flex-direction:column;gap:6px}
-  .tab-content.active{display:flex}
+/* Body */
+#body{display:flex;flex-direction:column;max-height:calc(100vh - 330px);min-height:140px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+#body::-webkit-scrollbar{width:6px}
+#body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}
+#body.collapsed{display:none}
+.tab-content{display:none;padding:10px 12px;flex-direction:column;gap:7px}
+.tab-content.active{display:flex}
 
-  /* Feature cards — frosted */
-  .feature{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.025));
-    border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 11px;
-    box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 4px 14px rgba(0,0,0,.25);
-    transition:border-color .2s,background .2s}
-  .feature:hover{border-color:rgba(255,255,255,.16)}
-  .feat-row{display:flex;align-items:center;justify-content:space-between}
-  .feat-name{font-size:12px;font-weight:600;color:#eceff3}
-  .feat-desc{font-size:10px;color:#7d8794;margin-top:4px;line-height:1.45}
-  .feat-right{display:flex;align-items:center;gap:7px}
-  .timer{font-size:11px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;color:#e0b24f;min-width:36px;text-align:right;display:none}
-  .timer.active{display:block}
+/* Cards */
+.feature{background:var(--elev);border:1px solid var(--border);border-radius:12px;padding:9px 12px;
+  box-shadow:0 1px 0 rgba(255,255,255,.03) inset;transition:border-color .2s}
+.feature:hover{border-color:#383838}
+.feat-row{display:flex;align-items:center;justify-content:space-between}
+.feat-name{font-size:12.5px;font-weight:600;color:var(--text)}
+.feat-desc{font-size:10.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+.feat-right{display:flex;align-items:center;gap:8px}
+.timer{font-size:11px;font-weight:600;font-family:var(--mono);color:var(--fn);min-width:36px;text-align:right;display:none}
+.timer.active{display:block}
 
-  /* Toggle */
-  .toggle{position:relative;width:38px;height:21px;flex-shrink:0}
-  .toggle input{opacity:0;width:0;height:0}
-  .slider{position:absolute;inset:0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);
-    border-radius:21px;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
-  .slider::before{content:'';position:absolute;width:15px;height:15px;left:2px;top:2px;
-    background:#8b93a0;border-radius:50%;transition:transform .2s,background .2s,box-shadow .2s;
-    box-shadow:0 1px 3px rgba(0,0,0,.5)}
-  .toggle input:checked+.slider{background:rgba(94,224,138,.2);border-color:rgba(94,224,138,.45);box-shadow:0 0 12px rgba(94,224,138,.18)}
-  .toggle input:checked+.slider::before{transform:translateX(17px);background:#5ee08a;box-shadow:0 0 8px rgba(94,224,138,.7)}
+/* Toggle */
+.toggle{position:relative;width:34px;height:19px;flex-shrink:0}
+.toggle input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:var(--active);border:1px solid #333;border-radius:19px;cursor:pointer;
+  transition:background .2s,border-color .2s}
+.slider::before{content:'';position:absolute;width:13px;height:13px;left:2px;top:2px;background:var(--muted);border-radius:50%;
+  transition:transform .2s,background .2s}
+.toggle input:checked+.slider{background:var(--accent);border-color:var(--accent)}
+.toggle input:checked+.slider::before{transform:translateX(15px);background:#121212}
 
-  /* Status pills */
-  .status{font-size:9px;padding:3px 8px;border-radius:999px;font-weight:700;letter-spacing:.08em;
-    background:rgba(255,255,255,.06);color:#6b7380;border:1px solid rgba(255,255,255,.07);transition:background .2s,color .2s}
-  .status.running{background:rgba(94,224,138,.14);color:#5ee08a;border-color:rgba(94,224,138,.3)}
-  .status.waiting{background:rgba(224,178,79,.14);color:#e0b24f;border-color:rgba(224,178,79,.3)}
-  .status.error{background:rgba(224,92,92,.14);color:#e05c5c;border-color:rgba(224,92,92,.3)}
+/* Status pills */
+.status{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;padding:3px 8px;border-radius:999px;font-weight:600;
+  letter-spacing:.08em;background:rgba(255,255,255,.04);color:var(--muted);border:1px solid var(--border);
+  transition:background .2s,color .2s,border-color .2s}
+.status::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+.status.running{background:rgba(181,206,168,.1);color:var(--num);border-color:rgba(181,206,168,.28)}
+.status.waiting{background:rgba(220,220,170,.1);color:var(--fn);border-color:rgba(220,220,170,.28)}
+.status.error{background:rgba(244,135,113,.1);color:var(--red);border-color:rgba(244,135,113,.28)}
 
-  /* Account buffer banner */
-  #acct-buf{display:none;padding:6px 14px;background:rgba(224,178,79,.08);border-bottom:1px solid rgba(224,178,79,.2);align-items:center;gap:8px}
-  #acct-buf.visible{display:flex}
-  #acct-buf-label{font-size:11px;font-weight:600;color:#e0b24f;flex:1}
-  #acct-buf-cd{font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#e0b24f;min-width:30px;text-align:right}
+/* Account buffer banner */
+#acct-buf{display:none;padding:7px 14px;background:rgba(220,220,170,.07);border-bottom:1px solid rgba(220,220,170,.18);align-items:center;gap:8px}
+#acct-buf.visible{display:flex}
+#acct-buf-label{font-size:11px;font-weight:600;color:var(--fn);flex:1}
+#acct-buf-cd{font-size:11px;font-family:var(--mono);font-weight:600;color:var(--fn);min-width:30px;text-align:right}
 
-  /* Mission cards */
-  #miss-list{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-  .miss-card{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 10px}
-  .miss-card-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-  .miss-card-name{font-size:11px;font-weight:600;color:#eceff3;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .miss-card-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0}
-  .miss-badge-ok{background:rgba(94,224,138,.14);color:#5ee08a}
-  .miss-badge-prog{background:rgba(110,168,240,.14);color:#6ea8f0}
-  .miss-badge-wait{background:rgba(224,178,79,.14);color:#e0b24f}
-  .miss-badge-lock{background:rgba(255,255,255,.05);color:#5a616c}
-  .miss-stage{font-size:10px;color:#8b95a3;margin-top:4px;line-height:1.4}
-  .miss-stage.done{color:#4f6b58;text-decoration:line-through}
-  .miss-stage.active-stage{color:#e0b24f}
+/* Missions */
+#miss-list{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.miss-card{background:var(--elev);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.miss-card-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.miss-card-name{font-size:11.5px;font-weight:600;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.miss-card-badge{font-size:9.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+.miss-badge-ok{background:rgba(181,206,168,.12);color:var(--num)}
+.miss-badge-prog{background:rgba(86,156,214,.14);color:var(--blue)}
+.miss-badge-wait{background:rgba(220,220,170,.12);color:var(--fn)}
+.miss-badge-lock{background:rgba(255,255,255,.05);color:var(--muted)}
+.miss-stage{font-size:10.5px;color:var(--text2);margin-top:4px;line-height:1.4}
+.miss-stage.done{color:var(--com);text-decoration:line-through}
+.miss-stage.active-stage{color:var(--fn)}
 
-  /* Buttons */
-  .miss-refresh-btn,.buy-btn{font-size:10px;font-weight:700;padding:4px 10px;background:rgba(255,255,255,.06);
-    border:1px solid rgba(255,255,255,.1);color:#b4bcc7;border-radius:8px;cursor:pointer;
-    transition:background .15s,color .15s,border-color .15s}
-  .miss-refresh-btn:hover,.buy-btn:hover{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.22)}
-  .miss-action-btn{font-size:10px;font-weight:700;padding:4px 10px;border-radius:8px;cursor:pointer;border:1px solid;transition:background .15s,color .15s,box-shadow .15s}
-  .miss-action-btn.start{background:rgba(94,224,138,.1);border-color:rgba(94,224,138,.3);color:#5ee08a}
-  .miss-action-btn.start:hover{background:rgba(94,224,138,.22);color:#b8f5cd}
-  .miss-action-btn.fulfill{background:rgba(110,168,240,.1);border-color:rgba(110,168,240,.3);color:#6ea8f0}
-  .miss-action-btn.fulfill:hover{background:rgba(110,168,240,.22);color:#c4dcff}
-  .miss-action-btn:disabled,.buy-btn:disabled{opacity:.4;cursor:default}
-  .buy-panel{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07)}
-  .buy-panel-label{font-size:10px;color:#e0b24f;margin-bottom:5px}
-  .buy-btns{display:flex;gap:5px;flex-wrap:wrap}
+/* Buttons */
+.miss-refresh-btn,.buy-btn{font-size:10.5px;font-weight:600;padding:4px 11px;background:transparent;border:1px solid #333;
+  color:var(--text2);border-radius:8px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.miss-refresh-btn:hover,.buy-btn:hover{background:var(--active);color:var(--text);border-color:#4a4a4a}
+.miss-action-btn{font-size:10.5px;font-weight:600;padding:4px 11px;border-radius:8px;cursor:pointer;border:1px solid;
+  transition:background .15s,color .15s}
+.miss-action-btn.start{background:transparent;border-color:#3a3a3a;color:var(--text)}
+.miss-action-btn.start:hover{background:var(--active)}
+.miss-action-btn.fulfill{background:var(--accent);border-color:var(--accent);color:#121212}
+.miss-action-btn.fulfill:hover{background:#fff}
+.miss-action-btn:disabled,.buy-btn:disabled{opacity:.4;cursor:default}
+.buy-panel{margin-top:8px;padding-top:8px;border-top:1px solid var(--border-s)}
+.buy-panel-label{font-size:10.5px;color:var(--fn);margin-bottom:5px}
+.buy-btns{display:flex;gap:5px;flex-wrap:wrap}
 
-  /* Segmented control */
-  .seg-ctrl{display:flex;gap:4px;margin-top:7px;padding:3px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.07);border-radius:10px}
-  .seg-btn{flex:1;font-size:10px;font-weight:600;padding:4px 0;background:transparent;border:1px solid transparent;color:#7d8794;
-    border-radius:7px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
-  .seg-btn:hover{color:#d0d5dc}
-  .seg-btn.seg-active{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.14)}
+/* Segmented control */
+.seg-ctrl{display:flex;gap:3px;margin-top:8px;padding:3px;background:var(--bg);border:1px solid var(--border);border-radius:10px}
+.seg-btn{flex:1;font-size:10.5px;font-weight:500;padding:5px 0;background:transparent;border:1px solid transparent;color:var(--muted);
+  border-radius:7px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;text-align:center}
+.seg-btn:hover{color:var(--text)}
+.seg-btn.seg-active{background:var(--active);color:var(--text);border-color:#333}
 
-  /* Loot category chips */
-  .loot-cat-lbl{display:flex;align-items:center;gap:4px;font-size:10px;color:#c3c9d2;cursor:pointer;padding:3px 8px;
-    border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(255,255,255,.04);user-select:none;
-    transition:border-color .15s,background .15s}
-  .loot-cat-lbl input{accent-color:#5ee08a;width:11px;height:11px;cursor:pointer}
-  .loot-cat-lbl:has(input:checked){border-color:rgba(94,224,138,.4);background:rgba(94,224,138,.1);color:#b8f5cd}
+/* Loot chips */
+.loot-cat-lbl{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text2);cursor:pointer;padding:4px 9px;
+  border:1px solid var(--border);border-radius:999px;background:var(--bg);user-select:none;transition:border-color .15s,background .15s,color .15s}
+.loot-cat-lbl input{accent-color:#E6E6E6;width:11px;height:11px;cursor:pointer}
+.loot-cat-lbl:has(input:checked){border-color:#4a4a4a;background:var(--active);color:var(--text)}
 
-  /* Inputs / selects — override the inline navy styles in the markup */
-  .feature input[type=text],.feature input[type=number],.feature select{
-    background:rgba(0,0,0,.35)!important;border:1px solid rgba(255,255,255,.1)!important;color:#d6dbe2!important;
-    border-radius:8px!important;transition:border-color .15s,box-shadow .15s}
-  .feature input[type=text]:focus,.feature input[type=number]:focus,.feature select:focus{
-    border-color:rgba(94,224,138,.5)!important;box-shadow:0 0 0 3px rgba(94,224,138,.12)}
-  .feature input::placeholder{color:#5a616c}
-  .feature select option{background:#111214;color:#d6dbe2}
-  .feature span[style*="4a607a"],.feature div[style*="4a607a"]{color:#7d8794!important}
-  .feature span[style*="cdd9e5"]{color:#d6dbe2!important}
-  #gview-list div[style*="background"]{background:rgba(255,255,255,.045)!important;border-radius:6px!important}
+/* Inputs and selects (override the inline colors in the markup) */
+input[type=text],input[type=number],select{background:var(--bg)!important;border:1px solid #2a2a2a!important;color:var(--text)!important;
+  border-radius:8px!important;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:#5a5a5a!important;box-shadow:0 0 0 3px rgba(230,230,230,.07)}
+input::placeholder{color:#5c5c5c}
+select option{background:#161616;color:var(--text)}
+[style*="060b14"]{background:var(--bg)!important;border-color:#2a2a2a!important}
+[style*="1e2d4a"]{border-color:#2a2a2a!important}
+[style*="4a607a"]{color:var(--muted)!important}
+[style*="8899aa"]{color:var(--text2)!important}
+[style*="cdd9e5"]{color:var(--text)!important}
+[style*="4a8fc8"]{color:var(--var)!important}
+[style*="c84a4a"]{color:var(--red)!important}
+#gview-list div[style*="background"]{border-radius:6px!important}
 
-  /* Log */
-  #log-wrap{background:rgba(0,0,0,.45);border-top:1px solid rgba(255,255,255,.07)}
-  #log-hdr{padding:6px 14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6b7380;
-    border-bottom:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;align-items:center}
-  #clear-log,#copy-log{cursor:pointer;color:#5a616c;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:none;border:none;padding:0;transition:color .15s}
-  #clear-log:hover,#copy-log:hover{color:#d0d5dc}
-  #log{height:90px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
-  .ll{font-size:11px;line-height:1.45;color:#8b95a3;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
-  .ll.good{color:#5ee08a}.ll.warn{color:#e0b24f}.ll.err{color:#e05c5c}.ll.info{color:#6ea8f0}
+/* Notifications tab */
+.nt-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.nt-stat{background:var(--elev);border:1px solid var(--border);border-radius:11px;padding:8px 10px;min-width:0}
+.nt-k{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
+.nt-v{font-size:13px;font-weight:600;font-family:var(--mono);margin-top:4px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-v.ok{color:var(--num)}
+.nt-v.bad{color:var(--red)}
+.nt-sec{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:5px 2px 0}
+#cd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+.cd-item{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 10px;background:var(--elev);
+  border:1px solid var(--border-s);border-radius:9px;font-size:11px}
+.cd-name{color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-val{font-family:var(--mono);font-weight:600;font-size:11px}
+.cd-val.ready{color:var(--num)}
+.cd-val.wait{color:var(--fn)}
+#ebox{display:flex;flex-direction:column;gap:6px}
+.nt-empty{grid-column:1/-1;font-size:11px;color:var(--muted);padding:12px;text-align:center;border:1px dashed var(--border);border-radius:10px}
+.ec{background:var(--elev);border:1px solid var(--border);border-left:3px solid #444;border-radius:10px;padding:8px 11px}
+.ec.bull{border-left-color:var(--num)}
+.ec.drug{border-left-color:var(--purple)}
+.ec.safe{border-left-color:var(--fn)}
+.ec-head{display:flex;align-items:center;gap:6px}
+.ec-icon{font-size:13px;line-height:1}
+.ec-name{font-size:12px;font-weight:600;color:var(--text)}
+.ec-city{font-size:10.5px;color:var(--var);margin-top:4px}
+.ec-when{font-size:9.5px;color:var(--muted);margin-top:3px}
+.ec-cd{font-size:11px;font-weight:600;font-family:var(--mono);color:var(--fn);margin-top:4px}
+.ec-cd.done{color:var(--muted);font-size:10px}
+
+/* Log */
+#log-wrap{background:rgba(0,0,0,.35);border-top:1px solid var(--border-s)}
+#log-hdr{padding:7px 14px;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);
+  border-bottom:1px solid var(--border-s);display:flex;justify-content:space-between;align-items:center}
+#clear-log,#copy-log{cursor:pointer;color:var(--muted);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;background:none;border:none;padding:0;transition:color .15s}
+#clear-log:hover,#copy-log:hover{color:var(--text)}
+#log{height:90px;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+.ll{font-size:10.5px;line-height:1.5;color:var(--text2);font-family:var(--mono);white-space:pre-wrap;word-break:break-all}
+.ll.good{color:var(--num)}.ll.warn{color:var(--fn)}.ll.err{color:var(--red)}.ll.info{color:var(--blue)}
   </style>
   <div id="panel">
     <div id="titlebar">
@@ -446,6 +492,7 @@ const __gnBoot = () => {
       <button class="tab" data-tab="market">market</button>
       <button class="tab" data-tab="trading">trading</button>
       <button class="tab" data-tab="casino">casino</button>
+      <button class="tab" data-tab="notifs">notifs</button>
     </div>
 
     <div id="body">
@@ -787,6 +834,26 @@ const __gnBoot = () => {
         </div>
       </div>
 
+      <!-- ── NOTIFS TAB ── -->
+      <div class="tab-content" id="tab-notifs">
+        <div class="nt-stats">
+          <div class="nt-stat"><div class="nt-k">Cash on hand</div><div class="nt-v" id="nt-cash">--</div></div>
+          <div class="nt-stat"><div class="nt-k">Status</div><div class="nt-v ok" id="nt-prison">Free</div></div>
+          <div class="nt-stat"><div class="nt-k">Event window</div><div class="nt-v" id="evt-cd">--:--:--</div></div>
+        </div>
+        <div class="nt-sec">Cooldowns</div>
+        <div id="cd-grid"><div class="nt-empty">waiting for server timers…</div></div>
+        <div class="nt-sec">Events</div>
+        <div id="ebox"><div class="nt-empty">no events yet — they show up here as they happen</div></div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Desktop alerts</span>
+            <div class="feat-right"><label class="toggle"><input type="checkbox" id="nt-desk"><span class="slider"></span></label></div>
+          </div>
+          <div class="feat-desc">browser notification when an event fires</div>
+        </div>
+      </div>
+
       <!-- ── MISSIONS TAB ── -->
       <div class="tab-content" id="tab-missions">
         <div class="feature">
@@ -1059,7 +1126,7 @@ const __gnBoot = () => {
     try { if (_restoreFetch) _restoreFetch(); } catch (e) { /* ignore */ }
     if (_acctBufCleanup) { try { _acctBufCleanup(); } catch (e) { /* ignore */ } }
     host.remove();
-    document.getElementById('gn-evt-host')?.remove();
+    document.getElementById('gn-mod-fonts')?.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
   }
@@ -3849,61 +3916,32 @@ const __gnBoot = () => {
   }).observe(document.body, { childList: true, subtree: true });
   // ───────────────────────────────────────────────────────────────────────────
 
-  // ── Event Notification Box ───────────────────────────────────────────────
-  // Draggable floating panel on the left side of the screen.
-  // Starts empty; cards appear as events are detected.
-  // Header shows a 12-hour countdown to the next guaranteed event,
-  // persisted in localStorage and reset whenever a new event fires.
-  const _EVT_WIN_MS   = 12 * 3600 * 1000;
-  const _EVT_LS_KEY   = 'gn-evt-last';
-  const _EVT_MAX      = 8;
-  const _evtSeen      = {}; // dedupe: kind|city → last timestamp
+  // ── Notifications tab ────────────────────────────────────────────────────
+  // Replaces the old floating "events" box. It lives in the main panel as the
+  // "notifs" tab: cash / prison / event-window stats, a live cooldown board read
+  // from the server's timers, and event cards (drug surge, bullet restock, safe
+  // deposit) with their 12-hour windows. Needs the notifs tab HTML to exist first.
+  const _EVT_WIN_MS = 12 * 3600 * 1000;
+  const _EVT_LS_KEY = 'gn-evt-last';
+  const _EVT_MAX    = 8;
+  const _evtSeen    = {}; // dedupe: kind|city -> last timestamp
 
-  const evtHost = document.createElement('div');
-  evtHost.id = 'gn-evt-host';
-  evtHost.style.cssText = 'position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:2147483646;font-family:sans-serif;';
-  document.body.appendChild(evtHost);
-  const evtShadow = evtHost.attachShadow({ mode: 'open' });
-  evtShadow.innerHTML = `<style>
-    *{box-sizing:border-box;margin:0;padding:0}
-    #evt-panel{width:200px;background:#0a0e1a;border:1px solid #1e2d4a;border-radius:6px;
-               overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.75);user-select:none}
-    #evt-titlebar{display:flex;align-items:center;justify-content:space-between;
-                  padding:6px 10px;background:#0d1526;border-bottom:1px solid #1e2d4a;cursor:grab}
-    #evt-titlebar:active{cursor:grabbing}
-    #evt-title{font-size:11px;font-weight:600;color:#c8962a}
-    #evt-cd{font-size:11px;font-weight:700;font-family:monospace;color:#4a607a}
-    #ebox{display:flex;flex-direction:column;gap:0}
-    .ec{background:#0d1526;border-top:1px solid #1e2d4a;border-left:3px solid #1e2d4a;padding:7px 10px}
-    .ec.bull{border-left-color:#4caf6e}
-    .ec.drug{border-left-color:#9b59b6}
-    .ec.safe{border-left-color:#c8962a}
-    .ec-head{display:flex;align-items:center;gap:5px}
-    .ec-icon{font-size:13px;line-height:1}
-    .ec-name{font-size:11px;font-weight:700;color:#cdd9e5}
-    .ec-city{font-size:10px;color:#4a8fc8;margin-top:3px}
-    .ec-when{font-size:9px;color:#2a4060;margin-top:2px}
-    .ec-cd{font-size:11px;font-weight:700;font-family:monospace;color:#c8962a;margin-top:4px}
-    .ec-cd.done{color:#2a3040;font-size:10px}
-  </style>
-  <div id="evt-panel">
-    <div id="evt-titlebar">
-      <span id="evt-title">&#128197; events</span>
-      <span id="evt-cd">--:--:--</span>
-    </div>
-    <div id="ebox"></div>
-  </div>`;
+  const _ebox    = ref('ebox');
+  const _evtCdEl = ref('evt-cd');
+  const _ntTab   = shadow.querySelector('.tab[data-tab="notifs"]');
+  const _ntDesk  = ref('nt-desk');
 
-  const _ebox    = evtShadow.getElementById('ebox');
-  const _evtCdEl = evtShadow.getElementById('evt-cd');
-
-  // ── 12-hour header countdown ──────────────────────────────────────────────
   function fmtHms(ms) {
     if (ms <= 0) return '0:00:00';
     const s = Math.ceil(ms / 1000);
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
     return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function fmtCd(ms) {
+    const s = Math.ceil(ms / 1000);
+    if (s >= 3600) return fmtHms(ms);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
   function _evtResetCd() {
     const now = Date.now();
@@ -3921,30 +3959,73 @@ const __gnBoot = () => {
     return _evtResetCd();
   }
   let _evtExp = _evtLoadExp();
+
+  // Unread badge on the tab
+  let _ntUnread = 0;
+  const _ntBadge = document.createElement('span');
+  _ntBadge.className = 'badge hide';
+  _ntTab.appendChild(_ntBadge);
+  function _ntBump() {
+    if (_ntTab.classList.contains('active')) return;
+    _ntUnread++;
+    _ntBadge.textContent = String(_ntUnread);
+    _ntBadge.classList.remove('hide');
+  }
+
+  // Cooldown board + stats, driven by the server timers the script already reads
+  const CD_LABELS = {
+    small: 'Small crimes', safe: 'Safe', extortion: 'Extortion', chase: 'Police chase',
+    bomb: 'Bomb', prison: 'Prison bust', vehicletheft: 'Vehicle theft', bullets: 'Bullets',
+    looting: 'Loot', fraud: 'Fraud', robbery: 'Armed robbery', mentoring: 'Mentoring',
+  };
+  function _renderNotifs() {
+    if (!_ntTab.classList.contains('active')) return;
+    ref('nt-cash').textContent = _cash != null ? '$' + _cash.toLocaleString() : '--';
+    const pe = ref('nt-prison');
+    pe.textContent = _inPrisonHold ? 'In prison' : 'Free';
+    pe.className = 'nt-v ' + (_inPrisonHold ? 'bad' : 'ok');
+    const rows = Object.keys(_timers)
+      .map(k => ({ k, left: timerLeft(k) }))
+      .sort((a, b) => ((b.left > 0) - (a.left > 0)) || (a.left - b.left));
+    ref('cd-grid').innerHTML = rows.length
+      ? rows.map(r =>
+          `<div class="cd-item"><span class="cd-name">${esc(CD_LABELS[r.k] ?? r.k)}</span>` +
+          `<span class="cd-val ${r.left > 0 ? 'wait' : 'ready'}">${r.left > 0 ? fmtCd(r.left) : 'ready'}</span></div>`
+        ).join('')
+      : '<div class="nt-empty">waiting for server timers…</div>';
+  }
+  _ntTab.addEventListener('click', () => {
+    _ntUnread = 0; _ntBadge.classList.add('hide');
+    _renderNotifs();
+  });
+
+  // Header countdown to the next guaranteed event + 1s refresh of the tab
   setIv(() => {
     const left = _evtExp - Date.now();
     _evtCdEl.textContent = fmtHms(left);
-    if (left <= 0) { _evtExp = _evtResetCd(); }
+    if (left <= 0) _evtExp = _evtResetCd();
+    _renderNotifs();
   }, 1000);
   _evtCdEl.textContent = fmtHms(_evtExp - Date.now());
 
-  // ── Drag ─────────────────────────────────────────────────────────────────
-  const _evtTbar = evtShadow.getElementById('evt-titlebar');
-  let _evtDrag = false, _evtOx = 0, _evtOy = 0;
-  _evtTbar.addEventListener('mousedown', e => {
-    _evtDrag = true;
-    const r = evtHost.getBoundingClientRect();
-    _evtOx = e.clientX - r.left; _evtOy = e.clientY - r.top;
-    evtHost.style.transform = 'none';
+  // Optional browser notification when an event fires
+  _ntDesk.addEventListener('change', () => {
+    if (_ntDesk.checked && 'Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission(); } catch {}
+    }
   });
-  docOn('mousemove', e => {
-    if (!_evtDrag) return;
-    evtHost.style.left = (e.clientX - _evtOx) + 'px';
-    evtHost.style.top  = Math.max(0, e.clientY - _evtOy) + 'px';
-  });
-  docOn('mouseup', () => { _evtDrag = false; });
+  function _evtDesktop(label, city) {
+    if (!_ntDesk.checked || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try { new Notification('GN: ' + label, { body: city || '' }); } catch {}
+  }
 
-  // ── Add a card ────────────────────────────────────────────────────────────
+  function _evtEnsureEmpty() {
+    if (!_ebox.children.length) {
+      _ebox.innerHTML = '<div class="nt-empty">no events yet — they show up here as they happen</div>';
+    }
+  }
+
+  // Add an event card (same signature as before, so existing calls keep working)
   function addEvtNotif(kind, icon, label, city) {
     const key = kind + '|' + (city || '');
     const now = Date.now();
@@ -3974,12 +4055,16 @@ const __gnBoot = () => {
       if (left <= 0) {
         cdEl.classList.add('done');
         clearInterval(iv);
-        setTimeout(() => card.isConnected && card.remove(), 60_000);
+        setTimeout(() => { if (card.isConnected) { card.remove(); _evtEnsureEmpty(); } }, 60_000);
       }
     }, 1000);
 
+    _ebox.querySelector('.nt-empty')?.remove();
     _ebox.insertBefore(card, _ebox.firstChild);
     while (_ebox.children.length > _EVT_MAX) _ebox.lastChild.remove();
+
+    _ntBump();
+    _evtDesktop(label, city);
   }
 
   // Drug surge observer — exact format: "The demand for drugs in Atlanta has surged."
