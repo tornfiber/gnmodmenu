@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.4.2
+// @version      2.4.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -4151,6 +4151,94 @@ select option{background:#161616;color:var(--text)}
 
     log('Bank shorthand active — type 100k / 2m in deposit or withdraw fields', 'info');
   })();
+
+  // ── Saved settings ───────────────────────────────────────────────────────
+  // Remembers which modules are on, every dropdown / number / text field, the loot
+  // categories, the vehicle-theft mode and the open tab, in localStorage. On load the
+  // fields are restored and modules that were on are switched back on one by one
+  // (staggered, so they don't all fire requests at the same moment).
+  const _SET_KEY = 'gn-mod-settings';
+  const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
+    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync'].map(k => k + '-tog');
+  const _LATE_SELECTS = ['slot-amount', 'rob-tier']; // options arrive after load, so a saved value needs a temporary option
+  let _setReady = false;   // nothing is saved until the previous state has been restored
+  let _setLast = '';
+
+  function _setCollect() {
+    const checks = {}, values = {};
+    shadow.querySelectorAll('input[type=checkbox][id]').forEach(el => { checks[el.id] = el.checked; });
+    shadow.querySelectorAll('input[type=text][id],input[type=number][id],select[id]').forEach(el => {
+      if (el.id === 'gview-search') return;               // a search box, not a setting
+      if (el.tagName === 'SELECT' && el.value === '') return; // dropdown still loading: keep what was saved
+      values[el.id] = el.value;
+    });
+    return { v: 1, tab: shadow.querySelector('.tab.active')?.dataset.tab ?? 'general', vtftMode, checks, values };
+  }
+
+  function saveSettings() {
+    if (!_setReady || _dead) return;
+    try {
+      const json = JSON.stringify(_setCollect());
+      if (json !== _setLast) { localStorage.setItem(_SET_KEY, json); _setLast = json; }
+    } catch (e) { /* storage blocked or full */ }
+  }
+
+  async function restoreSettings() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(_SET_KEY) || 'null'); } catch (e) { /* ignore */ }
+    if (!st || st.v !== 1) { _setReady = true; return; }
+
+    // 1. Field values
+    for (const [id, val] of Object.entries(st.values || {})) {
+      const el = ref(id);
+      if (!el) continue;
+      if (el.tagName === 'SELECT' && !Array.from(el.options).some(o => o.value === val)) {
+        if (!_LATE_SELECTS.includes(id)) continue;
+        const opt = document.createElement('option');
+        opt.value = val; opt.textContent = val;
+        el.appendChild(opt);
+      }
+      el.value = val;
+    }
+
+    // 2. Plain checkboxes (loot categories, filters...) — not the module on/off toggles
+    for (const [id, on] of Object.entries(st.checks || {})) {
+      if (_MODULE_TOGS.includes(id)) continue;
+      const el = ref(id);
+      if (!el || el.checked === !!on) continue;
+      el.checked = !!on;
+      el.dispatchEvent(new Event('change', { bubbles: true })); // keeps labels / flags in sync
+    }
+
+    // 3. Vehicle-theft disposal mode and the open tab
+    if (st.vtftMode) ref('vtft-disposal')?.querySelector('.seg-btn[data-mode="' + st.vtftMode + '"]')?.click();
+    if (st.tab && st.tab !== 'general') shadow.querySelector('.tab[data-tab="' + st.tab + '"]')?.click();
+
+    // 4. Slots needs its bet list loaded before it can start
+    const wasOn = _MODULE_TOGS.filter(id => st.checks?.[id] && ref(id));
+    if (wasOn.includes('slot-tog') && st.values?.['slot-amount']) await loadSlotAmounts();
+
+    // 5. Switch the saved modules back on, one at a time
+    if (wasOn.length) log('Restoring ' + wasOn.length + ' saved module(s): ' + wasOn.map(id => id.replace('-tog', '')).join(', '), 'info');
+    for (const id of wasOn) {
+      if (_dead) return;
+      await new Promise(r => setTimeout(r, 1200));
+      if (_dead) return;
+      const tog = ref(id);
+      if (tog.checked) continue;
+      tog.checked = true;
+      tog.dispatchEvent(new Event('change'));
+    }
+    _setReady = true;
+    saveSettings();
+  }
+
+  shadow.addEventListener('change', saveSettings);
+  shadow.addEventListener('input', saveSettings);
+  setIv(saveSettings, 3000); // also catches modules that switch themselves off after an error
+  window.addEventListener('pagehide', saveSettings);
+  restoreSettings().catch(e => { log('Restore settings failed: ' + e.message, 'err'); _setReady = true; });
+  // ────────────────────────────────────────────────────────────────────────────
 
   log('Ready — press ` to hide/show', 'good');
 };
