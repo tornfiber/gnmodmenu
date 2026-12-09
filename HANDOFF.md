@@ -24,6 +24,7 @@ Last updated for **v2.5.0** (2026-12-08).
 | 2.4.4 | Gambling bots (Slots, Roulette, Horses) are remembered but never auto-start. |
 | 2.4.5 | Geist font, timers persist across reload, no blind requests on restore. |
 | 2.5.0 | **Events no longer scraped from the DOM.** Mini events are read from the game's alerts API (`unread_alerts` in `state` → `GET alerts?page=1`), drug surges also from `GET drugs/prices` (`price_trend === 'surge'`). The fetch hook now also feeds the game's own replies (incl. its 15s `GET state`) into `ingestState`. Event cards use the server's `created_at`; dedupe/window fixes; safe-deposit card shows even when Safe Cracker is off. |
+| 2.5.1 | Font fix: Plus Jakarta Sans embedded in the script (FontFace API) instead of loading from Google Fonts, which the site CSP blocked. |
 
 ## How the script is built (key ideas)
 - **Everything lives inside `__gnBoot`.** Re-running the script tears down the previous instance (`window.__gnModTeardown`).
@@ -57,7 +58,7 @@ Last updated for **v2.5.0** (2026-12-08).
 
 ## Known gaps / unverified
 - v2.4.0–2.4.4 were syntax-checked but **not confirmed in a browser** after release. If the panel misbehaves, check the F12 Console first.
-- Google Fonts may be blocked by the site's CSP; the UI then falls back to Segoe UI / system font (harmless).
+- The UI font (Plus Jakarta Sans, variable) is embedded as base64 and registered with the `FontFace` API on `document.fonts` - no network request, so the site CSP cannot block it. `@font-face` inside the shadow root does not work, which is why it is registered on the document. Source files are in `_fonts/`.
 - `vehicle_abandoned` handling is a guess: any non-empty value is treated as "abandoned". Not yet seen set in the wild.
   Scratch testing is paused until more cards are available. (Auto-pausing Scratch on an abandoned car was offered and declined.)
 - Slots now sends a generated `socket_id`. If spins start being rejected, the server may want a real one.
