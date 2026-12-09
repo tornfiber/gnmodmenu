@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.3.2
+// @version      2.3.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -144,9 +144,19 @@ const __gnBoot = () => {
   // Global request queue — serialises all API calls so features don't pile up 429s.
   const MIN_GAP = 400;
   let _queue = Promise.resolve();
+  let _netDown = false;
   async function _doFetch(url, opts) {
+    let r;
+    for (;;) {
+      try { r = await fetch(url, { credentials: 'include', ...opts }); break; }
+      catch {
+        if (_dead) return _never();
+        if (!_netDown) { _netDown = true; log('Network down — retrying every 5s until it is back', 'warn'); }
+        await sleep(5000);
+      }
+    }
+    if (_netDown) { _netDown = false; log('Network back — resuming', 'good'); }
     try {
-      const r = await fetch(url, { credentials: 'include', ...opts });
       const txt = await r.text();
       let out;
       try { out = JSON.parse(txt); }
@@ -1719,20 +1729,19 @@ const __gnBoot = () => {
     setStat(bombStat, 'OFF');
   }
 
-  async function scratchClaimCard(c) {
+   async function scratchClaimCard(c) {
     if (!c?.id) { log('No card id to claim', 'warn'); return; }
+    const before = _cash;
     const cr = await POST(`scratch/${c.id}/claim`);
-    if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
-    else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
+    if (cr.type === 'error') { log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn'); return; }
+    const p = cr.payload ?? {};
+    let won = p.money ?? p.credits ?? p.prize?.money ?? p.reward?.money ?? p.amount ?? null;
+    if (won == null && before != null && _cash != null && _cash > before) won = _cash - before;
+    if (won) log(`Won $${Number(won).toLocaleString()}!`, 'good');
+    else log('Scratched (no win?) raw: ' + JSON.stringify(p).slice(0, 160), 'warn');
   }
 
-    async function scratchClaimCard(c) {
-    if (!c?.id) { log('No card id to claim', 'warn'); return; }
-    const cr = await POST(`scratch/${c.id}/claim`);
-    if (cr.type === 'error') log('ERR (claim): ' + (cr.context?.message ?? 'unknown'), 'warn');
-    else { const won = cr.payload?.money ?? cr.payload?.credits ?? null; log(won ? `Won $${Number(won).toLocaleString()}!` : 'Scratched (no win)', won ? 'good' : ''); }
-  }
-
+ 
   async function runScratch() {
     log('Scratch & Win started', 'info');
     while (!stop.scra) {
