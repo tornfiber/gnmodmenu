@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.5.3
+// @version      2.5.4
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -2278,6 +2278,16 @@ select option{background:#161616;color:var(--text)}
       }
 
       const takenIds   = selected.map(o => o.id);
+      if (!takenIds.length) {
+        const _cost = o => lootItemLabel(o) + " (-" + (o.chance_deduction ?? 0) + "%)";
+        const _pri = (search && cats.size > 0) ? sorted.filter(o => { const c = lootCatOf(o); return c && cats.has(c.id); }) : [];
+        log("Loot: nothing fits above the " + LOOT_CHANCE_FLOOR + "% chance floor. " + (_pri.length
+          ? "Priority items skipped: " + _pri.map(_cost).join(", ")
+          : "Options: " + sorted.slice(0, 6).map(_cost).join(", ")) + " - waiting 60s", "warn");
+        setStat(lootStat, "WAITING");
+        const cancel = startCountdown(lootTimer, 60000); await sleep(60000); cancel();
+        setStat(lootStat, "RUNNING"); continue;
+      }
       const takenNames = selected.map(lootItemLabel).join(', ') || 'none';
       const modeTag    = searchModeActive ? ' [search]' : '';
       log(`Looting${modeTag}: [${takenNames}] | chance: ${remainingChance}%`, 'info');
