@@ -28,6 +28,9 @@ Last updated for **v2.5.4** (2026-12-10).
 | 2.5.2 | Thin CSS pause icon; loot category checkboxes styled as switches; Slots retries "too many simultaneous requests"; non-event alert types no longer logged; legacy prison path stops bribe-spamming after "already left prison". |
 | 2.5.3 | Prison loop fix: removed the poller's early-wake probe (GET crimes succeeds while imprisoned, so it always reported "free" and woke every module at once); once the server says there are no bribes, bribing is skipped for 10 min. NOTE: __gnPrison() and state-driven prison release (prison_until) do not exist in this version. |
 | 2.5.4 | Auto-Loot no longer sends an empty `taken` list (server rejected it and the module switched itself off). When nothing fits above the chance floor it logs the skipped priority items with their chance cost and waits 60s. Open question: should priority items be allowed below the floor? |
+| 2.6.0 | Garage Tracker can write a picture grid (car photos, names, quantities) to the profile instead of text. Needs the separate `gn-image-bridge.user.js` helper (Tampermonkey) because the car image host has no CORS headers. |
+| 2.6.1 | Turning the Garage Tracker off removes the garage section (picture and text) from the profile. |
+| 2.6.2 | A module that switched itself off after an error is saved as still ON, so a reload turns it back on (you switching it off yourself stays off; gambling bots still never auto-start). Scratch & Win no longer sleeps blindly until midnight: it reads `state.available_scratch` from every reply and wakes as soon as the count rises (level-up cards etc.), and after a reload it checks straight away instead of sitting out the saved countdown. |
 
 ## How the script is built (key ideas)
 - **Everything lives inside `__gnBoot`.** Re-running the script tears down the previous instance (`window.__gnModTeardown`).

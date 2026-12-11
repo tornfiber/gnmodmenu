@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.1
+// @version      2.6.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -71,6 +71,7 @@ const __gnBoot = () => {
   // as alerts, so a rise here is our cue to read them. The notifs section installs _onUnreadAlerts once it exists.
   let _unreadAlerts = null, _onUnreadAlerts = null;
   let _cash = null, _cashAt = 0, _skew = 0, _timersLogged = false;
+  let _scratchAvail = null; // free + bonus Scratch & Win cards the account holds right now (state.available_scratch)
   function toMs(v) {           // tolerant: epoch seconds, epoch ms, or ISO string
     if (v == null) return null;
     if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
@@ -84,6 +85,8 @@ const __gnBoot = () => {
     if (!st || typeof st !== 'object') return;
     const money = st.character && Number(st.character.money);
     if (Number.isFinite(money)) { _cash = money; _cashAt = Date.now(); }
+    // Rides on every reply, like unread_alerts: lets Scratch & Win notice cards gained mid-day (level-ups etc.)
+    if (st.available_scratch != null && Number.isFinite(Number(st.available_scratch))) _scratchAvail = Number(st.available_scratch);
     if (st.unread_alerts != null && Number.isFinite(Number(st.unread_alerts))) {
       const n = Number(st.unread_alerts), prev = _unreadAlerts;
       _unreadAlerts = n;
@@ -1860,6 +1863,28 @@ select option{background:#161616;color:var(--text)}
   }
 
  
+  // Waits up to `ms`, but ends early as soon as the game reports MORE cards than when the wait began. Cards also
+  // arrive mid-day (level-ups, rewards), so sleeping blindly until midnight missed them. The count comes from
+  // state.available_scratch, which rides on every reply, so this costs no extra requests.
+  async function waitForScratchCards(ms) {
+    if (_pollNow) { try { _pollNow(); } catch (e) { /* ignore */ } await sleep(1500); } // fresh baseline
+    let base = _scratchAvail ?? 0;
+    const end = Date.now() + ms;
+    setStat(scraStat, 'WAITING');
+    const cancel = startCountdown(scraTimer, ms);
+    try {
+      while (!stop.scra && !_dead && Date.now() < end) {
+        await sleep(Math.min(5000, Math.max(250, end - Date.now())));
+        if (_scratchAvail == null) continue;
+        if (_scratchAvail < base) base = _scratchAvail;            // cards used elsewhere: lower the bar
+        else if (_scratchAvail > base) { log(`New Scratch & Win cards detected (${_scratchAvail} available)`, 'good'); return; }
+      }
+    } finally {
+      cancel();
+      if (!stop.scra && !_dead) setStat(scraStat, 'RUNNING');
+    }
+  }
+
   async function runScratch() {
     log('Scratch & Win started', 'info');
     while (!stop.scra) {
@@ -1900,10 +1925,8 @@ select option{background:#161616;color:var(--text)}
           // Fall through to midnight wait below
           const now = new Date(); const midnight = new Date(now); midnight.setHours(24, 0, 5, 0);
           const msUntilMidnight = midnight - now;
-          log(`Waiting for midnight refill (${Math.round(msUntilMidnight / 60000)}m)`, 'info');
-          setStat(scraStat, 'WAITING');
-          const cancel = startCountdown(scraTimer, msUntilMidnight); await sleep(msUntilMidnight); cancel();
-          if (!stop.scra) setStat(scraStat, 'RUNNING');
+          log(`Waiting for midnight refill (${Math.round(msUntilMidnight / 60000)}m) — or until new cards show up`, 'info');
+          await waitForScratchCards(msUntilMidnight);
           continue;
         }
         if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(scraStat, 'WAITING'); const cancel = startCountdown(scraTimer, 10000); await sleep(10000); cancel(); setStat(scraStat, 'RUNNING'); continue; }
@@ -1992,10 +2015,8 @@ select option{background:#161616;color:var(--text)}
         const now = new Date();
         const midnight = new Date(now); midnight.setHours(24, 0, 5, 0);
         const msUntilMidnight = midnight - now;
-        log(`All cards done — next refill in ${Math.round(msUntilMidnight / 60000)}m`, 'info');
-        setStat(scraStat, 'WAITING');
-        const cancel = startCountdown(scraTimer, msUntilMidnight); await sleep(msUntilMidnight); cancel();
-        if (!stop.scra) setStat(scraStat, 'RUNNING');
+        log(`All cards done — next refill in ${Math.round(msUntilMidnight / 60000)}m (or sooner if new cards show up)`, 'info');
+        await waitForScratchCards(msUntilMidnight);
       }
     }
     log('Scratch & Win stopped', 'info');
@@ -4593,6 +4614,9 @@ select option{background:#161616;color:var(--text)}
   // A module restored after a reload first sits out whatever wait it was in the middle of, so it doesn't fire early.
   async function _resumeGate(key, stat) {
     const end = _resumeWait[key]; delete _resumeWait[key];
+    // Scratch & Win's long wait is only "check again later" and now ends early when new cards show up, so after a
+    // reload it checks straight away instead of sitting out the old countdown to midnight.
+    if (key === 'scra') return;
     const left = end ? end - Date.now() : 0;
     if (left <= 1000 || left > 12 * 3600_000) return;
     log(key + ': resuming saved wait — ' + Math.ceil(left / 1000) + 's left (no request sent)', 'info');
@@ -4605,7 +4629,13 @@ select option{background:#161616;color:var(--text)}
 
   function _setCollect() {
     const checks = {}, values = {};
-    shadow.querySelectorAll('input[type=checkbox][id]').forEach(el => { checks[el.id] = el.checked; });
+    shadow.querySelectorAll('input[type=checkbox][id]').forEach(el => {
+      let on = el.checked;
+      // A module that switched itself off after an error still counts as ON, so a reload turns it back on.
+      // (One you switch off yourself ends up as OFF, not ERROR, so it stays off.)
+      if (!on && _MODULE_TOGS.includes(el.id) && ref(el.id.replace('-tog', '-stat'))?.textContent === 'ERROR') on = true;
+      checks[el.id] = on;
+    });
     shadow.querySelectorAll('input[type=text][id],input[type=number][id],select[id]').forEach(el => {
       if (el.id === 'gview-search') return;               // a search box, not a setting
       if (el.tagName === 'SELECT' && el.value === '') return; // dropdown still loading: keep what was saved
@@ -4692,7 +4722,7 @@ select option{background:#161616;color:var(--text)}
 
   shadow.addEventListener('change', saveSettings);
   shadow.addEventListener('input', saveSettings);
-  setIv(saveSettings, 3000); // also catches modules that switch themselves off after an error
+  setIv(saveSettings, 3000); // also catches modules that switch themselves off after an error (those are saved as still ON)
   window.addEventListener('pagehide', saveSettings);
   restoreSettings().catch(e => { log('Restore settings failed: ' + e.message, 'err'); _setReady = true; });
   // ────────────────────────────────────────────────────────────────────────────
