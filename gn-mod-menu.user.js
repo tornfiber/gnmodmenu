@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.5.4
+// @version      2.6.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -784,6 +784,12 @@ select option{background:#161616;color:var(--text)}
             </div>
           </div>
           <div class="feat-desc">updates profile with garage car counts when cars are gained or lost</div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
+            <label class="toggle"><input type="checkbox" id="gtrk-img" checked><span class="slider"></span></label>
+            <span style="font-size:10px;color:#4a607a">picture grid on profile (needs GN Image Bridge)</span>
+            <button class="miss-refresh-btn" id="gtrk-prev" style="margin-left:auto">Preview</button>
+          </div>
+          <img id="gtrk-prev-img" alt="garage preview" title="click to open full size" style="display:none;width:100%;margin-top:6px;border-radius:6px;cursor:zoom-in;background:#060b14" />
         </div>
       </div>
 
@@ -977,6 +983,7 @@ select option{background:#161616;color:var(--text)}
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
   const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
+  const gtrkImg = ref('gtrk-img'), gtrkPrev = ref('gtrk-prev'), gtrkPrevImg = ref('gtrk-prev-img');
 
   // ── Garage Viewer ──────────────────────────────────────────────────────────
   let _gviewVehicles = [];
@@ -2970,6 +2977,266 @@ select option{background:#161616;color:var(--text)}
     setStat(vtftStat, 'OFF');
   }
 
+  // Per-vehicle prices for heist cars (keyed by lowercased substring match)
+  const HEIST_PRICES = [
+    { key: 'mercedes sprinter', label: '$500k' },
+    { key: 'nissan nv',         label: '$450k' },
+    { key: 'savanna gmc',       label: '$425k' },
+    { key: VT_VIPER,            label: '$100k' },
+  ];
+
+  function heistPrice(nameLower) {
+    return (HEIST_PRICES.find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
+  }
+
+  function isHeist(nameLower) {
+    return HEIST_PRICES.some(h => nameLower.includes(h.key));
+  }
+
+  function formatMilliPrice(apiValue) {
+    const total = apiValue * 40;
+    if (total >= 1_000_000) {
+      const m = total / 1_000_000;
+      return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+    }
+    return `$${Math.round(total / 1000)}k`;
+  }
+
+  // ── Garage picture grid ─────────────────────────────────────────────────────
+  // Draws the garage as ONE picture (car photo + name + quantity per card, like the game's own garage cards) on a
+  // canvas, uploads it the same way the profile editor's "Add image" button does (POST images), and the tracker then
+  // puts it in the profile as [imgupload]reference[/imgupload].
+  // The car photos live on vehicle-images.gangsternation.net, which sends no CORS headers, so they are read through the
+  // separate "GN Image Bridge" userscript (window.__gnFetchImage). Without it no photos can be drawn and the tracker
+  // keeps writing the text list instead.
+  const GT_GRID = {
+    COLS: 3,         // cards per row
+    CARD_W: 250,     // card width in px (before SCALE)
+    CARD_H: 70,      // card height in px
+    IMG_W: 96,       // width of the car photo inside the card (smaller = more room for the name)
+    GAP: 4,          // space between cards
+    PAD: 6,          // margin round the whole picture
+    SCALE: 2,        // pixel density: 2 keeps text sharp when the profile shows the picture smaller
+    MAX_CARDS: 60,   // safety cap on how many different cars are drawn
+    HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
+  };
+
+  // Same grouping as the text block: Millis (value >= $1M), then Heist vehicles, everything else is Vinny.
+  function garageSections(vehicles) {
+    const buckets = { heist: new Map(), vinny: new Map(), millis: new Map() };
+    for (const v of vehicles) {
+      const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
+      const nl    = name.toLowerCase();
+      const value = v.value ?? v.price ?? 0;
+      const kind  = value >= 1_000_000 ? 'millis' : isHeist(nl) ? 'heist' : 'vinny';
+      const m = buckets[kind];
+      let e = m.get(name);
+      if (!e) {
+        e = { name, count: 0, imageUrl: v.image_url || null,
+              price: kind === 'millis' ? formatMilliPrice(value) : kind === 'heist' ? heistPrice(nl) : null };
+        m.set(name, e);
+      }
+      e.count++;
+      if (!e.imageUrl && v.image_url) e.imageUrl = v.image_url;
+    }
+    const sorted = m => [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      { title: 'Heist Vehicles', note: '',              cars: sorted(buckets.heist)  },
+      { title: 'Vinny',          note: 'Vinny: $500k',  cars: sorted(buckets.vinny)  },
+      { title: 'Millis',         note: '',              cars: sorted(buckets.millis) },
+    ].filter(s => s.cars.length);
+  }
+
+  const _gtImgCache = new Map();   // url -> decoded <img>. Failures are not cached, so a retry can succeed.
+  async function gtLoadImage(url, errs) {
+    if (!url) return null;
+    if (_gtImgCache.has(url)) return _gtImgCache.get(url);
+    if (typeof window.__gnFetchImage !== 'function') { errs.add('GN Image Bridge is not installed'); return null; }
+    try {
+      const dataUrl = await window.__gnFetchImage(url);
+      const img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej('could not decode picture');
+        i.src = dataUrl;
+      });
+      _gtImgCache.set(url, img);
+      return img;
+    } catch (e) { errs.add(String((e && e.message) || e)); return null; }
+  }
+
+  // Break a name into at most maxLines lines that fit maxW; the last line gets an ellipsis if text was cut.
+  function gtWrap(ctx, text, maxW, maxLines) {
+    const lines = []; let cur = '';
+    for (const w of text.split(/\s+/).filter(Boolean)) {
+      const t = cur ? cur + ' ' + w : w;
+      if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    const cut = lines.length > maxLines;
+    if (cut) lines.length = maxLines;
+    const fit = (s, force) => {
+      if (!force && ctx.measureText(s).width <= maxW) return s;
+      while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+      return s.trimEnd() + '…';
+    };
+    return lines.map((l, i) => fit(l, cut && i === lines.length - 1));
+  }
+
+  async function renderGarageImage(vehicles) {
+    const G = GT_GRID, S = G.SCALE;
+    let budget = G.MAX_CARDS;
+    const secs = garageSections(vehicles)
+      .map(s => { const cars = s.cars.slice(0, Math.max(0, budget)); budget -= cars.length; return { ...s, cars }; })
+      .filter(s => s.cars.length);
+    if (!secs.length) return null;
+
+    // Car photos first, a few at a time; the font so canvas text matches the panel.
+    const errs = new Set();
+    const urls = [...new Set(secs.flatMap(s => s.cars.map(c => c.imageUrl)).filter(Boolean))];
+    for (let i = 0; i < urls.length; i += 5) await Promise.all(urls.slice(i, i + 5).map(u => gtLoadImage(u, errs)));
+    try {
+      await Promise.all([document.fonts.load("700 13px 'Plus Jakarta Sans'"), document.fonts.load("500 11px 'Plus Jakarta Sans'")]);
+    } catch { /* falls back to the system font */ }
+    const FONT = "'Plus Jakarta Sans', Inter, 'Segoe UI', system-ui, sans-serif";
+
+    // Layout
+    const HEAD_H = G.HEADERS ? 28 : 0, SEC_GAP = 10;
+    const fullW = G.COLS * G.CARD_W + (G.COLS - 1) * G.GAP;
+    const W = G.PAD * 2 + fullW;
+    let H = G.PAD * 2;
+    secs.forEach((s, i) => {
+      const rows = Math.ceil(s.cars.length / G.COLS);
+      H += HEAD_H + rows * G.CARD_H + (rows - 1) * G.GAP + (i < secs.length - 1 ? SEC_GAP : 0);
+    });
+
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(W * S); cv.height = Math.round(H * S);
+    const ctx = cv.getContext('2d');
+    ctx.scale(S, S);
+    ctx.textBaseline = 'middle';
+    const path = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+
+    let y = G.PAD, cards = 0, loaded = 0;
+    for (const sec of secs) {
+      if (G.HEADERS) {
+        const t2 = sec.note ? '  (' + sec.note + ')' : '';
+        ctx.textAlign = 'left';
+        ctx.font = `700 15px ${FONT}`; const w1 = ctx.measureText(sec.title).width;
+        ctx.font = `500 12px ${FONT}`; const w2 = t2 ? ctx.measureText(t2).width : 0;
+        const hx = (W - (w1 + w2)) / 2;
+        ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#eef3fb'; ctx.fillText(sec.title, hx, y + HEAD_H / 2 - 1);
+        if (t2) { ctx.font = `500 12px ${FONT}`; ctx.fillStyle = '#8fa0b8'; ctx.fillText(t2, hx + w1, y + HEAD_H / 2); }
+        y += HEAD_H;
+      }
+      for (let r = 0; r * G.COLS < sec.cars.length; r++) {
+        const row  = sec.cars.slice(r * G.COLS, (r + 1) * G.COLS);
+        const rowW = row.length * G.CARD_W + (row.length - 1) * G.GAP;
+        let x = G.PAD + (fullW - rowW) / 2;                 // a short last row is centred
+        for (const car of row) {
+          // card
+          path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#0f1829'; ctx.fill();
+          // photo, cropped to fill its box
+          const img = car.imageUrl ? _gtImgCache.get(car.imageUrl) : null;
+          ctx.save();
+          path(x, y, G.IMG_W, G.CARD_H, [9, 0, 0, 9]); ctx.clip();
+          if (img) {
+            const k = Math.max(G.IMG_W / img.width, G.CARD_H / img.height);
+            const dw = img.width * k, dh = img.height * k;
+            ctx.drawImage(img, x + (G.IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
+            loaded++;
+          } else {
+            ctx.fillStyle = '#16233b'; ctx.fillRect(x, y, G.IMG_W, G.CARD_H);
+            ctx.fillStyle = '#5d7394'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
+            ctx.fillText('?', x + G.IMG_W / 2, y + G.CARD_H / 2);
+          }
+          ctx.restore();
+          // quantity on the right, name (and price) in the middle
+          const pad = 10, label = 'x' + car.count;
+          ctx.textAlign = 'right'; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#a9b6c9';
+          const lw = ctx.measureText(label).width;
+          ctx.fillText(label, x + G.CARD_W - pad, y + G.CARD_H / 2);
+          const tx = x + G.IMG_W + pad, maxW = G.CARD_W - G.IMG_W - pad * 2 - lw - 6;
+          ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`;
+          const lines = gtWrap(ctx, car.name, maxW, car.price ? 2 : 3);
+          const LH = 16, SUB = car.price ? 15 : 0;
+          let ty = y + (G.CARD_H - (lines.length * LH + SUB)) / 2 + LH / 2;
+          ctx.fillStyle = '#eef3fb';
+          for (const ln of lines) { ctx.fillText(ln, tx, ty); ty += LH; }
+          if (car.price) {
+            ctx.font = `500 11px ${FONT}`; ctx.fillStyle = '#8fa0b8';
+            ctx.fillText(car.price + ' each', tx, ty - LH / 2 + SUB / 2);
+          }
+          x += G.CARD_W + G.GAP; cards++;
+        }
+        y += G.CARD_H + G.GAP;
+      }
+      y += SEC_GAP - G.GAP;
+    }
+
+    let blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (blob && blob.size > 3_500_000) {          // very large garage: fall back to a solid-background JPEG
+      const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height;
+      const x2 = c2.getContext('2d'); x2.fillStyle = '#0b1220'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(cv, 0, 0);
+      blob = (await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9))) || blob;
+    }
+    if (!blob) throw new Error('the browser could not encode the picture');
+    return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs] };
+  }
+
+  // Same call the profile editor's "Add image" makes. Goes through the request queue like every other API call.
+  async function uploadGarageImage(blob) {
+    const fd = new FormData();
+    fd.append('image', blob, blob.type === 'image/jpeg' ? 'garage.jpg' : 'garage.png');
+    const res = await apiRequest(`${API}/images`, { method: 'POST', headers: hdrs(), body: fd });
+    if (res.type === 'error') return { error: res.context?.message ?? 'upload failed' };
+    const ref = res.payload?.reference;
+    if (typeof ref !== 'string' || !/^[a-z0-9.-]+$/i.test(ref)) return { error: 'the upload gave no usable reference' };
+    return { ref };
+  }
+
+  // The profile block for picture mode, or null if anything fails (the caller then writes the text list).
+  async function buildGarageImageBlock(vehicles, header) {
+    let out;
+    try { out = await renderGarageImage(vehicles); }
+    catch (e) { log('Garage picture: could not draw the grid — ' + ((e && e.message) || e), 'warn'); return null; }
+    if (!out) return null;
+    if (!out.loaded) {
+      log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') — writing the text list instead' +
+          (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
+      return null;
+    }
+    log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB` +
+        (out.loaded < out.cards ? ` — ${out.cards - out.loaded} without a photo` : '') + ' — uploading…', 'info');
+    const up = await uploadGarageImage(out.blob);
+    if (up.error) { log('Garage picture: upload failed (' + up.error + ') — writing the text list instead', 'warn'); return null; }
+    return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
+  }
+
+  // Preview button: draws the grid from the current garage and shows it in the panel (nothing is uploaded).
+  let _gtPrevUrl = null;
+  gtrkPrev.addEventListener('click', async () => {
+    const label = gtrkPrev.textContent;
+    gtrkPrev.disabled = true; gtrkPrev.textContent = 'drawing…';
+    try {
+      const res = await GET('garage');
+      if (res.type === 'error') { log('Garage preview: ' + (res.context?.message ?? 'could not load the garage'), 'warn'); return; }
+      const out = await renderGarageImage(res.payload?.vehicles ?? res.payload ?? []);
+      if (!out) { log('Garage preview: no cars in the garage', 'warn'); return; }
+      if (_gtPrevUrl) URL.revokeObjectURL(_gtPrevUrl);
+      _gtPrevUrl = URL.createObjectURL(out.blob);
+      gtrkPrevImg.src = _gtPrevUrl; gtrkPrevImg.style.display = 'block';
+      log(`Garage preview: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB` +
+          (out.loaded < out.cards ? ` — ${out.cards - out.loaded} without a photo (${out.errors[0] || 'no picture url'})` : ''), out.loaded ? 'good' : 'warn');
+      if (!out.loaded && typeof window.__gnFetchImage !== 'function') log('Install the GN Image Bridge userscript (gn-image-bridge.user.js) to get car photos', 'warn');
+    } catch (e) {
+      log('Garage preview failed: ' + ((e && e.message) || e), 'err');
+    } finally {
+      gtrkPrev.disabled = false; gtrkPrev.textContent = label;
+    }
+  });
+  gtrkPrevImg.addEventListener('click', () => { if (gtrkPrevImg.src) window.open(gtrkPrevImg.src, '_blank'); });
+
   // ── Garage Tracker ──────────────────────────────────────────────────────────
   // Polls GET garage every 30 s. On any change updates a BBCode block at the END
   // of the profile with three sub-sections (each omitted when empty):
@@ -2985,31 +3252,7 @@ select option{background:#161616;color:var(--text)}
     const POLL_MS     = 30_000;
     const BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
 
-    // Per-vehicle prices for heist cars (keyed by lowercased substring match)
-    const HEIST_PRICES = [
-      { key: 'mercedes sprinter', label: '$500k' },
-      { key: 'nissan nv',         label: '$450k' },
-      { key: 'savanna gmc',       label: '$425k' },
-      { key: VT_VIPER,            label: '$100k' },
-    ];
-
-    function heistPrice(nameLower) {
-      return (HEIST_PRICES.find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
-    }
-
-    function isHeist(nameLower) {
-      return HEIST_PRICES.some(h => nameLower.includes(h.key));
-    }
-
-    function formatMilliPrice(apiValue) {
-      const total = apiValue * 40;
-      if (total >= 1_000_000) {
-        const m = total / 1_000_000;
-        return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
-      }
-      return `$${Math.round(total / 1000)}k`;
-    }
-
+    let lastImgMode = null;   // picture grid vs text list: switching forces a refresh
     let lastGarageSnap = null; // { [name]: count } — for change detection only
 
     function buildCountMap(vehicles) {
@@ -3115,6 +3358,7 @@ select option{background:#161616;color:var(--text)}
       }
       const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
       const countMap = buildCountMap(vehicles);
+      if (gtrkImg.checked !== lastImgMode) { lastImgMode = gtrkImg.checked; lastGarageSnap = null; }
 
       // Keep Garage Viewer in sync with every Tracker poll
       _gviewVehicles = vehicles.map(v => ({
@@ -3155,7 +3399,8 @@ select option{background:#161616;color:var(--text)}
       }
       const profile         = profRes.payload?.profile ?? profRes.payload ?? {};
       const existingContent = profile.content ?? '';
-      const newContent      = spliceGarageBlock(existingContent, buildGarageBlock(vehicles));
+      const imgBlock        = gtrkImg.checked ? await buildGarageImageBlock(vehicles, BLOCK_START) : null;   // null = use the text list
+      const newContent      = spliceGarageBlock(existingContent, imgBlock ?? buildGarageBlock(vehicles));
 
       // 5. Patch — only the content field is touched
       const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
