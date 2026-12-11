@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GN Image Bridge
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      1.0.0
-// @description  Helper for GN Mod Menu: lets the Garage Tracker read car pictures from the game's image host so it can draw a picture grid for your profile.
+// @version      1.1.0
+// @description  Helper for GN Mod Menu: lets the Garage Tracker read car pictures from the game's image host so it can draw a picture grid for your profile. Also lets GN Mod Menu refresh the game's green "ready" icons instantly.
 // @match        https://www.gangsternation.net/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
@@ -51,5 +51,28 @@
     });
   });
 
-  unsafeWindow.__gnImageBridge = '1.0.0';  // lets GN Mod Menu tell the helper is installed
+  // ── Instant green icons ────────────────────────────────────────────────────
+  // This has to run before the game does (hence document-start). The game refreshes its own state every 15 s with
+  // setInterval(...). We keep a reference to that callback as window.__gnStatePoll so GN Mod Menu can run it on demand
+  // (and answer it locally) right after the script learns a new cooldown, instead of waiting for the next tick.
+  // Nothing is sent anywhere, and the callback is only ever called by GN Mod Menu inside the page.
+  try {
+    const origSet = unsafeWindow.setInterval, origClear = unsafeWindow.clearInterval;
+    let pollId = null;
+    unsafeWindow.setInterval = function (fn, ms, ...args) {
+      const id = origSet.call(this, fn, ms, ...args);
+      try {
+        if (ms === 15000 && typeof fn === 'function' && /\.get\(["'`]state["'`]/.test(Function.prototype.toString.call(fn))) {
+          unsafeWindow.__gnStatePoll = fn; pollId = id;
+        }
+      } catch (e) { /* never get in the page's way */ }
+      return id;
+    };
+    unsafeWindow.clearInterval = function (id) {
+      if (id != null && id === pollId) { pollId = null; try { delete unsafeWindow.__gnStatePoll; } catch (e) { /* ignore */ } }
+      return origClear.call(this, id);
+    };
+  } catch (e) { /* the icons then simply catch up on the game's own 15 s poll */ }
+
+  unsafeWindow.__gnImageBridge = '1.1.0';  // lets GN Mod Menu tell the helper is installed
 })();

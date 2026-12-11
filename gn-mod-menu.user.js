@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.7.0
+// @version      2.7.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -71,6 +71,7 @@ const __gnBoot = () => {
   // replies carried (raw, as the server sent them) and add them to the next reply the game reads (see topUpGameTimers).
   const _timersRaw = {};          // name -> { timestamp, reset_cost, resets_max, resets_remaining }
   const _timersDirty = new Set(); // names learned from OUR requests that the game has not seen yet
+  let _instantFlag = false, _pokeT = null, _pokeWarned = false;   // instant green-icon refresh (see scheduleIconRefresh)
   let _ownDepth = 0;              // > 0 while one of our own requests is being started (tells the fetch hook whose it is)
   const _timers = {};          // name -> expiry (epoch ms)
   // state.unread_alerts — the game's own alert counter. Mini events (drug surge, bullet restock, safe deposit) arrive
@@ -107,6 +108,7 @@ const __gnBoot = () => {
           if (own) _timersDirty.add(name); else _timersDirty.delete(name);   // the game's own replies reach the game, ours do not
         }
       }
+      if (own && _timersDirty.size) scheduleIconRefresh();
       if (!_timersLogged && Object.keys(_timers).length) {
         _timersLogged = true;
         const sample = Object.entries(st.timers).slice(0, 2).map(([k, v]) => `${k}=${JSON.stringify(v && v.timestamp)}`).join(' ');
@@ -4040,6 +4042,27 @@ select option{background:#161616;color:var(--text)}
     return true;
   }
 
+  // Instant refresh of the game's green "ready" icons. The game only reads timers from replies to ITS requests, and its own
+  // state poll runs every 15 s. The GN Image Bridge (it runs before the page does) keeps hold of that poll as
+  // window.__gnStatePoll, so right after one of our requests teaches us a new timer we run the poll once and answer it
+  // ourselves, on the spot, with a reply that carries just those timers (no network request): the game then repaints its
+  // icons immediately. Without the bridge (1.1.0+) nothing changes: the icons catch up on the game's next 15 s poll.
+  function scheduleIconRefresh() {
+    if (_dead || _pokeT || !_timersDirty.size) return;
+    if (ref('icon-sync')?.checked === false) return;                        // switched off in the panel
+    if (typeof window.__gnStatePoll !== 'function') {
+      if (!_pokeWarned) { _pokeWarned = true; log('[icons] update the GN Image Bridge to 1.1.0 for instant green-icon refresh (until then: the game\'s next 15 s poll)', 'info'); }
+      return;
+    }
+    _pokeT = setTimeout(() => {                                             // short delay: one reply often teaches several timers
+      _pokeT = null;
+      if (_dead || !_timersDirty.size) return;
+      _instantFlag = true;
+      try { Promise.resolve(window.__gnStatePoll()).catch(() => {}); } catch (e) { _instantFlag = false; }
+      setTimeout(() => { _instantFlag = false; }, 2000);                    // the game never asked: drop the flag
+    }, 120);
+  }
+
   // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
   let _gnHoVehicleId = null;
   const _gnHoPrevFetch = window.fetch;
@@ -4052,6 +4075,14 @@ select option{background:#161616;color:var(--text)}
       _gnHoVehicleId = m[1];
     }
     const _mine = _ownDepth > 0;   // true when this call came from our own _ownFetch
+    // The poll we triggered ourselves (scheduleIconRefresh): answer it locally with the timers our requests learned.
+    if (_instantFlag && !_mine && !_dead && /\/api\/state(?:[?#]|$)/.test(url) && (!init?.method || String(init.method).toUpperCase() === 'GET')) {
+      _instantFlag = false;
+      const j = { type: 'success', payload: {}, state: {} };
+      if (topUpGameTimers(j)) {
+        return Promise.resolve(new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+    }
     const req = _gnHoOrigFetch(input, init, ...rest);
     if (_dead || !/\/api\//.test(url)) return req;
     const _ingest = (j, own) => {
