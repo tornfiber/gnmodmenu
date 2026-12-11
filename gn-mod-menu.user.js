@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.5
+// @version      2.6.6
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -304,12 +304,12 @@ const __gnBoot = () => {
     }
     log('In prison — trying bribe...', 'warn');
     const res = await rawPost('prison/bribe');
-    if (res.type !== 'error' && res.payload?.success) {
+    if (res.type !== 'error') {
       log('Bribe used — back in action!', 'good');
       setStat(stat, 'RUNNING');
       return;
     }
-    const why = res.context?.message ?? res.payload?.message ?? 'no bribes available';
+    const why = res.context?.message ?? res.payload?.message ?? ('unexpected reply: ' + JSON.stringify(res).slice(0, 140));
     if (/already left prison/i.test(why)) {
       _prisonFreeUntil = Date.now() + 10_000;
       log('Prison error, but the server says you already left prison - carrying on', 'info');
@@ -324,7 +324,13 @@ const __gnBoot = () => {
     addWake('prison', _prisTok.wake);
     const cancel = startCountdown(timer, 60_000);
     try {
-      await sleepOrWake(60_000, _prisTok);
+      // End the hold as soon as the server says we are free (manual bribe, sentence over...),
+      // and never sit out longer than the real release time.
+      const _holdMs = (ps.known && ps.left > 0) ? Math.min(ps.left + 1500, 10 * 60_000) : 60_000;
+      const _watch = setInterval(async () => {
+        try { const s2 = await prisonStatus(); if (s2.known && !s2.inPrison) fireWake('prison'); } catch (e) { /* ignore */ }
+      }, 5000);
+      try { await sleepOrWake(_holdMs, _prisTok); } finally { clearInterval(_watch); }
     } finally {
       cancel();
       _inPrisonHold = false;     // unfreeze queue before waking secondary waiters
