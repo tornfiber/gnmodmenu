@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.2
+// @version      2.6.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -66,6 +66,12 @@ const __gnBoot = () => {
   // Every API response carries a top-level `state` ({ character, timers }) — the game's own
   // client reads cash and cooldown expiries from it. We do the same, so we never have to fire a
   // request just to make the server tell us the balance or how long a cooldown has left.
+  // The game draws its green "ready" icons from its own timer store, which it fills ONLY from replies to ITS requests.
+  // Ours bypass it, so after the script acts the icon would stay green until you click. We remember the timers our own
+  // replies carried (raw, as the server sent them) and add them to the next reply the game reads (see topUpGameTimers).
+  const _timersRaw = {};          // name -> { timestamp, reset_cost, resets_max, resets_remaining }
+  const _timersDirty = new Set(); // names learned from OUR requests that the game has not seen yet
+  let _ownDepth = 0;              // > 0 while one of our own requests is being started (tells the fetch hook whose it is)
   const _timers = {};          // name -> expiry (epoch ms)
   // state.unread_alerts — the game's own alert counter. Mini events (drug surge, bullet restock, safe deposit) arrive
   // as alerts, so a rise here is our cue to read them. The notifs section installs _onUnreadAlerts once it exists.
@@ -80,7 +86,7 @@ const __gnBoot = () => {
     return Number.isNaN(t) ? null : t;
   }
   function noteServerDate(h) { const t = h ? Date.parse(h) : NaN; if (!Number.isNaN(t)) _skew = t - Date.now(); }
-  function ingestState(res) {
+  function ingestState(res, own = false) {
     const st = res && res.state;
     if (!st || typeof st !== 'object') return;
     const money = st.character && Number(st.character.money);
@@ -96,6 +102,10 @@ const __gnBoot = () => {
       for (const [name, t] of Object.entries(st.timers)) {
         const ms = toMs(t && t.timestamp);
         if (ms !== null) _timers[name] = ms;
+        if (t && typeof t === 'object' && t.timestamp != null) {
+          _timersRaw[name] = t;
+          if (own) _timersDirty.add(name); else _timersDirty.delete(name);   // the game's own replies reach the game, ours do not
+        }
       }
       if (!_timersLogged && Object.keys(_timers).length) {
         _timersLogged = true;
@@ -156,10 +166,15 @@ const __gnBoot = () => {
   const MIN_GAP = 400;
   let _queue = Promise.resolve();
   let _netDown = false;
+  function _ownFetch(url, opts) {              // marks the call as ours so the fetch hook can tell it from the game's
+    _ownDepth++;
+    try { return fetch(url, { credentials: 'include', ...opts }); }
+    finally { _ownDepth--; }
+  }
   async function _doFetch(url, opts) {
     let r;
     for (;;) {
-      try { r = await fetch(url, { credentials: 'include', ...opts }); break; }
+      try { r = await _ownFetch(url, opts); break; }
       catch {
         if (_dead) return _never();
         if (!_netDown) { _netDown = true; log('Network down — retrying every 5s until it is back', 'warn'); }
@@ -174,7 +189,7 @@ const __gnBoot = () => {
       catch { out = { type: 'error', context: { code: 'bad_response', message: `HTTP ${r.status} (non-JSON response)` } }; }
       if (r.status === 429) await sleep(5000); // server asked us to slow down
       noteServerDate(r.headers && r.headers.get ? r.headers.get('date') : null);
-      ingestState(out);
+      ingestState(out, true);
       return out;
     } catch {
       return { type: 'error', context: { code: 'network', message: 'network error' } };
@@ -546,6 +561,15 @@ select option{background:#161616;color:var(--text)}
 
       <!-- ── GENERAL TAB ── -->
       <div class="tab-content active" id="tab-general">
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Icon sync</span>
+            <div class="feat-right">
+              <label class="toggle"><input type="checkbox" id="icon-sync" checked><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">keeps the game's green "ready" icons in step with what the script has already done</div>
+        </div>
         <div class="feature">
           <div class="feat-row">
             <span class="feat-name">Auto-Deposit</span>
@@ -3923,6 +3947,22 @@ select option{background:#161616;color:var(--text)}
     btn.disabled = false; btn.textContent = '💰 Deposit Now';
   });
 
+  // Adds timers our own requests learned (and the game has not seen yet) to a reply the game is about to read, so its
+  // icons go back to a countdown without you clicking. Timers the reply already carries are the server's newest word
+  // and are left alone. Returns true when the reply was changed.
+  function topUpGameTimers(j) {
+    if (!_timersDirty.size || !j || typeof j !== 'object') return false;
+    if (ref('icon-sync')?.checked === false) { _timersDirty.clear(); return false; }   // switched off in the panel
+    const have = (j.state && j.state.timers && typeof j.state.timers === 'object') ? j.state.timers : {};
+    const add = {};
+    for (const name of _timersDirty) if (!(name in have) && _timersRaw[name]) add[name] = _timersRaw[name];
+    _timersDirty.clear();
+    if (!Object.keys(add).length) return false;
+    if (!j.state || typeof j.state !== 'object') j.state = {};
+    j.state.timers = { ...have, ...add };
+    return true;
+  }
+
   // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
   let _gnHoVehicleId = null;
   const _gnHoPrevFetch = window.fetch;
@@ -3934,19 +3974,35 @@ select option{background:#161616;color:var(--text)}
     if (m && (!init?.method || init.method.toUpperCase() === 'GET')) {
       _gnHoVehicleId = m[1];
     }
+    const _mine = _ownDepth > 0;   // true when this call came from our own _ownFetch
     const req = _gnHoOrigFetch(input, init, ...rest);
-    // Read the `state` block of the game's own replies too (its GET state runs every 15 s), so cash, cooldowns and
-    // the unread-alert counter stay current without us sending anything. GET state carries it as `payload`.
-    if (!_dead && /\/api\//.test(url)) {
+    if (_dead || !/\/api\//.test(url)) return req;
+    const _ingest = (j, own) => {
+      if (!j || typeof j !== 'object') return;
+      ingestState(/\/api\/state(?:[?#]|$)/.test(url) && j.payload ? { state: j.payload } : j, own);
+    };
+    if (_mine) {
+      // Our own request: just learn from the reply (its `state` block: cash, cooldowns, unread alerts, card count).
       req.then(r => {
         if (!r || !r.ok) return;
-        r.clone().json().then(j => {
-          if (!j || typeof j !== 'object') return;
-          ingestState(/\/api\/state(?:[?#]|$)/.test(url) && j.payload ? { state: j.payload } : j);
-        }).catch(() => {});
+        r.clone().json().then(j => _ingest(j, true)).catch(() => {});
       }).catch(() => {});
+      return req;
     }
-    return req;
+    // The game's own request (its GET state runs every 15 s): learn from the reply too, and top its timers up with
+    // what our requests learned, so the game's green "ready" icons match what the script has already done.
+    return req.then(async r => {
+      if (!r || !r.ok) return r;
+      try {
+        const j = await r.clone().json();
+        _ingest(j, false);
+        if (topUpGameTimers(j)) {
+          return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText,
+            headers: { 'Content-Type': r.headers.get('content-type') || 'application/json' } });
+        }
+      } catch (e) { /* not JSON, or anything unexpected: the game gets its original reply */ }
+      return r;
+    });
   };
   _restoreFetch = () => { if (window.fetch === _gnHoPatchedFetch) window.fetch = _gnHoPrevFetch; };
 
