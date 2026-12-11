@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.7
+// @version      2.6.8
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -4708,7 +4708,10 @@ select option{background:#161616;color:var(--text)}
     // reload it checks straight away instead of sitting out the old countdown to midnight.
     if (key === 'scra') return;
     const left = end ? end - Date.now() : 0;
-    if (left <= 1000 || left > 12 * 3600_000) return;
+    // A saved wait longer than the module could ever legitimately need is a leftover from a bug: ignore it.
+    // (Bullets only ever waits for the next hourly restock, so anything over ~1h is bogus.)
+    const _RESUME_CAP = key === 'bull' ? 3_700_000 : 12 * 3600_000;
+    if (left <= 1000 || left > _RESUME_CAP) return;
     log(key + ': resuming saved wait — ' + Math.ceil(left / 1000) + 's left (no request sent)', 'info');
     setStat(stat, 'WAITING');
     const timerEl = ref(key + '-timer');
