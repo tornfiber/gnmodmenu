@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.7.2
+// @version      2.7.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -244,7 +244,7 @@ const __gnBoot = () => {
   };
   let _lastPrisonMsg = '';
   const isPrisonError = (msg = '') => { const hit = /prison/i.test(msg); if (hit) _lastPrisonMsg = msg; return hit; };
-  const isMoneyError      = (msg = '') => /insufficient|not enough|(don.t|do not|doesn.t|does not) have enough|no funds|balance/i.test(msg);
+  const isMoneyError      = (msg = '') => /insufficient|not enough|(don.t|do not|doesn.t|does not) have enough|no funds|balance|you need \$[\d,.]+[^.]*currently have/i.test(msg);
   const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
 
   // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
