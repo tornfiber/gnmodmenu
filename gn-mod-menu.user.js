@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.4
+// @version      2.6.5
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -240,7 +240,8 @@ const __gnBoot = () => {
     if (isAccountBuffer(msg)) setTimeout(() => showAccountBuffer(ms), 0);
     return ms;
   };
-  const isPrisonError = (msg = '') => /prison/i.test(msg);
+  let _lastPrisonMsg = '';
+  const isPrisonError = (msg = '') => { const hit = /prison/i.test(msg); if (hit) _lastPrisonMsg = msg; return hit; };
   const isMoneyError      = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
   const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
 
@@ -249,6 +250,18 @@ const __gnBoot = () => {
   // the shared request queue so no other module fires API calls while we serve
   // the sentence.  A secondary module that hits a prison error while the hold is
   // active skips the bribe attempt and just waits for the wake signal instead.
+  // The game's own source of truth for "am I in prison" is state.character.prison_until (a UTC timestamp; empty when free).
+  // Error text alone is not reliable: any message containing the word "prison" used to freeze every module.
+  async function prisonStatus() {
+    const r = await rawGet('state');
+    const ch = r && r.type !== 'error' && ((r.payload && r.payload.character) || (r.state && r.state.character));
+    if (!ch) return { known: false };
+    const until = ch.prison_until ? toMs(ch.prison_until) : null;
+    const left = until ? until - (Date.now() + _skew) : 0;
+    return { known: true, inPrison: left > 0, until, left };
+  }
+  let _prisonFalseUntil = 0;
+  let _prisonCheck = null;   // one status check shared by modules that trip at the same moment
   let _prisonFreeUntil = 0;
   let _noBribesUntil = 0;
   async function waitOutPrison(stat, timer) {
@@ -265,6 +278,17 @@ const __gnBoot = () => {
       setStat(stat, 'RUNNING');
       return;
     }
+    // Ask the server before freezing everything. Only a future prison_until means we are really jailed.
+    if (Date.now() < _prisonFalseUntil) { await sleep(5000); return; }
+    const ps = await (_prisonCheck || (_prisonCheck = prisonStatus().finally(() => { _prisonCheck = null; })));
+    const _why = String(_lastPrisonMsg || '').slice(0, 140);
+    if (ps.known && !ps.inPrison) {
+      _prisonFalseUntil = Date.now() + 20_000;
+      log(`[prison] not in prison (prison_until: ${ps.until ? new Date(ps.until).toLocaleTimeString('en-GB', { hour12: false }) : 'none'}) - ignoring: "${_why}"`, 'warn');
+      setStat(stat, 'RUNNING');
+      return;
+    }
+    if (ps.known) log(`[prison] confirmed - ${Math.ceil(ps.left / 1000)}s left (triggered by: "${_why}")`, 'warn');
     // We are the primary handler — attempt a bribe via rawPost so the hold
     // does not block its own escape hatch.
     if (Date.now() < _noBribesUntil) {
