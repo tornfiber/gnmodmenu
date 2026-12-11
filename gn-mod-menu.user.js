@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.8
+// @version      2.7.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -847,6 +847,29 @@ select option{background:#161616;color:var(--text)}
             <button class="miss-refresh-btn" id="gtrk-prev" style="margin-left:auto">Preview</button>
           </div>
           <img id="gtrk-prev-img" alt="garage preview" title="click to open full size" style="display:none;width:100%;margin-top:6px;border-radius:6px;cursor:zoom-in;background:#060b14" />
+          <div style="margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a;display:flex;flex-direction:column;gap:4px">
+            <span style="font-size:10px;color:#4a607a">prices shown on the profile (per section)</span>
+            <div style="display:flex;flex-wrap:wrap;gap:5px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Sprinter
+                <input type="text" id="gtrk-price-sprinter" value="$500k" style="width:52px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Nissan NV
+                <input type="text" id="gtrk-price-nissannv" value="$450k" style="width:52px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Savanna GMC
+                <input type="text" id="gtrk-price-savanna" value="$425k" style="width:52px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Viper
+                <input type="text" id="gtrk-price-viper" value="$100k" style="width:52px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Vinny
+                <input type="text" id="gtrk-price-vinny" value="$500k" style="width:52px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">Millis &#215;
+                <input type="number" id="gtrk-millis-mult" value="40" min="1" step="1" style="width:40px;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -3055,24 +3078,43 @@ select option{background:#161616;color:var(--text)}
     setStat(vtftStat, 'OFF');
   }
 
-  // Per-vehicle prices for heist cars (keyed by lowercased substring match)
-  const HEIST_PRICES = [
-    { key: 'mercedes sprinter', label: '$500k' },
-    { key: 'nissan nv',         label: '$450k' },
-    { key: 'savanna gmc',       label: '$425k' },
-    { key: VT_VIPER,            label: '$100k' },
+  // Per-vehicle prices for heist cars (keyed by lowercased substring match). The labels are editable in the
+  // Garage Tracker card (ids below); the strings here are only the fallback defaults shown there.
+  const HEIST_PRICE_KEYS = [
+    { key: 'mercedes sprinter', id: 'gtrk-price-sprinter', fallback: '$500k' },
+    { key: 'nissan nv',         id: 'gtrk-price-nissannv', fallback: '$450k' },
+    { key: 'savanna gmc',       id: 'gtrk-price-savanna',  fallback: '$425k' },
+    { key: VT_VIPER,            id: 'gtrk-price-viper',    fallback: '$100k' },
   ];
 
+  // Reads a price field from the Garage Tracker card, falling back to the default if it's empty/missing.
+  function gtrkPriceText(id, fallback) {
+    return ref(id)?.value?.trim() || fallback;
+  }
+
+  function heistPrices() {
+    return HEIST_PRICE_KEYS.map(h => ({ key: h.key, label: gtrkPriceText(h.id, h.fallback) }));
+  }
+
   function heistPrice(nameLower) {
-    return (HEIST_PRICES.find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
+    return (heistPrices().find(h => nameLower.includes(h.key)) ?? {}).label ?? null;
   }
 
   function isHeist(nameLower) {
-    return HEIST_PRICES.some(h => nameLower.includes(h.key));
+    return HEIST_PRICE_KEYS.some(h => nameLower.includes(h.key));
+  }
+
+  function vinnyPriceLabel() {
+    return gtrkPriceText('gtrk-price-vinny', '$500k');
+  }
+
+  function millisMultiplier() {
+    const n = Number(ref('gtrk-millis-mult')?.value);
+    return Number.isFinite(n) && n > 0 ? n : 40;
   }
 
   function formatMilliPrice(apiValue) {
-    const total = apiValue * 40;
+    const total = apiValue * millisMultiplier();
     if (total >= 1_000_000) {
       const m = total / 1_000_000;
       return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
@@ -3121,7 +3163,7 @@ select option{background:#161616;color:var(--text)}
     const sorted = m => [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
     return [
       { title: 'Heist Vehicles', note: '',              cars: sorted(buckets.heist)  },
-      { title: 'Vinny',          note: 'Vinny: $500k',  cars: sorted(buckets.vinny)  },
+      { title: 'Vinny',          note: `Vinny: ${vinnyPriceLabel()}`,  cars: sorted(buckets.vinny)  },
       { title: 'Millis',         note: '',              cars: sorted(buckets.millis) },
     ].filter(s => s.cars.length);
   }
@@ -3344,11 +3386,12 @@ select option{background:#161616;color:var(--text)}
   // of the profile with three sub-sections (each omitted when empty):
   //
   //   Heist Vehicles — vans + Dodge Viper SRT, each with its own listed price
-  //     Mercedes Sprinter $475k | Nissan NV $450k | Savanna GMC $425k | Viper $100k
-  //   Vinny — everything else (not a van / Viper / Milli); always shown when non-empty
-  //     all go for $400k, labelled as a group rather than per-car
-  //   Millis — vehicles with API value ≥ $1 000 000; shown only when present
-  //     price displayed as 40× the API value
+  //   Vinny — everything else (not a van / Viper / Milli); always shown when non-empty,
+  //     labelled as a group rather than per-car
+  //   Millis — vehicles with API value ≥ $1,000,000; shown only when present
+  //
+  // All of the above prices (and the Millis multiplier) are editable in the Garage Tracker
+  // card itself (see HEIST_PRICE_KEYS / vinnyPriceLabel / millisMultiplier) rather than hardcoded here.
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
@@ -3415,7 +3458,7 @@ select option{background:#161616;color:var(--text)}
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, cnt]) => `[center][b]${name}[/b] — x${cnt}[/center]`)
           .join('\n');
-        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: $500k)[/color][/center]\n${lines}`);
+        sections.push(`[center][b][size=15]Vinny[/size][/b] [color=#aaaaaa](Vinny: ${vinnyPriceLabel()})[/color][/center]\n${lines}`);
       }
 
       // Millis — 40× API value, shown only when present
