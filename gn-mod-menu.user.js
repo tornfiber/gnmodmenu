@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.7.1
+// @version      2.7.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -244,7 +244,7 @@ const __gnBoot = () => {
   };
   let _lastPrisonMsg = '';
   const isPrisonError = (msg = '') => { const hit = /prison/i.test(msg); if (hit) _lastPrisonMsg = msg; return hit; };
-  const isMoneyError      = (msg = '') => /insufficient|not enough|don.t have enough|no funds|balance/i.test(msg);
+  const isMoneyError      = (msg = '') => /insufficient|not enough|(don.t|do not|doesn.t|does not) have enough|no funds|balance/i.test(msg);
   const isRetryableError  = (msg = '') => /too many simultaneous|already been snipped|try again later/i.test(msg);
 
   // Shared prison handler: tries a bribe first; falls back to 60 s wait if none left.
@@ -1462,6 +1462,68 @@ select option{background:#161616;color:var(--text)}
   async function runHorses() {
     log('Horse Auto-Bet started', 'info');
     const checked = new Set();
+
+    // Winnings: remember every race we bet on. When one is complete and our horse finished 1st, bank the cash.
+    // Kept in localStorage so races bet on before a reload are still settled the next time Horses runs.
+    const _PEND_KEY = 'gn-hors-pending';
+    let pending = {};
+    try { pending = JSON.parse(localStorage.getItem(_PEND_KEY) || '{}') || {}; } catch (e) { pending = {}; }
+    const savePending = () => { try { localStorage.setItem(_PEND_KEY, JSON.stringify(pending)); } catch (e) { /* storage unavailable */ } };
+    function horsNoteBet(raceId, horse, amount) {
+      const p = pending[raceId] ?? (pending[raceId] = { at: Date.now(), bets: [] });
+      if (!p.bets.some(b => b.number === horse.number)) p.bets.push({ number: horse.number, name: horse.name, odds: horse.odds_decimal, amount });
+      savePending();
+    }
+    let depositDue = false;
+    async function horsBank() {
+      for (let attempt = 0; attempt < 3 && !stop.hors && !_dead; attempt++) {
+        const r = await doDeposit();
+        if (r === 'ok') { depositDue = false; return; }
+        // Empty wallet right after a win: the payout may land a moment after the race is marked complete, so look once more.
+        if (r === 'empty') { if (attempt === 0) { await sleep(8000); continue; } depositDue = false; return; }
+        if (r === 'prison') { await waitOutPrison(horsStat, horsTimer); continue; }
+        if (r && r.cooldown) { await sleep(r.cooldown); continue; }
+        await sleep(3000);
+      }
+    }
+    async function horsSettle() {
+      for (const id of Object.keys(pending)) {
+        if (stop.hors || _dead) return;
+        const info = pending[id];
+        if (Date.now() - info.at > 6 * 3600 * 1000) { delete pending[id]; savePending(); continue; }
+        const d = await GET(`horseracing/${id}`);
+        if (d.type === 'error') {
+          if (isPrisonError(d.context?.message ?? '')) await waitOutPrison(horsStat, horsTimer);
+          continue;   // try again at the next check
+        }
+        const race = d.payload?.race;
+        if (!race || race.state !== 'complete') continue;
+        const winner = (race.horses ?? []).find(h => h.position === 1);
+        const won = winner ? info.bets.find(b => b.number === winner.number) : null;
+        delete pending[id]; savePending();
+        if (won) {
+          log(`Race #${id}: ${winner.name} won! (our $${Number(won.amount).toLocaleString()} bet) — banking the winnings`, 'good');
+          depositDue = true;
+        } else {
+          log(`Race #${id}: ${winner?.name ?? 'unknown'} won — our bets lost`, 'info');
+        }
+      }
+      if (depositDue && !stop.hors && !_dead) await horsBank();
+    }
+    // Sleeps like before, but looks at finished races every ~30s so winnings are banked promptly.
+    async function horsWait(ms) {
+      const end = Date.now() + ms;
+      setStat(horsStat, 'WAITING');
+      const cancel = startCountdown(horsTimer, ms);
+      try {
+        while (!stop.hors && !_dead && Date.now() < end) {
+          await sleep(Math.min(30000, Math.max(500, end - Date.now())));
+          if (Object.keys(pending).length || depositDue) await horsSettle();
+        }
+      } finally { cancel(); }
+      if (!stop.hors && !_dead) setStat(horsStat, 'RUNNING');
+    }
+    await horsSettle();   // races we bet on before a reload
     while (!stop.hors) {
       const list = await GET('horseracing');
       if (list.type === 'error') {
@@ -1472,10 +1534,8 @@ select option{background:#161616;color:var(--text)}
       const targets = (list.payload?.races?.items ?? []).filter(r => r.state === 'scheduled' && r.horse_count === 3 && !checked.has(r.id));
       if (!targets.length) {
         log('No new 3-horse races — retry in 10m');
-        setStat(horsStat, 'WAITING');
-        const cancel = startCountdown(horsTimer, 600000);
-        await sleep(600000); cancel();
-        setStat(horsStat, 'RUNNING'); continue;
+        await horsWait(600000);
+        continue;
       }
       for (const race of targets) {
         if (stop.hors) break;
@@ -1490,12 +1550,12 @@ select option{background:#161616;color:var(--text)}
         log(`  $${maxBet.toLocaleString()} on: ${picks.map(h => `${h.name}(${h.odds_decimal}x)`).join(', ')}`);
         for (const horse of picks) {
           if (stop.hors) break;
-          if (curBets[horse.number]) { log(`  Already bet on ${horse.name}`, 'warn'); continue; }
+          if (curBets[horse.number]) { log(`  Already bet on ${horse.name}`, 'warn'); horsNoteBet(race.id, horse, curBets[horse.number]?.amount ?? maxBet); continue; }
           const wRes = await POST('bank/withdraw', { amount: maxBet });
           if (wRes.type === 'error') { log(`  ERR (withdraw): ${wRes.context?.message ?? 'failed'}`, 'err'); continue; }
           log(`  Withdrew $${maxBet.toLocaleString()} for ${horse.name}`);
           const res = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
-          if (res.success) { log(`  OK: ${horse.name}`, 'good'); }
+          if (res.success) { log(`  OK: ${horse.name}`, 'good'); horsNoteBet(race.id, horse, maxBet); }
           else {
             const msg = res.error?.message ?? res.context?.message ?? '?';
             const wait = parseWait(msg);
@@ -1507,12 +1567,13 @@ select option{background:#161616;color:var(--text)}
               setStat(horsStat, 'RUNNING');
               const r2 = await POST(`horseracing/${race.id}/bet`, { asset: 'money', amount: maxBet, horse_number: horse.number });
               log(r2.success ? `  OK: ${horse.name}` : `  ERR: ${r2.error?.message ?? r2.context?.message}`, r2.success ? 'good' : 'err');
+              if (r2.success) horsNoteBet(race.id, horse, maxBet);
             } else { log(`  ERR: ${msg}`, 'err'); }
           }
           await sleep(600);
         }
       }
-      if (!stop.hors) await sleep(600000);
+      if (!stop.hors) await horsWait(600000);
     }
     log('Horse Auto-Bet stopped', 'info');
     setStat(horsStat, 'OFF');
@@ -3824,7 +3885,7 @@ select option{background:#161616;color:var(--text)}
     const socketId = Math.floor(Math.random() * 999999) + '.' + Math.floor(Math.random() * 999999);
 
     const session = genSlotSession();
-    let sessionProfit = 0, spins = 0;
+    let sessionProfit = 0, spins = 0, moneyFixes = 0;
 
     while (!stop.slot) {
       const amountEl  = ref('slot-amount');
@@ -3853,6 +3914,26 @@ select option{background:#161616;color:var(--text)}
           setStat(slotStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(slotStat, slotTimer); continue; }
+        if (isMoneyError(msg)) {
+          // Not enough cash on hand: take some out of the bank (about 20 spins' worth, or one bet if the bank is short), then spin again.
+          if (++moneyFixes > 5) { log('Slots: still out of cash after several withdrawals — stopping', 'err'); slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break; }
+          let take = amount * 20;
+          let w = await POST('bank/withdraw', { amount: take });
+          if (w.type === 'error' && isMoneyError(w.context?.message ?? '')) { take = amount; w = await POST('bank/withdraw', { amount: take }); }
+          if (w.type !== 'error') { log(`Slots: out of cash — withdrew $${take.toLocaleString()} from the bank`, 'info'); continue; }
+          const wMsg = w.context?.message ?? '';
+          if (isPrisonError(wMsg)) { await waitOutPrison(slotStat, slotTimer); continue; }
+          const wWait = parseWait(wMsg);
+          if (wWait !== null) {
+            const ms = Math.max(wWait, 2000);
+            setStat(slotStat, 'WAITING');
+            const cancel = startCountdown(slotTimer, ms); await sleep(ms); cancel();
+            setStat(slotStat, 'RUNNING'); continue;
+          }
+          if (isMoneyError(wMsg)) { log(`Slots: not enough cash or bank money for a $${amount.toLocaleString()} bet — stopping`, 'err'); slotTog.checked = false; setStat(slotStat, 'OFF'); setSlotInfo(''); break; }
+          log('Slots ERR (withdraw): ' + (wMsg || 'failed'), 'err');
+          slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
+        }
         if (isRetryableError(msg)) {
           log('Slots: ' + msg + ' - retrying in 10s', 'warn');
           setStat(slotStat, 'WAITING');
@@ -3863,6 +3944,7 @@ select option{background:#161616;color:var(--text)}
         slotTog.checked = false; setStat(slotStat, 'ERROR'); setSlotInfo(''); break;
       }
 
+      moneyFixes = 0;
       const payout = res.payload?.payout ?? 0;
       const profit = payout - amount;
       sessionProfit += profit;
@@ -4771,7 +4853,7 @@ select option{background:#161616;color:var(--text)}
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
     'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync'].map(k => k + '-tog');
   const _LATE_SELECTS = ['slot-amount', 'rob-tier']; // options arrive after load, so a saved value needs a temporary option
-  const _NO_AUTOSTART = ['slot-tog', 'roul-tog', 'hors-tog']; // gambling bots: settings are remembered, but they never start by themselves
+  const _NO_AUTOSTART = ['roul-tog', 'hors-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume)
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
   const _resumeWait = {};  // module key -> epoch ms its on-screen wait was due to end before the reload
