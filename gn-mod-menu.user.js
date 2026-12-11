@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.0
+// @version      2.6.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -783,7 +783,7 @@ select option{background:#161616;color:var(--text)}
               <label class="toggle"><input type="checkbox" id="gtrk-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">updates profile with garage car counts when cars are gained or lost</div>
+          <div class="feat-desc">updates profile with garage car counts when cars are gained or lost; turning it off removes the section</div>
           <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
             <label class="toggle"><input type="checkbox" id="gtrk-img" checked><span class="slider"></span></label>
             <span style="font-size:10px;color:#4a607a">picture grid on profile (needs GN Image Bridge)</span>
@@ -3237,6 +3237,29 @@ select option{background:#161616;color:var(--text)}
   });
   gtrkPrevImg.addEventListener('click', () => { if (gtrkPrevImg.src) window.open(gtrkPrevImg.src, '_blank'); });
 
+  // ── Removing the garage section ─────────────────────────────────────────────
+  // Switching the Garage Tracker off takes the whole garage section (picture and text) off the profile again.
+  // The section always runs from this heading to the end of the profile (see spliceGarageBlock), so everything
+  // from here on is ours; whatever the user wrote above it is kept.
+  const GARAGE_BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
+  async function removeGarageBlock() {
+    const profRes = await GET('profile');
+    if (profRes.type === 'error') {
+      log('Garage Tracker: could not remove the garage section — ' + (profRes.context?.message ?? 'failed to load profile'), 'warn');
+      return;
+    }
+    const profile  = profRes.payload?.profile ?? profRes.payload ?? {};
+    const existing = profile.content ?? '';
+    const s = existing.indexOf(GARAGE_BLOCK_START);
+    if (s === -1) return;                                   // nothing of ours on the profile
+    const patchRes = await PATCH('profile', { profile: { ...profile, content: existing.slice(0, s).trimEnd() } });
+    if (patchRes.type === 'error') log('Garage Tracker: could not remove the garage section — ' + (patchRes.context?.message ?? 'failed'), 'warn');
+    else log('Garage section removed from profile ✓', 'good');
+  }
+  gtrkTog.addEventListener('change', () => {
+    if (!gtrkTog.checked) removeGarageBlock().catch(e => log('Garage Tracker: could not remove the garage section — ' + ((e && e.message) || e), 'warn'));
+  });
+
   // ── Garage Tracker ──────────────────────────────────────────────────────────
   // Polls GET garage every 30 s. On any change updates a BBCode block at the END
   // of the profile with three sub-sections (each omitted when empty):
@@ -3250,7 +3273,7 @@ select option{background:#161616;color:var(--text)}
   async function runGarageTracker() {
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
-    const BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
+    const BLOCK_START = GARAGE_BLOCK_START;
 
     let lastImgMode = null;   // picture grid vs text list: switching forces a refresh
     let lastGarageSnap = null; // { [name]: count } — for change detection only
@@ -3401,6 +3424,7 @@ select option{background:#161616;color:var(--text)}
       const existingContent = profile.content ?? '';
       const imgBlock        = gtrkImg.checked ? await buildGarageImageBlock(vehicles, BLOCK_START) : null;   // null = use the text list
       const newContent      = spliceGarageBlock(existingContent, imgBlock ?? buildGarageBlock(vehicles));
+      if (stop.gtrk) break;                        // switched off while this update was being prepared
 
       // 5. Patch — only the content field is touched
       const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
