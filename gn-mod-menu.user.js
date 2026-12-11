@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.3
+// @version      2.6.4
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3064,6 +3064,7 @@ select option{background:#161616;color:var(--text)}
     SCALE: 2,        // pixel density: 2 keeps text sharp when the profile shows the picture smaller
     MAX_CARDS: 60,   // safety cap on how many different cars are drawn
     HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
+    FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
 
   // Same grouping as the text block: Millis (value >= $1M), then Heist vehicles, everything else is Vinny.
@@ -3136,14 +3137,14 @@ select option{background:#161616;color:var(--text)}
       .filter(s => s.cars.length);
     if (!secs.length) return null;
 
-    // Car photos first, a few at a time; the font so canvas text matches the panel.
+    // Car photos first, a few at a time; make sure the card font is ready.
     const errs = new Set();
     const urls = [...new Set(secs.flatMap(s => s.cars.map(c => c.imageUrl)).filter(Boolean))];
     for (let i = 0; i < urls.length; i += 5) await Promise.all(urls.slice(i, i + 5).map(u => gtLoadImage(u, errs)));
+    const FONT = G.FONT;
     try {
-      await Promise.all([document.fonts.load("700 13px 'Plus Jakarta Sans'"), document.fonts.load("500 11px 'Plus Jakarta Sans'")]);
-    } catch { /* falls back to the system font */ }
-    const FONT = "'Plus Jakarta Sans', Inter, 'Segoe UI', system-ui, sans-serif";
+      await Promise.all([document.fonts.load('700 13px ' + FONT), document.fonts.load('500 11px ' + FONT)]);
+    } catch { /* falls back to the next font in the list */ }
 
     // Layout
     const HEAD_H = G.HEADERS ? 28 : 0, SEC_GAP = 10;
@@ -3170,8 +3171,8 @@ select option{background:#161616;color:var(--text)}
         ctx.font = `700 15px ${FONT}`; const w1 = ctx.measureText(sec.title).width;
         ctx.font = `500 12px ${FONT}`; const w2 = t2 ? ctx.measureText(t2).width : 0;
         const hx = (W - (w1 + w2)) / 2;
-        ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#eef3fb'; ctx.fillText(sec.title, hx, y + HEAD_H / 2 - 1);
-        if (t2) { ctx.font = `500 12px ${FONT}`; ctx.fillStyle = '#8fa0b8'; ctx.fillText(t2, hx + w1, y + HEAD_H / 2); }
+        ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#f4f4f4'; ctx.fillText(sec.title, hx, y + HEAD_H / 2 - 1);
+        if (t2) { ctx.font = `500 12px ${FONT}`; ctx.fillStyle = '#b0b0b0'; ctx.fillText(t2, hx + w1, y + HEAD_H / 2); }
         y += HEAD_H;
       }
       for (let r = 0; r * G.COLS < sec.cars.length; r++) {
@@ -3180,7 +3181,7 @@ select option{background:#161616;color:var(--text)}
         let x = G.PAD + (fullW - rowW) / 2;                 // a short last row is centred
         for (const car of row) {
           // card
-          path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#0f1829'; ctx.fill();
+          path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#3a3a3a'; ctx.fill();
           // photo, cropped to fill its box
           const img = car.imageUrl ? _gtImgCache.get(car.imageUrl) : null;
           ctx.save();
@@ -3191,14 +3192,14 @@ select option{background:#161616;color:var(--text)}
             ctx.drawImage(img, x + (G.IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
             loaded++;
           } else {
-            ctx.fillStyle = '#16233b'; ctx.fillRect(x, y, G.IMG_W, G.CARD_H);
-            ctx.fillStyle = '#5d7394'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
+            ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x, y, G.IMG_W, G.CARD_H);
+            ctx.fillStyle = '#a0a0a0'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
             ctx.fillText('?', x + G.IMG_W / 2, y + G.CARD_H / 2);
           }
           ctx.restore();
           // quantity on the right, name (and price) in the middle
           const pad = 10, label = 'x' + car.count;
-          ctx.textAlign = 'right'; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#a9b6c9';
+          ctx.textAlign = 'right'; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#d0d0d0';
           const lw = ctx.measureText(label).width;
           ctx.fillText(label, x + G.CARD_W - pad, y + G.CARD_H / 2);
           const tx = x + G.IMG_W + pad, maxW = G.CARD_W - G.IMG_W - pad * 2 - lw - 6;
@@ -3206,10 +3207,10 @@ select option{background:#161616;color:var(--text)}
           const lines = gtWrap(ctx, car.name, maxW, car.price ? 2 : 3);
           const LH = 16, SUB = car.price ? 15 : 0;
           let ty = y + (G.CARD_H - (lines.length * LH + SUB)) / 2 + LH / 2;
-          ctx.fillStyle = '#eef3fb';
+          ctx.fillStyle = '#f4f4f4';
           for (const ln of lines) { ctx.fillText(ln, tx, ty); ty += LH; }
           if (car.price) {
-            ctx.font = `500 11px ${FONT}`; ctx.fillStyle = '#8fa0b8';
+            ctx.font = `500 11px ${FONT}`; ctx.fillStyle = '#b0b0b0';
             ctx.fillText(car.price + ' each', tx, ty - LH / 2 + SUB / 2);
           }
           x += G.CARD_W + G.GAP; cards++;
@@ -3222,7 +3223,7 @@ select option{background:#161616;color:var(--text)}
     let blob = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (blob && blob.size > 3_500_000) {          // very large garage: fall back to a solid-background JPEG
       const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height;
-      const x2 = c2.getContext('2d'); x2.fillStyle = '#0b1220'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(cv, 0, 0);
+      const x2 = c2.getContext('2d'); x2.fillStyle = '#1e1e1e'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(cv, 0, 0);
       blob = (await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9))) || blob;
     }
     if (!blob) throw new Error('the browser could not encode the picture');
