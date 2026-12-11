@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.6.6
+// @version      2.6.7
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -1569,6 +1569,7 @@ select option{background:#161616;color:var(--text)}
       }
       let remaining = stock;
       let moneyRetries = 0;
+      let _cashReady = 0; // cash already withdrawn for the pending batch
       const MONEY_RETRY_MAX = 2;
       const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
       while (remaining > 0 && !stop.bull) {
@@ -1578,7 +1579,7 @@ select option{background:#161616;color:var(--text)}
         const buyQty   = Math.min(batchMax, remaining);
         const totalCost = buyQty * price;
         log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
-        const wRes = await POST('bank/withdraw', { amount: totalCost });
+        const wRes = _cashReady >= totalCost ? { type: 'ok' } : await POST('bank/withdraw', { amount: totalCost });
         if (wRes.type === 'error') {
           const wMsg = wRes.context?.message ?? 'withdrawal failed';
           if (isPrisonError(wMsg)) { remaining = 0; await waitOutPrison(bullStat, bullTimer); break; }
@@ -1596,17 +1597,18 @@ select option{background:#161616;color:var(--text)}
           log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
         moneyRetries = 0; // successful withdraw resets the counter
-        log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
+        if (_cashReady < totalCost) log(`Withdrew $${totalCost.toLocaleString()}`, 'good');
+        _cashReady = totalCost;
         const bRes = await POST('bullets', { amount: buyQty });
         if (bRes.type === 'error' || bRes.success === false) {
           const msg = bRes.context?.message ?? bRes.error?.message ?? 'purchase failed';
           const wait = parseWait(msg);
           if (wait !== null) {
-            const ms = Math.max(wait * 1000, 2000);
+            const ms = Math.max(wait, 2000);
             setStat(bullStat, 'WAITING');
             log(`Cooldown ${Math.ceil(ms / 1000)}s`, 'warn');
             const cancel = startCountdown(bullTimer, ms); await sleep(ms); cancel();
-            setStat(bullStat, 'RUNNING'); break;
+            setStat(bullStat, 'RUNNING'); continue; // retry the purchase after the cooldown
           }
           if (bRes.context?.code === 'bullets_purchase_stock' || bRes.error?.code === 'bullets_purchase_stock') {
             log('Stock ran out mid-purchase — waiting for restock', 'warn'); remaining = 0; break;
@@ -1627,6 +1629,7 @@ select option{background:#161616;color:var(--text)}
         }
         moneyRetries = 0;
         remaining = bRes.payload?.stock ?? 0;
+        _cashReady = 0;
         // If a bulk-perk charge was consumed, reflect that locally so the next
         // iteration knows whether another 300-batch is still allowed.
         if (bRes.payload?.bulk_used) bulksLeft = Math.max(0, bulksLeft - 1);
