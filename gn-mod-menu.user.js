@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.10.2
+// @version      2.11.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -943,6 +943,24 @@ select option{background:#161616;color:var(--text)}
 
       <!-- ── CASINO TAB ── -->
       <div class="tab-content" id="tab-casino">
+        <div class="feature" id="adv-card">
+          <div class="feat-row">
+            <span class="feat-name">Casino Advisor</span>
+            <span class="feat-desc" style="margin:0">advice only</span>
+          </div>
+          <div class="feat-desc">Play in the game as usual - the best move for the cards on screen shows here. It sends no requests.</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+            <div>
+              <div style="font-size:10px;color:#4a607a;letter-spacing:.06em">BLACKJACK (hit / stand / double)</div>
+              <div id="adv-bj" style="font-size:12px;color:#cdd9e5;font-family:var(--mono);white-space:pre-line;min-height:16px;margin-top:2px">waiting for a hand...</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:#4a607a;letter-spacing:.06em">VIDEO POKER (9/6 Jacks or Better)</div>
+              <div id="adv-vp" style="font-size:12px;color:#cdd9e5;font-family:var(--mono);white-space:pre-line;min-height:16px;margin-top:2px">waiting for a deal...</div>
+            </div>
+            <label style="font-size:10px;color:#8899aa;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="adv-mark" checked> outline the cards to hold on the page</label>
+          </div>
+        </div>
         <div class="feature">
           <div class="feat-row">
             <span class="feat-name">🎰 Slots Bot</span>
@@ -1313,6 +1331,7 @@ select option{background:#161616;color:var(--text)}
     try { if (_restoreFetch) _restoreFetch(); } catch (e) { /* ignore */ }
     if (_acctBufCleanup) { try { _acctBufCleanup(); } catch (e) { /* ignore */ } }
     if (_chatVehCleanup) { try { _chatVehCleanup(); } catch (e) { /* ignore */ } }
+    try { advTeardown(); } catch (e) { /* ignore */ }
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
@@ -4601,6 +4620,196 @@ select option{background:#161616;color:var(--text)}
     }, 120);
   }
 
+  // -- Casino advisor ----------------------------------------------------------------------------------------------------
+  // Advice only: it reads the replies to hands YOU play in the game's own UI (no requests of its own) and shows the
+  // best move for the cards on screen.  Blackjack = basic strategy for hit/stand/double (this game has no split or
+  // insurance) using only the dealer's FIRST card.  Video poker = the exact best hold for 9/6 Jacks or Better, found
+  // by enumerating every possible draw (done in small slices so the page never freezes).
+  const ADV_SUIT = { clubs: 0, diamonds: 1, hearts: 2, spades: 3, c: 0, d: 1, h: 2, s: 3 };
+  function advParseCard(c) {   // 'hearts_12' | 'h12' | { id, name }  ->  { r: 1..13 (1 = ace), s: 0..3 }  or null
+    const id = typeof c === 'string' ? c : (c && c.id);
+    let m = typeof id === 'string' && id.match(/^(clubs|diamonds|hearts|spades|[cdhs])_?(\d{1,2})$/i);
+    if (m && +m[2] >= 1 && +m[2] <= 13) return { r: +m[2], s: ADV_SUIT[m[1].toLowerCase()] };
+    const nm = c && typeof c === 'object' ? c.name : '';
+    m = typeof nm === 'string' && nm.match(/^(ace|king|queen|jack|\d{1,2})\s+of\s+(clubs|diamonds|hearts|spades)$/i);
+    if (m) {
+      const w = m[1].toLowerCase();
+      const r = w === 'ace' ? 1 : w === 'jack' ? 11 : w === 'queen' ? 12 : w === 'king' ? 13 : +w;
+      if (r >= 1 && r <= 13) return { r, s: ADV_SUIT[m[2].toLowerCase()] };
+    }
+    return null;
+  }
+  const advLabel = c => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.r] || String(c.r)) + 'cdhs'[c.s];
+
+  // Blackjack ---------------------------------------------------------------------------------------------
+  function advBjTotal(cards) {
+    let t = 0, aces = 0;
+    for (const c of cards) { if (c.r === 1) { aces++; t += 11; } else t += Math.min(c.r, 10); }
+    while (t > 21 && aces > 0) { t -= 10; aces--; }
+    return { total: t, soft: aces > 0 };
+  }
+  function advBjMove(player, dealerUp, canDouble) {
+    const { total, soft } = advBjTotal(player);
+    const up = dealerUp.r === 1 ? 11 : Math.min(dealerUp.r, 10);
+    if (total > 21) return { move: 'bust', total, soft };
+    if (total === 21) return { move: 'stand', total, soft };
+    let mv;
+    if (soft) {
+      if (total >= 19) mv = 'stand';
+      else if (total === 18) mv = (up >= 3 && up <= 6) ? 'double' : (up === 2 || up === 7 || up === 8) ? 'stand' : 'hit';
+      else if (total === 17) mv = (up >= 3 && up <= 6) ? 'double' : 'hit';
+      else if (total >= 15) mv = (up >= 4 && up <= 6) ? 'double' : 'hit';
+      else mv = (up >= 5 && up <= 6) ? 'double' : 'hit';
+    } else if (total >= 17) mv = 'stand';
+    else if (total >= 13) mv = up <= 6 ? 'stand' : 'hit';
+    else if (total === 12) mv = (up >= 4 && up <= 6) ? 'stand' : 'hit';
+    else if (total === 11) mv = up <= 10 ? 'double' : 'hit';
+    else if (total === 10) mv = up <= 9 ? 'double' : 'hit';
+    else if (total === 9) mv = (up >= 3 && up <= 6) ? 'double' : 'hit';
+    else mv = 'hit';
+    if (mv === 'double' && !canDouble) mv = (soft && total === 18) ? 'stand' : 'hit';
+    return { move: mv, total, soft };
+  }
+
+  // Video poker (9/6 Jacks or Better, 1 coin: 250 / 50 / 25 / 9 / 6 / 4 / 3 / 2 / 1) ------------------------
+  const ADV_PAY = [0, 1, 2, 3, 4, 6, 9, 25, 50, 250];   // by category: 0 none, 1 jacks+, 2 two pair, 3 trips, 4 straight, 5 flush, 6 full house, 7 quads, 8 straight flush, 9 royal
+  const ADV_NAME = ['nothing', 'jacks or better', 'two pair', 'three of a kind', 'straight', 'flush', 'full house', 'four of a kind', 'straight flush', 'royal flush'];
+  const _advCnt = new Int8Array(13);
+  function advVpCat(a, b, c, d, e, sa, sb, sc, sd, se) {   // ranks 0..12 (0 = deuce, 12 = ace)
+    _advCnt[a]++; _advCnt[b]++; _advCnt[c]++; _advCnt[d]++; _advCnt[e]++;
+    let pairs = 0, trips = 0, quads = 0, hi = 0;
+    for (let i = 0; i < 5; i++) {
+      const x = i === 0 ? a : i === 1 ? b : i === 2 ? c : i === 3 ? d : e;
+      const n = _advCnt[x];
+      if (n) { _advCnt[x] = 0; if (n === 2) { pairs++; if (x >= 9) hi = 1; } else if (n === 3) trips++; else if (n === 4) quads++; }
+    }
+    if (quads) return 7;
+    if (trips && pairs) return 6;
+    const flush = sa === sb && sb === sc && sc === sd && sd === se;
+    let straight = false, mask = 0;
+    if (!pairs && !trips) {
+      mask = (1 << a) | (1 << b) | (1 << c) | (1 << d) | (1 << e);
+      straight = (mask / (mask & -mask)) === 31 || mask === 0x100F;
+    }
+    if (straight && flush) return mask === 0x1F00 ? 9 : 8;
+    if (flush) return 5;
+    if (straight) return 4;
+    if (trips) return 3;
+    if (pairs === 2) return 2;
+    return (pairs === 1 && hi) ? 1 : 0;
+  }
+  function* advVpSearch(cards) {   // cards: five { i: 0..12, s: 0..3 }; yields now and then; returns [{ mask, ev }] for all 32 holds
+    const used = new Set(cards.map(c => c.s * 13 + c.i));
+    const rr = [], rs = [];
+    for (let k = 0; k < 52; k++) if (!used.has(k)) { rr.push(k % 13); rs.push((k / 13) | 0); }
+    const n = rr.length, out = [], R = [0, 0, 0, 0, 0], S = [0, 0, 0, 0, 0];
+    let work = 0;
+    for (let mask = 0; mask < 32; mask++) {
+      let h = 0;
+      for (let j = 0; j < 5; j++) if (mask & (1 << j)) { R[h] = cards[j].i; S[h] = cards[j].s; h++; }
+      const need = 5 - h;
+      let total = 0, count = 0;
+      if (need === 0) { total = ADV_PAY[advVpCat(R[0], R[1], R[2], R[3], R[4], S[0], S[1], S[2], S[3], S[4])]; count = 1; }
+      else {
+        const idx = []; for (let t = 0; t < need; t++) idx.push(t);
+        for (;;) {
+          for (let t = 0; t < need; t++) { R[h + t] = rr[idx[t]]; S[h + t] = rs[idx[t]]; }
+          total += ADV_PAY[advVpCat(R[0], R[1], R[2], R[3], R[4], S[0], S[1], S[2], S[3], S[4])]; count++;
+          if (++work % 150000 === 0) yield;
+          let p = need - 1;
+          while (p >= 0 && idx[p] === n - need + p) p--;
+          if (p < 0) break;
+          idx[p]++; for (let q = p + 1; q < need; q++) idx[q] = idx[q - 1] + 1;
+        }
+      }
+      out.push({ mask, ev: total / count });
+    }
+    return out;
+  }
+  function advVpBest(results) {   // highest EV; on an exact tie hold fewer cards (e.g. quads: keep the four, not the kicker)
+    const pop = m => { let c = 0; for (; m; m &= m - 1) c++; return c; };
+    const sorted = results.slice().sort((x, y) => (Math.abs(y.ev - x.ev) > 1e-12 ? y.ev - x.ev : pop(x.mask) - pop(y.mask)));
+    return { best: sorted[0], next: sorted[1] };
+  }
+  function advRun(gen, done) {   // drive a generator in ~12 ms slices
+    const step = () => {
+      const t0 = performance.now(); let r;
+      do { r = gen.next(); } while (!r.done && performance.now() - t0 < 12);
+      if (r.done) done(r.value); else setTimeout(step, 0);
+    };
+    step();
+  }
+
+  // Panel + page glue ------------------------------------------------------------------------------------------
+  const advEl = id => shadow.getElementById(id);
+  const ADV_STYLE_ID = 'gn-adv-style';
+  let _advVpToken = 0;
+  function advClearMarks() { document.querySelectorAll('[data-gn-hold]').forEach(b => b.removeAttribute('data-gn-hold')); }
+  function advMarkHolds(mask) {
+    advClearMarks();
+    const box = advEl('adv-mark');
+    if (!mask || (box && !box.checked) || !/videopoker/i.test(location.hash)) return;
+    const btns = Array.from(document.querySelectorAll('button.card')).slice(0, 5);
+    if (btns.length < 5) return;
+    if (!document.getElementById(ADV_STYLE_ID)) {
+      const st = document.createElement('style'); st.id = ADV_STYLE_ID;
+      st.textContent = 'button.card[data-gn-hold]{outline:3px solid #ffd54a !important;outline-offset:-3px;box-shadow:0 0 14px rgba(255,213,74,.7) !important}';
+      document.head.appendChild(st);
+    }
+    btns.forEach((b, i) => { if (mask & (1 << i)) b.setAttribute('data-gn-hold', '1'); });
+  }
+  function advShowBJ(g) {
+    const el = advEl('adv-bj'); if (!el) return;
+    const mine = (g.player_cards || []).map(advParseCard).filter(Boolean);
+    const dealer = (g.dealer_cards || []).map(advParseCard).filter(Boolean);
+    if (g.result) {
+      const profit = Number(g.profit);
+      el.textContent = 'Hand over: ' + String(g.result).replace(/_/g, ' ') + (Number.isFinite(profit) ? ` (${profit >= 0 ? '+' : '-'}$${Math.abs(profit).toLocaleString()})` : '');
+      return;
+    }
+    if (!mine.length || !dealer.length) return;
+    const adv = advBjMove(mine, dealer[0], !!g.can_double_down);   // dealer[0] only: the up-card
+    el.textContent = `You: ${mine.map(advLabel).join(' ')} (${adv.soft ? 'soft ' : ''}${adv.total})   dealer shows: ${advLabel(dealer[0])}\n=> ${adv.move.toUpperCase()}`;
+  }
+  function advShowVP(rawCards) {
+    const el = advEl('adv-vp'); if (!el) return;
+    const parsed = rawCards.map(advParseCard);
+    if (parsed.length !== 5 || parsed.some(c => !c)) { el.textContent = 'Could not read the cards from the game reply.'; return; }
+    const token = ++_advVpToken;
+    advClearMarks();
+    el.textContent = 'Working out the best hold...';
+    const cards = parsed.map(c => ({ i: c.r === 1 ? 12 : c.r - 2, s: c.s }));
+    advRun(advVpSearch(cards), results => {
+      if (token !== _advVpToken || _dead) return;   // a newer deal arrived, or the script was stopped
+      const { best, next } = advVpBest(results);
+      const held = parsed.filter((_, k) => best.mask & (1 << k)).map(advLabel);
+      const pos = parsed.map((_, k) => k).filter(k => best.mask & (1 << k)).map(k => k + 1);
+      el.textContent = `Hand: ${parsed.map(advLabel).join(' ')}\n=> ` + (held.length ? `HOLD ${held.join(' ')} (card${pos.length > 1 ? 's' : ''} ${pos.join(', ')})` : 'DISCARD ALL FIVE') +
+        `\nexpected return ${best.ev.toFixed(3)}x` + (next ? ` (next best ${next.ev.toFixed(3)}x)` : '');
+      advMarkHolds(best.mask);
+    });
+  }
+  function casinoSeen(url, method, j) {   // called for the game's OWN requests only
+    const m = String(url).match(/\/(?:gn-api|api)\/(blackjack|videopoker)(?:\/([a-z_]+))?(?:[?#].*)?$/);
+    if (!m || !j || j.type === 'error') return;
+    const verb = String(method || 'GET').toUpperCase(), sub = m[2] || '';
+    if (m[1] === 'blackjack') {
+      const g = verb === 'GET' ? (j.payload && j.payload.game) : j.payload;
+      if (g && Array.isArray(g.player_cards)) advShowBJ(g);
+    } else if (verb === 'POST' && sub === '') {
+      const cards = j.payload && j.payload.cards;
+      if (Array.isArray(cards) && cards.length === 5) advShowVP(cards);
+    } else if (verb === 'POST' && sub === 'complete') {
+      _advVpToken++; advClearMarks();
+      const p = j.payload || {}, el = advEl('adv-vp');
+      if (el) el.textContent = (p.result_name ? `Result: ${p.result_name}` : 'Result: no win') + (p.payout ? ` (+$${Number(p.payout).toLocaleString()})` : '');
+    } else if (verb === 'GET') {
+      const g = j.payload && j.payload.game;
+      if (g && Array.isArray(g.cards) && g.cards.length === 5 && !g.complete && !g.result) advShowVP(g.cards);
+    }
+  }
+  function advTeardown() { _advVpToken++; advClearMarks(); document.getElementById(ADV_STYLE_ID)?.remove(); }
+
   // intercept fetch to capture which vehicle the game opens — set before Vue renders the modal
   let _gnHoVehicleId = null;
   const _gnHoPrevFetch = window.fetch;
@@ -4642,6 +4851,7 @@ select option{background:#161616;color:var(--text)}
       try {
         const j = await r.clone().json();
         _ingest(j, false);
+        try { casinoSeen(url, (init && init.method) || (input && input.method), j); } catch (e) { /* the advisor must never break the game's own request */ }
         if (topUpGameTimers(j)) {
           return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText,
             headers: { 'Content-Type': r.headers.get('content-type') || 'application/json' } });
