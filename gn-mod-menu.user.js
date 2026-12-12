@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.9.2
+// @version      2.10.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -918,6 +918,27 @@ select option{background:#161616;color:var(--text)}
           </div>
           <div class="feat-desc">all exchange deals, checks every 30s</div>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Auction all cars</span>
+            <div class="feat-right">
+              <span class="timer" id="auct-timer"></span>
+              <span class="status" id="auct-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="auct-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">lists every unlocked car at its set price (heist / Vinny / Millis, from the Garage Tracker), one pass</div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Length</span>
+            <select id="auct-period" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+              <option value="">loading.</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:6px">
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="auct-repeat"> repeat every 10 min</label>
+            <button class="miss-action-btn" id="auct-preview" title="show what would be listed, without listing anything">preview</button>
+          </div>
+        </div>
       </div>
 
       <!-- ── CASINO TAB ── -->
@@ -1090,6 +1111,8 @@ select option{background:#161616;color:var(--text)}
   });
 
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
+  const auctStat  = ref('auct-stat'),  auctTimer = ref('auct-timer'),  auctTog  = ref('auct-tog');
+  const auctPeriod = ref('auct-period'), auctRepeat = ref('auct-repeat'), auctPreview = ref('auct-preview');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
@@ -1274,7 +1297,7 @@ select option{background:#161616;color:var(--text)}
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false, roul: false, slot: false,
+    vtft: false, exch: false, roul: false, slot: false, auct: false,
   };
   let paused = false;
   const _running = {}; // per-module: true while its run*() promise is still alive
@@ -3462,6 +3485,148 @@ select option{background:#161616;color:var(--text)}
     return `$${Math.round(total / 1000)}k`;
   }
 
+  // ── Auction all cars ─────────────────────────────────────────────────────────
+  // Puts every car the game lets you auction up at its "set price": the Garage Tracker's price fields (a heist car its
+  // own price, a Millis car value x the Millis multiplier, every other car the Vinny price). Locked cars, cars in use
+  // and cars already listed are skipped, the same rule the game's own Auction button follows.
+  // Uses the garage's own bulk action: POST garage/action { action: 'auction', vehicle_ids, minimum_bids, period }.
+  // The game's auto-relist is NOT used (it needs a certain account status). A car nobody bids on comes back to the
+  // garage, so run this again (or tick "repeat") to list it once more.
+  const AUCT_BATCH = 10;
+
+  function parseMoneyText(t) {          // "$500k" -> 500000, "$1.2m" -> 1200000, "450,000" -> 450000, junk -> null
+    const m = String(t ?? '').trim().toLowerCase().replace(/[$,\s]/g, '').match(/^(\d+(?:\.\d+)?)([kmb]?)$/);
+    if (!m) return null;
+    const n = Math.round(Number(m[1]) * ({ '': 1, k: 1e3, m: 1e6, b: 1e9 })[m[2]]);
+    return n > 0 ? n : null;
+  }
+
+  function auctionPriceFor(v) {         // -> { price, kind } or null when there is no usable price
+    const nl = String(v.name ?? '').trim().toLowerCase();
+    const value = Number(v.value ?? 0);
+    if (value >= 1_000_000) { const p = Math.round(value * millisMultiplier()); return p > 0 ? { price: p, kind: 'Millis' } : null; }
+    if (isHeist(nl)) { const p = parseMoneyText(heistPrice(nl)); return p ? { price: p, kind: 'heist' } : null; }
+    const p = parseMoneyText(vinnyPriceLabel());
+    return p ? { price: p, kind: 'Vinny' } : null;
+  }
+
+  async function auctionPlan() {
+    const r = await GET('garage');
+    if (r.type === 'error') return { error: r.context?.message ?? 'could not load the garage' };
+    const vehicles = r.payload?.vehicles ?? (Array.isArray(r.payload) ? r.payload : []);
+    const plan = { items: [], locked: 0, inUse: 0, noPrice: [] };
+    for (const v of vehicles) {
+      if (!v || v.id == null || v.discarded_at) continue;
+      if (v.locked) { plan.locked++; continue; }
+      if (v.in_use || /auction/i.test(String(v.status_text ?? ''))) { plan.inUse++; continue; }
+      const p = auctionPriceFor(v);
+      if (!p) { plan.noPrice.push(String(v.name ?? v.id)); continue; }
+      plan.items.push({ v, price: p.price, kind: p.kind });
+    }
+    return plan;
+  }
+
+  const fmtPeriod = s => s >= 86400 ? `${+(s / 86400).toFixed(1)} day${s >= 172800 ? 's' : ''}`
+    : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`;
+
+  async function loadAuctionPeriods() {   // the lengths the game offers, from the same call its auction form makes
+    const r = await GET('auctions/create');
+    let secs = r.type === 'error' ? [] : (r.payload?.periods ?? [])
+      .map(p => Number(typeof p === 'object' && p !== null ? (p.seconds ?? p.period ?? p.value ?? p.id) : p))
+      .filter(n => Number.isFinite(n) && n > 0);
+    if (!secs.length) secs = [600];       // the game's own default
+    const prev = auctPeriod.value;
+    auctPeriod.innerHTML = secs.map(s => `<option value="${s}">${fmtPeriod(s)}</option>`).join('');
+    auctPeriod.value = prev && secs.includes(Number(prev)) ? prev : (secs.includes(600) ? '600' : String(secs[0]));
+  }
+
+  // Sends one batch. If the batch is refused it is retried car by car, so one bad car cannot block the rest.
+  async function auctionSend(batch, period) {
+    const body = { action: 'auction', vehicle_ids: batch.map(b => b.v.id),
+      minimum_bids: Object.fromEntries(batch.map(b => [b.v.id, b.price])), period };
+    for (let attempt = 0; attempt < 3 && !stop.auct && !_dead; attempt++) {
+      const r = await POST('garage/action', body);
+      if (r.type !== 'error') return { listed: batch.length, failed: [] };
+      const msg = r.context?.message ?? r.error?.message ?? '';
+      if (isPrisonError(msg)) { await waitOutPrison(auctStat, auctTimer); continue; }
+      const wait = parseWait(msg);
+      if (wait !== null) { const ms = Math.max(wait, 2000); const cancel = startCountdown(auctTimer, ms); await sleep(ms); cancel(); continue; }
+      if (isRetryableError(msg)) { await sleep(10_000); continue; }
+      if (batch.length > 1) {
+        let listed = 0; const failed = [];
+        for (const b of batch) {
+          if (stop.auct || _dead) break;
+          const one = await auctionSend([b], period);
+          listed += one.listed; failed.push(...one.failed);
+        }
+        return { listed, failed };
+      }
+      return { listed: 0, failed: [{ name: batch[0].v.name, msg: msg || 'refused' }] };
+    }
+    return { listed: 0, failed: batch.map(b => ({ name: b.v.name, msg: 'gave up after retries' })) };
+  }
+
+  function auctionSummaryLine(batch) {
+    const s = batch.map(b => `${b.v.name} $${b.price.toLocaleString()}`).join(', ');
+    return s.length > 150 ? s.slice(0, 147) + '...' : s;
+  }
+
+  async function runAuctionAll() {
+    log('Auction all cars: started', 'info');
+    try { await loadAuctionPeriods(); } catch (e) { /* keep whatever the list shows */ }
+    while (!stop.auct && !_dead) {
+      const plan = await auctionPlan();
+      if (plan.error) { log('Auction all cars: ' + plan.error, 'err'); auctTog.checked = false; setStat(auctStat, 'ERROR'); return; }
+      const period = parseInt(auctPeriod.value, 10) || 600;
+      log(`Auction all cars: ${plan.items.length} to list for ${fmtPeriod(period)} each; skipping ${plan.locked} locked, ${plan.inUse} in use or already listed`, 'info');
+      if (plan.noPrice.length) log(`  no usable price for ${plan.noPrice.length} car(s) (check the Garage Tracker price fields): ${plan.noPrice.slice(0, 5).join(', ')}${plan.noPrice.length > 5 ? '...' : ''}`, 'warn');
+
+      let listed = 0, failedCount = 0, streak = 0, streakMsg = '';
+      for (let i = 0; i < plan.items.length && !stop.auct && !_dead; i += AUCT_BATCH) {
+        const batch = plan.items.slice(i, i + AUCT_BATCH);
+        const res = await auctionSend(batch, period);
+        listed += res.listed; failedCount += res.failed.length;
+        if (res.listed) log(`Listed ${res.listed}: ${auctionSummaryLine(batch)}`, 'good');
+        for (const f of res.failed) log(`Could not list ${f.name}: ${f.msg}`, 'err');
+        // The same refusal three times in a row means something general (a limit, say): stop instead of hammering.
+        if (res.failed.length && !res.listed) {
+          const m = res.failed[0].msg;
+          streak = m === streakMsg ? streak + 1 : 1; streakMsg = m;
+          if (streak >= 3) { log('Auction all cars: stopping, the game keeps refusing with the same message', 'warn'); break; }
+        } else { streak = 0; streakMsg = ''; }
+      }
+      log(`Auction all cars: done, ${listed} listed${failedCount ? `, ${failedCount} failed` : ''}`, listed ? 'good' : 'info');
+
+      if (!auctRepeat.checked || stop.auct || _dead) break;
+      setStat(auctStat, 'WAITING');
+      const cancel = startCountdown(auctTimer, 600000);
+      try { for (let t = 0; t < 600 && !stop.auct && !_dead; t += 5) await sleep(5000); } finally { cancel(); }
+      if (!stop.auct && !_dead) setStat(auctStat, 'RUNNING');
+    }
+    auctTog.checked = false;
+    setStat(auctStat, 'OFF');
+  }
+
+  // "Preview" shows exactly what a run would do, without listing anything.
+  auctPreview.addEventListener('click', async () => {
+    auctPreview.disabled = true;
+    try {
+      if (!auctPeriod.value) await loadAuctionPeriods();
+      const plan = await auctionPlan();
+      if (plan.error) { log('Auction preview: ' + plan.error, 'warn'); return; }
+      const period = parseInt(auctPeriod.value, 10) || 600;
+      log(`Auction preview: ${plan.items.length} car(s) would be listed for ${fmtPeriod(period)} each; ${plan.locked} locked and ${plan.inUse} in use or already listed would be skipped`, 'info');
+      const groups = new Map();
+      for (const it of plan.items) { const k = `${it.kind} $${it.price.toLocaleString()}`; groups.set(k, (groups.get(k) ?? 0) + 1); }
+      for (const [k, n] of [...groups].slice(0, 12)) log(`  ${n} x ${k}`, 'info');
+      if (groups.size > 12) log(`  ...and ${groups.size - 12} more price groups`, 'info');
+      if (plan.noPrice.length) log(`  no usable price for: ${plan.noPrice.slice(0, 5).join(', ')}${plan.noPrice.length > 5 ? '...' : ''}`, 'warn');
+    } catch (e) {
+      log('Auction preview failed: ' + ((e && e.message) || e), 'err');
+    } finally { auctPreview.disabled = false; }
+  });
+
+
   // ── Garage picture grid ─────────────────────────────────────────────────────
   // Draws the garage as ONE picture (car photo + name + quantity per card, like the game's own garage cards) on a
   // canvas, uploads it the same way the profile editor's "Add image" button does (POST images), and the tracker then
@@ -4295,6 +4460,7 @@ select option{background:#161616;color:var(--text)}
   wire(exchTog, exchStat, 'exch', runExchange);
   wire(roulTog, roulStat, 'roul', runRoulette);
   wire(slotTog, slotStat, 'slot', runSlots);
+  wire(auctTog, auctStat, 'auct', runAuctionAll);
   // Load the Slots bet amounts the first time the casino tab is opened
   shadow.querySelector('.tab[data-tab="casino"]').addEventListener('click', () => { if (!_slotAmtsLoaded) loadSlotAmounts(); });
   wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
@@ -5128,9 +5294,9 @@ select option{background:#161616;color:var(--text)}
   // (staggered, so they don't all fire requests at the same moment).
   const _SET_KEY = 'gn-mod-settings';
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
-    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync'].map(k => k + '-tog');
-  const _LATE_SELECTS = ['slot-amount', 'rob-tier']; // options arrive after load, so a saved value needs a temporary option
-  const _NO_AUTOSTART = ['roul-tog', 'hors-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume)
+    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct'].map(k => k + '-tog');
+  const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'auct-period']; // options arrive after load, so a saved value needs a temporary option
+  const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars never starts by itself either
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
   const _resumeWait = {};  // module key -> epoch ms its on-screen wait was due to end before the reload
@@ -5221,7 +5387,7 @@ select option{background:#161616;color:var(--text)}
     // 4. Modules to resume (gambling bots are remembered but never auto-started)
     const wasOn = _MODULE_TOGS.filter(id => st.checks?.[id] && ref(id) && !_NO_AUTOSTART.includes(id));
     const skipped = _NO_AUTOSTART.filter(id => st.checks?.[id] && ref(id));
-    if (skipped.length) log('Not auto-starting gambling bots: ' + skipped.map(id => id.replace('-tog', '')).join(', ') + ' (switch on manually)', 'warn');
+    if (skipped.length) log('Not auto-starting (by design): ' + skipped.map(id => id.replace('-tog', '')).join(', ') + ' (switch on manually)', 'warn');
 
     // 5. Refresh server state once (cash + cooldowns), then switch the saved modules back on, one at a time
     if (wasOn.length) {
