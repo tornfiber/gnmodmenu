@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.8.0
+// @version      2.9.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -609,12 +609,20 @@ select option{background:#161616;color:var(--text)}
               <label class="toggle"><input type="checkbox" id="cveh-on" checked><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">colours car names in chat (local, global, trade, family) so the ones you care about stand out</div>
+          <div class="feat-desc">colours car names in chat (local, global, trade, family) by whether that car is in your garage right now</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you own it
+              <input id="cveh-color-owned" type="color" value="#2ecc71" title="colour for cars you own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you don't
+              <input id="cveh-color-notowned" type="color" value="#e74c3c" title="colour for cars you don't own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
+            </label>
+          </div>
           <div style="display:flex;align-items:center;gap:5px;margin-top:6px">
-            <input id="cveh-name" type="text" placeholder="car name, e.g. dodge viper" style="flex:1;min-width:0;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#cdd9e5;font-size:11px;padding:4px 7px;outline:none" />
-            <input id="cveh-color" type="color" value="#2ecc71" title="colour" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer;flex:none" />
+            <input id="cveh-name" type="text" placeholder="add a car name, e.g. veneno" style="flex:1;min-width:0;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#cdd9e5;font-size:11px;padding:4px 7px;outline:none" />
             <button class="miss-action-btn fulfill" id="cveh-add">add</button>
           </div>
+          <div style="font-size:9.5px;color:#4a607a;margin-top:4px">cars you've owned are learned automatically; add others by hand (e.g. one you don't have yet but want flagged)</div>
           <div id="cveh-list"></div>
         </div>
         <div class="feature">
@@ -1282,23 +1290,66 @@ select option{background:#161616;color:var(--text)}
   window.__gnModTeardown = teardown;
 
   // ── Chat car colours ────────────────────────────────────────────────────────
-  // Colours the car names that show up in chat (local / global / trade / family) so the cars you care about stand out.
-  // It only PAINTS the text (CSS Custom Highlight API) and never edits the game's chat, so chat keeps working as before.
-  // The list of cars + colours is kept in localStorage; the on/off switch is saved with the rest of the panel.
+  // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
+  // one colour for "you own it", one for "you don't" - so a car someone's trading or bragging about stands out
+  // differently from one you're hunting for. Only PAINTS the text (CSS Custom Highlight API); chat itself is untouched.
+  //
+  // There's no "every car in the game" endpoint to read from, so the known-name list is built automatically from
+  // every vehicle name your own garage has ever held (it keeps getting flagged even after you sell it), plus
+  // whatever Vehicle Theft happens to see on its targets (almost always cars you don't own), plus anything you
+  // add by hand for a car you want watched but have never owned (e.g. a Veneno).
   let _chatVehCleanup = null;
   const CV_KEY = 'gn-chat-veh-rules';
-  const cvOn = ref('cveh-on'), cvName = ref('cveh-name'), cvColor = ref('cveh-color'), cvAdd = ref('cveh-add'), cvList = ref('cveh-list');
-  let cvRules = null;
-  try { cvRules = JSON.parse(localStorage.getItem(CV_KEY) || 'null'); } catch (e) { cvRules = null; }
-  if (!Array.isArray(cvRules)) cvRules = [{ name: 'dodge viper', color: '#2ecc71' }, { name: 'veneno', color: '#e74c3c' }];   // first run: the two examples
-  cvRules = cvRules.filter(r => r && typeof r.name === 'string' && r.name.trim() && /^#[0-9a-f]{6}$/i.test(r.color)).slice(0, 40);
-  const cvSave = () => { try { localStorage.setItem(CV_KEY, JSON.stringify(cvRules)); } catch (e) { /* storage blocked */ } };
+  const cvOn = ref('cveh-on'), cvName = ref('cveh-name'), cvAdd = ref('cveh-add'), cvList = ref('cveh-list');
+  const cvColorOwned = ref('cveh-color-owned'), cvColorNotOwned = ref('cveh-color-notowned');
+  let cvNamesKnown = [];
+  const cvColors = { owned: '#2ecc71', notOwned: '#e74c3c' };
+  try {
+    const raw = JSON.parse(localStorage.getItem(CV_KEY) || 'null');
+    if (raw && Array.isArray(raw.names)) {                           // current format: { names, colors }
+      cvNamesKnown = raw.names;
+      if (raw.colors?.owned) cvColors.owned = raw.colors.owned;
+      if (raw.colors?.notOwned) cvColors.notOwned = raw.colors.notOwned;
+    } else if (Array.isArray(raw)) {                                 // older format: [{ name, color }] - keep just the names
+      cvNamesKnown = raw.map(r => r && r.name).filter(Boolean);
+    }
+  } catch (e) { /* ignore */ }
+  if (!cvNamesKnown.length) cvNamesKnown = ['dodge viper', 'veneno'];   // first run: the two examples
+  cvNamesKnown = [...new Set(cvNamesKnown.map(n => String(n ?? '').trim().replace(/\s+/g, ' ')).filter(n => n.length >= 2))].slice(0, 80);
+  cvColorOwned.value = cvColors.owned; cvColorNotOwned.value = cvColors.notOwned;
+  const cvSave = () => { try { localStorage.setItem(CV_KEY, JSON.stringify({ v: 2, names: cvNamesKnown, colors: cvColors })); } catch (e) { /* storage blocked */ } };
 
   const cvSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
   const cvStyle = document.createElement('style');
   cvStyle.id = 'gn-chat-veh-style';
   document.head.appendChild(cvStyle);
-  const cvNames = new Set();      // highlight names we registered, so we only ever remove our own
+  const cvHlNames = new Set();      // highlight names we registered, so we only ever remove our own
+
+  // Current garage, refreshed on its own slow timer (independent of Garage Tracker/Viewer) so ownership
+  // colouring works even with every other garage-reading feature switched off.
+  let _cvOwned = new Set();         // lowercased vehicle names currently in the garage
+  function cvOwns(name) { return _cvOwned.has(name.toLowerCase()); }
+  function cvLearn(names) {        // folds newly-seen vehicle names into the known list (auto-learn)
+    let added = false;
+    for (const raw of names) {
+      const n = String(raw ?? '').trim().replace(/\s+/g, ' ');
+      if (n.length < 2) continue;
+      if (!cvNamesKnown.some(k => k.toLowerCase() === n.toLowerCase())) { cvNamesKnown.push(n); added = true; }
+    }
+    if (added) { cvNamesKnown = cvNamesKnown.slice(0, 80); cvSave(); cvRender(); }
+  }
+  async function cvRefreshGarage() {
+    if (!cvOn.checked || _dead) return;
+    const r = await GET('garage');
+    if (r.type === 'error') return;                 // keep whatever we last knew; this poll is best-effort
+    const vehicles = r.payload?.vehicles ?? r.payload ?? [];
+    const names = vehicles.map(v => (v.name ?? v.vehicle_name ?? v.model ?? '').trim()).filter(Boolean);
+    _cvOwned = new Set(names.map(n => n.toLowerCase()));
+    cvLearn(names);
+    cvApply();
+  }
+  setIv(cvRefreshGarage, 60_000);
+  cvRefreshGarage();
 
   // "dodge viper" matches "Dodge Viper", "dodge  viper" and "dodge vipers"; whole words only.
   function cvRegex(name) {
@@ -1310,13 +1361,13 @@ select option{background:#161616;color:var(--text)}
 
   function cvApply() {
     if (!cvSupported || _dead) return;
-    for (const n of cvNames) CSS.highlights.delete(n);
-    cvNames.clear();
+    for (const n of cvHlNames) CSS.highlights.delete(n);
+    cvHlNames.clear();
     cvStyle.textContent = '';
-    if (!cvOn.checked || !cvRules.length) return;
+    if (!cvOn.checked || !cvNamesKnown.length) return;
 
-    const regs = cvRules.map(r => cvRegex(r.name));
-    const ranges = cvRules.map(() => []);
+    const regs = cvNamesKnown.map(n => cvRegex(n));
+    const ranges = cvNamesKnown.map(() => []);
     // only the message text, not the author name: .body is the message text container
     for (const body of document.querySelectorAll('.chat--root .messages .message .body')) {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -1335,15 +1386,18 @@ select option{background:#161616;color:var(--text)}
         });
       }
     }
+    // Just two highlight groups (owned / not owned) - every known name only ever needs one of the two colours.
+    const ownedRanges = [], notOwnedRanges = [];
+    cvNamesKnown.forEach((name, i) => { if (ranges[i].length) (cvOwns(name) ? ownedRanges : notOwnedRanges).push(...ranges[i]); });
     let css = '';
-    cvRules.forEach((rule, i) => {
-      if (!ranges[i].length) return;
-      const h = new Highlight(...ranges[i]);
-      h.priority = cvRules.length - i;                       // when two rules hit the same words, the one higher up the list wins
-      const name = 'gn-veh-' + i;
-      CSS.highlights.set(name, h); cvNames.add(name);
-      css += `::highlight(${name}){color:${rule.color};background-color:${rule.color}33;}\n`;
-    });
+    if (ownedRanges.length) {
+      CSS.highlights.set('gn-veh-owned', new Highlight(...ownedRanges)); cvHlNames.add('gn-veh-owned');
+      css += `::highlight(gn-veh-owned){color:${cvColors.owned};background-color:${cvColors.owned}33;}\n`;
+    }
+    if (notOwnedRanges.length) {
+      CSS.highlights.set('gn-veh-notowned', new Highlight(...notOwnedRanges)); cvHlNames.add('gn-veh-notowned');
+      css += `::highlight(gn-veh-notowned){color:${cvColors.notOwned};background-color:${cvColors.notOwned}33;}\n`;
+    }
     cvStyle.textContent = css;
   }
 
@@ -1359,7 +1413,7 @@ select option{background:#161616;color:var(--text)}
   cvObs.observe(document.body, { childList: true, subtree: true, characterData: true });
   _chatVehCleanup = () => {
     cvObs.disconnect(); clearTimeout(cvTimer);
-    if (cvSupported) for (const n of cvNames) CSS.highlights.delete(n);
+    if (cvSupported) for (const n of cvHlNames) CSS.highlights.delete(n);
     cvStyle.remove();
   };
 
@@ -1370,40 +1424,42 @@ select option{background:#161616;color:var(--text)}
       cvList.innerHTML = '<div style="font-size:10px;color:#c0392b;margin-top:4px">this browser can\'t paint chat text (needs the CSS Custom Highlight API: Chrome/Edge 105+, Firefox 140+)</div>';
       return;
     }
-    if (!cvRules.length) {
-      cvList.innerHTML = '<div style="font-size:10px;color:#4a607a;margin-top:4px">no cars yet — add one above</div>';
+    if (!cvNamesKnown.length) {
+      cvList.innerHTML = '<div style="font-size:10px;color:#4a607a;margin-top:4px">no cars yet — add one above, or they\'ll be learned from your garage</div>';
       return;
     }
-    cvRules.forEach((rule, i) => {
+    const sorted = cvNamesKnown.map((name, i) => ({ name, i })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const { name, i } of sorted) {
+      const owned = cvOwns(name);
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:4px';
       const nm = document.createElement('span');
-      nm.textContent = rule.name;
-      nm.style.cssText = 'flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + rule.color;
-      const sw = document.createElement('input');
-      sw.type = 'color'; sw.value = rule.color; sw.title = 'change colour';
-      sw.style.cssText = 'width:26px;height:22px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer;flex:none';
-      sw.addEventListener('input', () => { rule.color = sw.value; nm.style.color = sw.value; cvSave(); cvApply(); });
+      nm.textContent = name;
+      nm.style.cssText = 'flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (owned ? cvColors.owned : cvColors.notOwned);
+      const tag = document.createElement('span');
+      tag.textContent = owned ? 'own' : 'none';
+      tag.style.cssText = 'font-size:9px;color:#4a607a;flex:none';
       const del = document.createElement('button');
       del.className = 'miss-action-btn'; del.textContent = '✕'; del.title = 'remove';
-      del.addEventListener('click', () => { cvRules.splice(i, 1); cvSave(); cvRender(); cvApply(); });
-      row.append(sw, nm, del);
+      del.addEventListener('click', () => { cvNamesKnown.splice(i, 1); cvSave(); cvRender(); cvApply(); });
+      row.append(nm, tag, del);
       cvList.appendChild(row);
-    });
+    }
   }
 
   function cvAddRule() {
     const name = cvName.value.trim().replace(/\s+/g, ' ');
     if (name.length < 2) return;
-    const color = cvColor.value;
-    const same = cvRules.find(r => r.name.toLowerCase() === name.toLowerCase());
-    if (same) same.color = color; else cvRules.push({ name, color });
+    if (!cvNamesKnown.some(n => n.toLowerCase() === name.toLowerCase())) cvNamesKnown.push(name);
+    cvNamesKnown = cvNamesKnown.slice(0, 80);
     cvName.value = '';
     cvSave(); cvRender(); cvApply();
   }
   cvAdd.addEventListener('click', cvAddRule);
   cvName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cvAddRule(); } });
-  cvOn.addEventListener('change', cvApply);
+  cvOn.addEventListener('change', () => { if (cvOn.checked) cvRefreshGarage(); else cvApply(); });
+  cvColorOwned.addEventListener('input', () => { cvColors.owned = cvColorOwned.value; cvSave(); cvRender(); cvApply(); });
+  cvColorNotOwned.addEventListener('input', () => { cvColors.notOwned = cvColorNotOwned.value; cvSave(); cvRender(); cvApply(); });
   cvRender();
   cvSchedule();
   let _inPrisonHold = false; // true while serving a prison sentence — freezes the request queue
@@ -3184,6 +3240,7 @@ select option{background:#161616;color:var(--text)}
       }
 
       const vehicles = data.payload?.vehicles ?? [];
+      cvLearn(vehicles.map(v => v.name ?? v.vehicle_name ?? v.model).filter(Boolean));   // bonus: these aren't ours - good chat-colour "don't own" entries
       if (!vehicles.length) {
         log('No vehicles available — retry in 30s', 'warn');
         setStat(vtftStat, 'WAITING');
