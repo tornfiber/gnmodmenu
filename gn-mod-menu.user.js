@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.7.3
+// @version      2.8.0
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -601,6 +601,21 @@ select option{background:#161616;color:var(--text)}
             </div>
           </div>
           <div class="feat-desc">keeps the game's green "ready" icons in step with what the script has already done</div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Chat car colours</span>
+            <div class="feat-right">
+              <label class="toggle"><input type="checkbox" id="cveh-on" checked><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">colours car names in chat (local, global, trade, family) so the ones you care about stand out</div>
+          <div style="display:flex;align-items:center;gap:5px;margin-top:6px">
+            <input id="cveh-name" type="text" placeholder="car name, e.g. dodge viper" style="flex:1;min-width:0;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#cdd9e5;font-size:11px;padding:4px 7px;outline:none" />
+            <input id="cveh-color" type="color" value="#2ecc71" title="colour" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer;flex:none" />
+            <button class="miss-action-btn fulfill" id="cveh-add">add</button>
+          </div>
+          <div id="cveh-list"></div>
         </div>
         <div class="feature">
           <div class="feat-row">
@@ -1259,11 +1274,138 @@ select option{background:#161616;color:var(--text)}
     try { if (_syncWs) _syncWs.close(); } catch (e) { /* ignore */ }
     try { if (_restoreFetch) _restoreFetch(); } catch (e) { /* ignore */ }
     if (_acctBufCleanup) { try { _acctBufCleanup(); } catch (e) { /* ignore */ } }
+    if (_chatVehCleanup) { try { _chatVehCleanup(); } catch (e) { /* ignore */ } }
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
   }
   window.__gnModTeardown = teardown;
+
+  // ── Chat car colours ────────────────────────────────────────────────────────
+  // Colours the car names that show up in chat (local / global / trade / family) so the cars you care about stand out.
+  // It only PAINTS the text (CSS Custom Highlight API) and never edits the game's chat, so chat keeps working as before.
+  // The list of cars + colours is kept in localStorage; the on/off switch is saved with the rest of the panel.
+  let _chatVehCleanup = null;
+  const CV_KEY = 'gn-chat-veh-rules';
+  const cvOn = ref('cveh-on'), cvName = ref('cveh-name'), cvColor = ref('cveh-color'), cvAdd = ref('cveh-add'), cvList = ref('cveh-list');
+  let cvRules = null;
+  try { cvRules = JSON.parse(localStorage.getItem(CV_KEY) || 'null'); } catch (e) { cvRules = null; }
+  if (!Array.isArray(cvRules)) cvRules = [{ name: 'dodge viper', color: '#2ecc71' }, { name: 'veneno', color: '#e74c3c' }];   // first run: the two examples
+  cvRules = cvRules.filter(r => r && typeof r.name === 'string' && r.name.trim() && /^#[0-9a-f]{6}$/i.test(r.color)).slice(0, 40);
+  const cvSave = () => { try { localStorage.setItem(CV_KEY, JSON.stringify(cvRules)); } catch (e) { /* storage blocked */ } };
+
+  const cvSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+  const cvStyle = document.createElement('style');
+  cvStyle.id = 'gn-chat-veh-style';
+  document.head.appendChild(cvStyle);
+  const cvNames = new Set();      // highlight names we registered, so we only ever remove our own
+
+  // "dodge viper" matches "Dodge Viper", "dodge  viper" and "dodge vipers"; whole words only.
+  function cvRegex(name) {
+    const t = name.trim();
+    const words = t.split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!words.length) return null;
+    return new RegExp((/^\w/.test(t) ? '\\b' : '') + words.join('\\s+') + (/\w$/.test(t) ? '(?:s|es)?\\b' : ''), 'gi');
+  }
+
+  function cvApply() {
+    if (!cvSupported || _dead) return;
+    for (const n of cvNames) CSS.highlights.delete(n);
+    cvNames.clear();
+    cvStyle.textContent = '';
+    if (!cvOn.checked || !cvRules.length) return;
+
+    const regs = cvRules.map(r => cvRegex(r.name));
+    const ranges = cvRules.map(() => []);
+    // only the message text, not the author name: .body is the message text container
+    for (const body of document.querySelectorAll('.chat--root .messages .message .body')) {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode()); ) {
+        const text = node.nodeValue;
+        if (!text || text.length < 2) continue;
+        regs.forEach((re, i) => {
+          if (!re) return;
+          re.lastIndex = 0;
+          for (let m; (m = re.exec(text)); ) {
+            const r = new Range();
+            r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length);
+            ranges[i].push(r);
+            if (!m[0].length) re.lastIndex++;
+          }
+        });
+      }
+    }
+    let css = '';
+    cvRules.forEach((rule, i) => {
+      if (!ranges[i].length) return;
+      const h = new Highlight(...ranges[i]);
+      h.priority = cvRules.length - i;                       // when two rules hit the same words, the one higher up the list wins
+      const name = 'gn-veh-' + i;
+      CSS.highlights.set(name, h); cvNames.add(name);
+      css += `::highlight(${name}){color:${rule.color};background-color:${rule.color}33;}\n`;
+    });
+    cvStyle.textContent = css;
+  }
+
+  // Re-paint whenever something inside the chat changes (new message, switching room, ...).
+  let cvTimer = null;
+  const cvSchedule = () => { if (cvTimer || _dead) return; cvTimer = setTimeout(() => { cvTimer = null; cvApply(); }, 120); };
+  const cvObs = new MutationObserver(muts => {
+    for (const m of muts) {
+      const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      if (el && el.closest && el.closest('.chat--root')) { cvSchedule(); return; }
+    }
+  });
+  cvObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  _chatVehCleanup = () => {
+    cvObs.disconnect(); clearTimeout(cvTimer);
+    if (cvSupported) for (const n of cvNames) CSS.highlights.delete(n);
+    cvStyle.remove();
+  };
+
+  // The list in the panel
+  function cvRender() {
+    cvList.innerHTML = '';
+    if (!cvSupported) {
+      cvList.innerHTML = '<div style="font-size:10px;color:#c0392b;margin-top:4px">this browser can\'t paint chat text (needs the CSS Custom Highlight API: Chrome/Edge 105+, Firefox 140+)</div>';
+      return;
+    }
+    if (!cvRules.length) {
+      cvList.innerHTML = '<div style="font-size:10px;color:#4a607a;margin-top:4px">no cars yet — add one above</div>';
+      return;
+    }
+    cvRules.forEach((rule, i) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:4px';
+      const nm = document.createElement('span');
+      nm.textContent = rule.name;
+      nm.style.cssText = 'flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + rule.color;
+      const sw = document.createElement('input');
+      sw.type = 'color'; sw.value = rule.color; sw.title = 'change colour';
+      sw.style.cssText = 'width:26px;height:22px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer;flex:none';
+      sw.addEventListener('input', () => { rule.color = sw.value; nm.style.color = sw.value; cvSave(); cvApply(); });
+      const del = document.createElement('button');
+      del.className = 'miss-action-btn'; del.textContent = '✕'; del.title = 'remove';
+      del.addEventListener('click', () => { cvRules.splice(i, 1); cvSave(); cvRender(); cvApply(); });
+      row.append(sw, nm, del);
+      cvList.appendChild(row);
+    });
+  }
+
+  function cvAddRule() {
+    const name = cvName.value.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) return;
+    const color = cvColor.value;
+    const same = cvRules.find(r => r.name.toLowerCase() === name.toLowerCase());
+    if (same) same.color = color; else cvRules.push({ name, color });
+    cvName.value = '';
+    cvSave(); cvRender(); cvApply();
+  }
+  cvAdd.addEventListener('click', cvAddRule);
+  cvName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cvAddRule(); } });
+  cvOn.addEventListener('change', cvApply);
+  cvRender();
+  cvSchedule();
   let _inPrisonHold = false; // true while serving a prison sentence — freezes the request queue
 
   // Shared safe search bounds — written by runSafe(), read/written by the sync module
