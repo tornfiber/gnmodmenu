@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.10.1
+// @version      2.10.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -1936,12 +1936,15 @@ select option{background:#161616;color:var(--text)}
         log('ERR: ' + (bullMsg || 'failed to load store'), 'err');
         bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
       }
-      const { stock, price } = info.payload?.purchase ?? {};
+      const { stock, price, max: lim } = info.payload?.purchase ?? {};
       if (stock == null || price == null) { log('ERR: unexpected bullet store response', 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return; }
-      // bulks = number of "buy 300 at once" perk charges from the player's inventory.
-      // The bullets API sometimes reports 300 even when the perk is absent (spoofed),
-      // so we check payload.bulks directly rather than hardcoding 300.
-      let bulksLeft = info.payload?.bulks ?? 0;
+      // bulks = how many "bulk purchase" charges the player owns (Credit Store item). The game reads it from
+      // payload.purchase.bulks; the old code read payload.bulks (always undefined), so a bulk was never used.
+      // Batch sizes come from the server too (purchase.max.standard / .bulk) instead of being hardcoded.
+      const maxStd  = Number(lim?.standard) || 100;
+      const maxBulk = Number(lim?.bulk) || 300;
+      let bulksLeft = info.payload?.purchase?.bulks ?? info.payload?.bulks ?? 0;
+      if (bulksLeft > 0) log(`Bulk purchases available: ${bulksLeft} - buying ${maxBulk} at a time`, 'info');
       if (stock <= 0) {
         const ms = msUntilNextHour();
         log(`Out of stock — restock in ${Math.ceil(ms / 1000)}s (poll checks every 30s)`, 'warn');
@@ -1958,9 +1961,10 @@ select option{background:#161616;color:var(--text)}
       const MONEY_RETRY_MAX = 2;
       const MONEY_RETRY_WAIT = 2 * 60 * 1000; // 2 min backoff if still broke after deposit
       while (remaining > 0 && !stop.bull) {
-        // Use 300-per-batch only when we have bulk-purchase perk charges left;
-        // without the perk the API caps each purchase at 100.
-        const batchMax = bulksLeft > 0 ? 300 : 100;
+        // Spend a bulk charge only on a FULL bulk batch (the game's own UI avoids burning one on a partial buy);
+        // otherwise buy the normal maximum.
+        const useBulk  = bulksLeft > 0 && remaining >= maxBulk;
+        const batchMax = useBulk ? maxBulk : maxStd;
         const buyQty   = Math.min(batchMax, remaining);
         const totalCost = buyQty * price;
         log(`Buying ${buyQty} of ${remaining.toLocaleString()} bullets @ $${price.toLocaleString()} = $${totalCost.toLocaleString()}`, 'info');
@@ -2018,7 +2022,7 @@ select option{background:#161616;color:var(--text)}
         // If a bulk-perk charge was consumed, reflect that locally so the next
         // iteration knows whether another 300-batch is still allowed.
         if (bRes.payload?.bulk_used) bulksLeft = Math.max(0, bulksLeft - 1);
-        const batchLabel = buyQty > 100 ? ` (bulk, ${bulksLeft} left)` : '';
+        const batchLabel = buyQty > maxStd ? ` (bulk, ${bulksLeft} left)` : '';
         log(`Bought ${buyQty} bullets${batchLabel}! Store stock left: ${remaining.toLocaleString()}`, 'good');
         if (remaining > 0 && !stop.bull) {
           log('Waiting 60s before next purchase (rate limit)...', 'info');
