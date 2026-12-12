@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.10.0
+// @version      2.10.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3549,6 +3549,14 @@ select option{background:#161616;color:var(--text)}
       if (r.type !== 'error') return { listed: batch.length, failed: [] };
       const msg = r.context?.message ?? r.error?.message ?? '';
       if (isPrisonError(msg)) { await waitOutPrison(auctStat, auctTimer); continue; }
+      // The game says how many auction slots are left ("you can open 0"): stop hammering when it is full,
+      // and when only a few slots remain list just that many.
+      const lim = msg.match(/you can open (\d+)/i);
+      if (lim) {
+        const open = Number(lim[1]);
+        if (open <= 0) return { listed: 0, failed: [], full: true };
+        if (batch.length > open) { const r1 = await auctionSend(batch.slice(0, open), period); return { listed: r1.listed, failed: r1.failed, full: true }; }
+      }
       const wait = parseWait(msg);
       if (wait !== null) { const ms = Math.max(wait, 2000); const cancel = startCountdown(auctTimer, ms); await sleep(ms); cancel(); continue; }
       if (isRetryableError(msg)) { await sleep(10_000); continue; }
@@ -3588,6 +3596,7 @@ select option{background:#161616;color:var(--text)}
         listed += res.listed; failedCount += res.failed.length;
         if (res.listed) log(`Listed ${res.listed}: ${auctionSummaryLine(batch)}`, 'good');
         for (const f of res.failed) log(`Could not list ${f.name}: ${f.msg}`, 'err');
+        if (res.full) { log('Auction all cars: you are at the game\'s limit of running auctions, stopping until some end', 'warn'); break; }
         // The same refusal three times in a row means something general (a limit, say): stop instead of hammering.
         if (res.failed.length && !res.listed) {
           const m = res.failed[0].msg;
