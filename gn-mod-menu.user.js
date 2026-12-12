@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.9.0
+// @version      2.9.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -1367,28 +1367,40 @@ select option{background:#161616;color:var(--text)}
     if (!cvOn.checked || !cvNamesKnown.length) return;
 
     const regs = cvNamesKnown.map(n => cvRegex(n));
-    const ranges = cvNamesKnown.map(() => []);
+    // Just two highlight groups (owned / not owned) - every known name only ever needs one of the two colours.
+    const ownedRanges = [], notOwnedRanges = [];
     // only the message text, not the author name: .body is the message text container
     for (const body of document.querySelectorAll('.chat--root .messages .message .body')) {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       for (let node; (node = walker.nextNode()); ) {
         const text = node.nodeValue;
         if (!text || text.length < 2) continue;
+        // Collect every name's matches in this node first, so a name that's a substring of another
+        // ("dodge viper" inside "dodge viper srt") doesn't get its own, separately-coloured overlap.
+        const cands = [];
         regs.forEach((re, i) => {
           if (!re) return;
           re.lastIndex = 0;
           for (let m; (m = re.exec(text)); ) {
-            const r = new Range();
-            r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length);
-            ranges[i].push(r);
+            cands.push({ start: m.index, end: m.index + m[0].length, name: cvNamesKnown[i] });
             if (!m[0].length) re.lastIndex++;
           }
         });
+        if (!cands.length) continue;
+        // Longest match wins wherever two candidates overlap; shorter, less specific ones are dropped.
+        cands.sort((a, b) => (b.end - b.start) - (a.end - a.start));
+        const kept = [];
+        for (const c of cands) {
+          if (kept.some(k => c.start < k.end && k.start < c.end)) continue;
+          kept.push(c);
+        }
+        for (const c of kept) {
+          const r = new Range();
+          r.setStart(node, c.start); r.setEnd(node, c.end);
+          (cvOwns(c.name) ? ownedRanges : notOwnedRanges).push(r);
+        }
       }
     }
-    // Just two highlight groups (owned / not owned) - every known name only ever needs one of the two colours.
-    const ownedRanges = [], notOwnedRanges = [];
-    cvNamesKnown.forEach((name, i) => { if (ranges[i].length) (cvOwns(name) ? ownedRanges : notOwnedRanges).push(...ranges[i]); });
     let css = '';
     if (ownedRanges.length) {
       CSS.highlights.set('gn-veh-owned', new Highlight(...ownedRanges)); cvHlNames.add('gn-veh-owned');
