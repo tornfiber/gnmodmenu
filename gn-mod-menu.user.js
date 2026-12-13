@@ -3728,9 +3728,9 @@ select option{background:#161616;color:var(--text)}
     // flicker: this many randomly chosen cards blink, FLICKER_GROUP of them at the same moment (a group is picked from
     // FLICKER_REACH cards that sit next to each other, so the blink frame stays small). Few frames and small frames keep the
     // file light: the whole-picture blink lagged the browser, and a version with ~100 frames made the server answer HTTP 500.
-    FLICKER_CARDS: 20,
-    FLICKER_GROUP: 5,
-    FLICKER_REACH: 9,
+    FLICKER_CARDS: 10,
+    FLICKER_GROUP: [2, 3],
+    FLICKER_REACH: 6,
     FLICKER_GAP: [800, 2400],   // ms the picture rests before the next group blinks (a random time in this range)
     FLICKER_START: 1500,        // ms the steady lit picture is shown at the start of every loop
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
@@ -3941,17 +3941,21 @@ select option{background:#161616;color:var(--text)}
     }
     return out;
   }
-  // Who blinks, and when. n random cards (out of total) blink in groups of cfg.group at the same moment; the cards of a group
+  // Who blinks, and when. n random cards (out of total) blink at the same moment in groups of cfg.group cards (a number, or [fewest, most]); the cards of a group
   // are picked from cards that sit close together (cards are numbered in picture order, cfg.reach is how many nearby cards a
   // group is picked from), so the blink frame stays small. Each group gets one quick stutter of 2 or 3 dips (light or deep)
   // and the lit picture rests in between. Returns { baseMs, steps: [{ cards, level, ms }] }; cards [] is a wait, level 'd1' a
   // light dip, 'd2' a deep one. The steps always start and end with a wait and never have two waits in a row.
   function gtFlickerPlan(total, n, cfg, rnd) {
-    const group = Math.max(1, cfg.group || 1), reach = Math.max(group, cfg.reach || group);
+    const gl = Array.isArray(cfg.group) ? cfg.group : [cfg.group || 1, cfg.group || 1];
+    const lo = Math.max(1, gl[0]), hi = Math.max(lo, gl[1]), reach = Math.max(hi, cfg.reach || hi);
     n = Math.max(0, Math.min(n, total));
     const free = Array.from({ length: total }, (_, i) => i), groups = [];
     for (let got = 0; got < n;) {
-      const want = Math.min(group, n - got), a = free[Math.floor(rnd() * free.length)];
+      let want = Math.min(lo + Math.floor(rnd() * (hi - lo + 1)), n - got);
+      if (n - got - want === 1) want = want < hi ? want + 1 : want - 1;      // never leave one lonely card for the last group
+      want = Math.max(1, Math.min(want, n - got));
+      const a = free[Math.floor(rnd() * free.length)];
       const near = free.slice().sort((x, y) => Math.abs(x - a) - Math.abs(y - a) || x - y).slice(0, Math.max(want, reach));
       for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = near[i]; near[i] = near[j]; near[j] = t; }
       const pick = near.slice(0, want).sort((x, y) => x - y);
