@@ -3683,7 +3683,7 @@ select option{background:#161616;color:var(--text)}
     MAX_CARDS: 120,  // safety cap on how many different cars are drawn (if exceeded, Vinny cars are dropped first, Millis last)
     HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
     NEON: true,      // gold glowing text + gold outlines on the cards, same card font (false = the plain grey look)
-    FLICKER: true,   // neon look only: make the picture an animated PNG that flickers like a neon sign (false = still picture)
+    FLICKER: false,  // neon look only: make the picture an animated PNG that flickers like a neon sign (false = still picture, now the default)
     NEON_PAD: 14,    // neon look: margin round the picture (the glow needs room)
     NEON_GAP: 8,     // neon look: space between cards
     // flicker timing: [overlay, ms]. '' = just the lit picture, d1 = light dip, d2 = deep dip. The first entry is the lit picture.
@@ -3826,11 +3826,12 @@ select option{background:#161616;color:var(--text)}
     return out;
   }
 
-  // Draws every neon item (card outlines, text) with glow strength k (1 = normal lit tube, above 1 = a surge).
+  // Draws every neon item (card outlines) with glow strength k (1 = normal lit tube, above 1 = a surge). Card text
+  // (names, quantities, prices, headers) is always drawn plain (see put() below) and never glows.
   // Items hold logical coordinates; the context is already scaled by S, but shadow blur is in real pixels.
   function gtDrawNeon(ctx, items, S, k) {
     ctx.save();
-    ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    ctx.lineJoin = 'round';
     const a = Math.min(1, 0.9 * k), glow = `rgba(255,179,0,${a})`;
     const GOLD = '#ffd25a', CORE = '#fff8e0';   // the same gold as the banner text
     for (const it of items) {
@@ -3839,11 +3840,6 @@ select option{background:#161616;color:var(--text)}
         ctx.shadowColor = glow; ctx.shadowBlur = 9 * k * S;
         ctx.lineWidth = 2.2; ctx.strokeStyle = GOLD; ctx.stroke();
         ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = CORE; ctx.stroke();
-      } else if (it.t === 'text') {
-        ctx.font = it.font; ctx.textAlign = it.align;
-        const y = it.cy + it.off;
-        ctx.shadowColor = glow; ctx.shadowBlur = 8 * k * S; ctx.fillStyle = GOLD; ctx.fillText(it.s, it.x, y);
-        ctx.shadowBlur = 2 * k * S; ctx.fillText(it.s, it.x, y);
       }
     }
     ctx.restore();
@@ -3906,18 +3902,9 @@ select option{background:#161616;color:var(--text)}
     if (neon) { ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0, 0, W, H); }   // solid, so a "dip" can be painted back to it
     const path = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
 
-    // Visual centring: a script font's line box is not where the ink is, so the text is placed by the height of its
-    // capitals / descenders instead. cy is the line where the ink should be centred.
-    const inkOff = font => {
-      const tb = ctx.textBaseline; ctx.textBaseline = 'alphabetic'; ctx.font = font;
-      const up = ctx.measureText('H').actualBoundingBoxAscent, down = ctx.measureText('g').actualBoundingBoxDescent;
-      ctx.textBaseline = tb;
-      return (up - 0.6 * down) / 2;
-    };
-    const items = [];    // neon layer: outlines, text, and the areas a dip dims
+    const items = [];    // neon layer: card outlines, and the areas a dip dims. Text is drawn plain below, never through here.
     const put = (s, x, cy, font, align, color) => {
-      if (neon) items.push({ t: 'text', s, x, cy, font, align, off: inkOff(font) });
-      else { ctx.font = font; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, cy); }
+      ctx.font = font; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, cy);
     };
 
     let y = PAD, cards = 0, loaded = 0;

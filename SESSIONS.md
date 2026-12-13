@@ -20,5 +20,6 @@ Several Claude sessions work on this repo. This file is how they avoid stepping 
 |---|---|---|---|
 | Session tooling (this file, `scripts/`, `tests/`) | `claude/session-tooling` / `wt-tooling` | shipped | no change to the userscript |
 | Garage Tracker: Bugatti missing from profile | `claude/garage-bugatti` / `wt-bugatti` | shipped in 2.11.1 | folder can be removed once the fix is confirmed in-game |
-| Armed Robbery weapon + mask picker, Black Market refactor | uncommitted in the main clone `my-project` | in progress, not pushed | was labelled 2.11.1 locally, which is now taken; `ship.js` will renumber it. Should move to its own worktree. |
+| Armed Robbery weapon + mask picker, Black Market refactor | — | dropped | user said to drop this; uncommitted draft was discarded, nothing pushed |
 | Garage picture: gold neon look (Brittany Signature text, gold outlines, flicker) + Bleppy's Dealership banner | `claude/neon-garage` / `wt-neon-garage` | shipped | `renderGarageImage` and helpers only; flicker = animated PNG, switch off with `GT_GRID.FLICKER` / `NEON` |
+| Garage picture: turn off flicker, outline-only glow (names plain white), confirm banner text | `claude/garage-glow-tweaks` / `wt-garage-glow-tweaks` | in progress | follow-up to neon-garage; `renderGarageImage`/`GT_GRID`/`NEON` only |
