@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.2
+// @version      2.11.3
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -604,36 +604,6 @@ select option{background:#161616;color:var(--text)}
         </div>
         <div class="feature">
           <div class="feat-row">
-            <span class="feat-name">Chat car colours</span>
-            <div class="feat-right">
-              <label class="toggle"><input type="checkbox" id="cveh-on" checked><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="feat-desc">colours car names in chat (local, global, trade, family) by whether that car is in your garage right now</div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
-            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you own it
-              <input id="cveh-color-owned" type="color" value="#2ecc71" title="colour for cars you own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
-            </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you don't
-              <input id="cveh-color-notowned" type="color" value="#e74c3c" title="colour for cars you don't own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
-            </label>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
-            <span id="cveh-info" style="flex:1;min-width:0;font-size:9.5px;color:#4a607a"></span>
-            <button class="miss-action-btn" id="cveh-refresh" title="fetch the game's car list again">refresh</button>
-          </div>
-          <details style="margin-top:4px">
-            <summary style="font-size:9.5px;color:#4a607a;cursor:pointer">extra names (<span id="cveh-extra-n">0</span>)</summary>
-            <div style="display:flex;align-items:center;gap:5px;margin-top:6px">
-            <input id="cveh-name" type="text" placeholder="add a car name, e.g. veneno" style="flex:1;min-width:0;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#cdd9e5;font-size:11px;padding:4px 7px;outline:none" />
-            <button class="miss-action-btn fulfill" id="cveh-add">add</button>
-          </div>
-            <div style="font-size:9.5px;color:#4a607a;margin-top:4px">only for cars missing from the game's own list, e.g. one that isn't out yet</div>
-            <div id="cveh-list"></div>
-          </details>
-        </div>
-        <div class="feature">
-          <div class="feat-row">
             <span class="feat-name">Auto-Deposit</span>
             <div class="feat-right">
               <span class="timer" id="depo-timer"></span>
@@ -902,6 +872,36 @@ select option{background:#161616;color:var(--text)}
               </label>
             </div>
           </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Chat car colours</span>
+            <div class="feat-right">
+              <label class="toggle"><input type="checkbox" id="cveh-on" checked><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">colours car names in chat (local, global, trade, family) and in direct messages by whether that car is in your garage right now</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you own it
+              <input id="cveh-color-owned" type="color" value="#2ecc71" title="colour for cars you own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5">you don't
+              <input id="cveh-color-notowned" type="color" value="#e74c3c" title="colour for cars you don't own" style="width:26px;height:24px;padding:0;border:1px solid #1e2d4a;background:#060b14;border-radius:4px;cursor:pointer" />
+            </label>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+            <span id="cveh-info" style="flex:1;min-width:0;font-size:9.5px;color:#4a607a"></span>
+            <button class="miss-action-btn" id="cveh-refresh" title="fetch the game's car list again">refresh</button>
+          </div>
+          <details style="margin-top:4px">
+            <summary style="font-size:9.5px;color:#4a607a;cursor:pointer">extra names (<span id="cveh-extra-n">0</span>)</summary>
+            <div style="display:flex;align-items:center;gap:5px;margin-top:6px">
+            <input id="cveh-name" type="text" placeholder="add a car name, e.g. veneno" style="flex:1;min-width:0;box-sizing:border-box;background:#060b14;border:1px solid #1e2d4a;border-radius:4px;color:#cdd9e5;font-size:11px;padding:4px 7px;outline:none" />
+            <button class="miss-action-btn fulfill" id="cveh-add">add</button>
+          </div>
+            <div style="font-size:9.5px;color:#4a607a;margin-top:4px">only for cars missing from the game's own list, e.g. one that isn't out yet</div>
+            <div id="cveh-list"></div>
+          </details>
         </div>
       </div>
 
@@ -1479,6 +1479,8 @@ select option{background:#161616;color:var(--text)}
     return byKey.get(k) ?? byKey.get(k.replace(/es$/, '')) ?? byKey.get(k.replace(/s$/, '')) ?? matched;
   }
 
+  // Message text containers: public chat, and direct messages (a .message-group, also shown in the "Conversation" popup).
+  const CV_BODY_SEL = '.chat--root .messages .message .body, .message-group .messages .message .body';
   function cvApply() {
     if (!cvSupported || _dead) return;
     for (const n of cvHlNames) CSS.highlights.delete(n);
@@ -1491,7 +1493,7 @@ select option{background:#161616;color:var(--text)}
     // Just two highlight groups (owned / not owned) - every known name only ever needs one of the two colours.
     const ownedRanges = [], notOwnedRanges = [];
     // only the message text, not the author name: .body is the message text container
-    for (const body of document.querySelectorAll('.chat--root .messages .message .body')) {
+    for (const body of document.querySelectorAll(CV_BODY_SEL)) {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       for (let node; (node = walker.nextNode()); ) {
         const text = node.nodeValue;
@@ -1520,10 +1522,14 @@ select option{background:#161616;color:var(--text)}
   // Re-paint whenever something inside the chat changes (new message, switching room, ...).
   let cvTimer = null;
   const cvSchedule = () => { if (cvTimer || _dead) return; cvTimer = setTimeout(() => { cvTimer = null; cvApply(); }, 120); };
+  const CV_ROOTS = '.chat--root, .message-group, .messages-root';
   const cvObs = new MutationObserver(muts => {
     for (const m of muts) {
       const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-      if (el && el.closest && el.closest('.chat--root')) { cvSchedule(); return; }
+      if (el && el.closest && el.closest(CV_ROOTS)) { cvSchedule(); return; }
+      for (const n of m.addedNodes) {      // a conversation being opened: its root is itself the new node
+        if (n.nodeType === 1 && ((n.matches && n.matches(CV_ROOTS)) || (n.querySelector && n.querySelector('.message-group')))) { cvSchedule(); return; }
+      }
     }
   });
   cvObs.observe(document.body, { childList: true, subtree: true, characterData: true });
