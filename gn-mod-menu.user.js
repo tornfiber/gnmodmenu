@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.0
+// @version      2.11.1
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3935,7 +3935,8 @@ select option{background:#161616;color:var(--text)}
     const BLOCK_START = GARAGE_BLOCK_START;
 
     let lastImgMode = null;   // picture grid vs text list: switching forces a refresh
-    let lastGarageSnap = null; // { [name]: count } — for change detection only
+    let _gtrkLogged = null, _gtrkFail = 0;   // _gtrkLogged: last garage we logged deltas for; _gtrkFail: consecutive failed profile updates
+  let lastGarageSnap = null; // { [name]: count } — for change detection only
 
     function buildCountMap(vehicles) {
       const map = {};
@@ -4057,7 +4058,7 @@ select option{background:#161616;color:var(--text)}
       }
 
       // 3. Log deltas
-      if (lastGarageSnap !== null) {
+      if (lastGarageSnap !== null && !countMapEqual(_gtrkLogged, countMap)) {
         const allNames = new Set([...Object.keys(lastGarageSnap), ...Object.keys(countMap)]);
         const gained = [], lost = [];
         for (const n of allNames) {
@@ -4068,7 +4069,7 @@ select option{background:#161616;color:var(--text)}
         if (gained.length) log(`Garage gained: ${gained.join(', ')}`, 'good');
         if (lost.length)   log(`Garage lost: ${lost.join(', ')}`, 'warn');
       }
-      lastGarageSnap = countMap;
+      _gtrkLogged = countMap;   // NOT committed as "profile is up to date" yet - only after the profile update really succeeds (below)
 
       // 4. Fetch current profile content
       log('Garage changed — updating profile...', 'info');
@@ -4088,8 +4089,21 @@ select option{background:#161616;color:var(--text)}
       // 5. Patch — only the content field is touched
       const patchRes = await PATCH('profile', { profile: { ...profile, content: newContent } });
       if (patchRes.type === 'error') {
+        const _pm = patchRes.context?.message ?? '';
+        const _pw = parseWait(_pm);
+        if (_pw !== null) {   // the profile is on a cooldown: wait it out and retry, don't forget this change
+          const ms = Math.max(_pw, 2000);
+          log(`Garage Tracker: profile cooldown - retrying in ${Math.ceil(ms / 1000)}s`, 'warn');
+          setStat(gtrkStat, 'WAITING');
+          const cancel = startCountdown(gtrkTimer, ms); await sleep(ms); cancel();
+          continue;
+        }
+        if (++_gtrkFail >= 3) { lastGarageSnap = countMap; _gtrkFail = 0; log('Garage Tracker: profile update failed 3 times - giving up until the garage changes (switch the tracker off and on to try again)', 'warn'); }
+        else log(`Garage Tracker: will retry this update (attempt ${_gtrkFail} of 3)`, 'warn');
         log('Garage Tracker: profile update failed — ' + (patchRes.context?.message ?? 'failed'), 'warn');
       } else {
+        lastGarageSnap = countMap; _gtrkFail = 0;   // only now is the profile known to match the garage
+        log(`Garage Tracker: wrote ${vehicles.length} cars (${Object.keys(countMap).length} different) to the profile`, 'info');
         log('Profile garage section updated ✓', 'good');
       }
 
