@@ -3733,6 +3733,16 @@ select option{background:#161616;color:var(--text)}
     FLICKER_REACH: 6,
     FLICKER_GAP: [800, 2400],   // ms the picture rests before the next group blinks (a random time in this range)
     FLICKER_START: 1500,        // ms the steady lit picture is shown at the start of every loop
+    // paged picture: when a category has more cars than PAGE_COLS x PAGE_ROWS, the picture slides to the next page of cards every
+    // PAGE_HOLD ms, all categories at the same moment (PAGED: false = one long picture with every card, as before).
+    // PAGE_SLIDE = the ms of each in-between frame of a slide (more entries = smoother but a bigger file).
+    // PAGE_MAX = most pages drawn per category (more cars than that are left off, to keep the file small).
+    PAGED: true,
+    PAGE_COLS: 6,
+    PAGE_ROWS: 3,
+    PAGE_MAX: 6,
+    PAGE_HOLD: 2000,
+    PAGE_SLIDE: [40, 40, 40, 40],
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
 
@@ -4027,7 +4037,77 @@ select option{background:#161616;color:var(--text)}
     const out = new Uint8Array(n); n = 0; for (const p of parts) { out.set(p, n); n += p.length; }
     return out;
   }
+  // A GIF of whole pictures shown one after another. count = number of frames, get(i) = { rgba, ms } for frame i (asked for in
+  // order; only the previous picture is kept, so a long slide never holds every picture in memory). Frame 0 is encoded whole.
+  // Every later frame holds only the pixels that differ from the picture before it (their bounding box, everything else
+  // transparent, the previous frame left in place), so the parts that do not move cost nothing. Same palette, dithering and
+  // LZW as gtGif.
+  function gtGifSeq(W, H, count, get) {
+    const parts = [], u16 = v => [v & 255, (v >> 8) & 255], cs = ms => Math.max(2, Math.round(ms / 10));
+    const add = a => parts.push(a instanceof Uint8Array ? a : Uint8Array.from(a));
+    const table = (pal, size) => { const t = new Uint8Array(size * 3); pal.forEach((c, i) => t.set(c, i * 3)); return t; };
+    add([71, 73, 70, 56, 57, 97, ...u16(W), ...u16(H), 0x70, 0, 0]);
+    add([0x21, 0xFF, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0]);
+    let prev = null;
+    for (let n = 0; n < count; n++) {
+      const f = get(n), rgba = f.rgba;
+      if (!prev) {
+        const pal = gtGifPalette(rgba, null, 256), px = gtGifDither(rgba, W, 0, 0, W, H, null, pal, 0);
+        add([0x21, 0xF9, 4, 0x04, ...u16(cs(f.ms)), 0, 0]);
+        add([0x2C, 0, 0, 0, 0, ...u16(W), ...u16(H), 0x87]); add(table(pal, 256)); add(gtGifLzw(px, 8));
+      } else {
+        const pick = []; let x0 = W, x1 = -1, y0 = H, y1 = -1;
+        for (let i = 0, total = W * H; i < total; i++) {
+          const p = i * 4;
+          if (rgba[p] !== prev[p] || rgba[p + 1] !== prev[p + 1] || rgba[p + 2] !== prev[p + 2]) {
+            pick.push(i); const x = i % W, y = (i / W) | 0;
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+        if (!pick.length) {
+          add([0x21, 0xF9, 4, 0x05, ...u16(cs(f.ms)), 0, 0]);                                  // nothing changed: one clear pixel, just time
+          add([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x80]); add(new Uint8Array(6)); add(gtGifLzw(Uint8Array.of(0), 2));
+        } else {
+          const pal = gtGifPalette(rgba, pick, 255), w = x1 - x0 + 1, h = y1 - y0 + 1, mask = new Uint8Array(W * H);
+          for (const i of pick) mask[i] = 1;
+          add([0x21, 0xF9, 4, 0x05, ...u16(cs(f.ms)), 255, 0]);                                // leave in place, colour 255 = clear
+          add([0x2C, ...u16(x0), ...u16(y0), ...u16(w), ...u16(h), 0x87]); add(table(pal, 256));
+          add(gtGifLzw(gtGifDither(rgba, W, x0, y0, w, h, mask, pal, 255), 8));
+        }
+      }
+      prev = rgba;
+    }
+    add([0x3B]);
+    let total = 0; for (const p of parts) total += p.length;
+    const out = new Uint8Array(total); total = 0; for (const p of parts) { out.set(p, total); total += p.length; }
+    return out;
+  }
   // </gt-gif>
+  // <gt-pages>
+  // Paging. gtPagePlan cuts every category into pages of perPage cars (at most maxPages). gtPageSteps lists the frames of the
+  // whole loop: the first page held, then for each page a slide (a few quick in-between frames, eased) to the next one and that
+  // page held, ending with the slide back to page 0. A category with fewer pages than the others keeps its last page until the
+  // loop wraps (move[i] says whether category i moves in that slide, so one that stays put is not dragged along).
+  function gtPagePlan(sections, perPage, maxPages) {
+    const pages = sections.map(s => { const out = []; for (let i = 0; i < s.cars.length && out.length < maxPages; i += perPage) out.push(s.cars.slice(i, i + perPage)); return out; });
+    return { pages, total: Math.max(1, ...pages.map(p => p.length)) };
+  }
+  function gtPageSteps(per, hold, slide) {
+    const L = Math.max(1, ...per), N = slide.length + 1, at = (si, p) => Math.min(p, per[si] - 1);
+    const steps = [{ page: 0, ms: hold }];
+    if (L < 2) return steps;
+    for (let p = 0; p < L; p++) {
+      const q = (p + 1) % L, move = per.map((_, si) => at(si, p) !== at(si, q));
+      for (let k = 1; k < N; k++) {
+        const t = k / N;
+        steps.push({ from: p, to: q, t: t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t), move, ms: slide[k - 1] });
+      }
+      if (q !== 0) steps.push({ page: q, ms: hold });
+    }
+    return steps;
+  }
+  // </gt-pages>
+
 
   // Draws every neon item (card outlines) with glow strength k (1 = normal lit tube, above 1 = a surge). Card text
   // (names, quantities, prices, headers) is always drawn plain (see put() below) and never glows.
@@ -4071,9 +4151,14 @@ select option{background:#161616;color:var(--text)}
   async function renderGarageImage(vehicles, opt = {}) {
     const G = GT_GRID, S = G.SCALE;
     const allSecs = garageSections(vehicles);
-    const secs = gtLimitCards(allSecs, G.MAX_CARDS);
+    const perPage = G.PAGE_COLS * G.PAGE_ROWS;
+    // paged picture: only for the animated version, and only when some category needs more than one page
+    const paged = !!(G.PAGED && G.NEON && G.FLICKER && opt.animate !== false && allSecs.some(s => s.cars.length > perPage));
+    const pp = paged ? gtPagePlan(allSecs, perPage, G.PAGE_MAX) : null;
+    const secs = paged ? allSecs.map((s, i) => ({ ...s, cars: pp.pages[i].flat() })) : gtLimitCards(allSecs, G.MAX_CARDS);
     const dropped = allSecs.reduce((n, s) => n + s.cars.length, 0) - secs.reduce((n, s) => n + s.cars.length, 0);
-    if (dropped) log(`Garage picture: ${dropped} car(s) did not fit the ${G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
+    if (dropped) log(paged ? `Garage picture: ${dropped} car(s) did not fit the ${G.PAGE_MAX} pages per category and are left off the picture`
+                           : `Garage picture: ${dropped} car(s) did not fit the ${G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
     if (!secs.length) return null;
 
     // Car photos first, a few at a time; make sure the card fonts are ready.
@@ -4087,90 +4172,140 @@ select option{background:#161616;color:var(--text)}
     const neon = !!G.NEON;
     const F = (w, px) => `${w} ${px}px ${FONT}`;
 
-    // Layout
+    // Layout. Paged: PAGE_COLS wide, and every page of a category is as tall as its first (fullest) page, so all pages match.
+    const COLS = paged ? G.PAGE_COLS : G.COLS;
     const PAD = neon ? G.NEON_PAD : G.PAD, GAP = neon ? G.NEON_GAP : G.GAP, IMG_W = G.IMG_W;
     const HEAD_H = G.HEADERS ? (neon ? 32 : 28) : 0, SEC_GAP = 10;
-    const fullW = G.COLS * G.CARD_W + (G.COLS - 1) * GAP;
+    const fullW = COLS * G.CARD_W + (COLS - 1) * GAP;
     const W = PAD * 2 + fullW;
+    const secRows = secs.map((s, i) => Math.ceil((paged ? pp.pages[i][0].length : s.cars.length) / COLS));
     let H = PAD * 2;
-    secs.forEach((s, i) => {
-      const rows = Math.ceil(s.cars.length / G.COLS);
-      H += HEAD_H + rows * G.CARD_H + (rows - 1) * GAP + (i < secs.length - 1 ? SEC_GAP : 0);
-    });
+    secs.forEach((s, i) => { H += HEAD_H + secRows[i] * G.CARD_H + (secRows[i] - 1) * GAP + (i < secs.length - 1 ? SEC_GAP : 0); });
 
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(W * S); cv.height = Math.round(H * S);
-    const ctx = cv.getContext('2d');
-    ctx.scale(S, S);
-    ctx.textBaseline = 'middle';
-    if (neon) { ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0, 0, W, H); }   // solid, so a "dip" can be painted back to it
-    const path = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+    // Draws the whole picture. `page` is the page shown in every category (paged mode); returns the canvas, the neon items,
+    // and where each category's cards sit (the part that slides).
+    const drawState = page => {
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(W * S); cv.height = Math.round(H * S);
+      const ctx = cv.getContext('2d');
+      ctx.scale(S, S);
+      ctx.textBaseline = 'middle';
+      if (neon) { ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0, 0, W, H); }   // solid, so a "dip" can be painted back to it
+      const path = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
 
-    const items = [];    // neon layer: card outlines, and the areas a dip dims. Text is drawn plain below, never through here.
-    const put = (s, x, cy, font, align, color) => {
-      ctx.font = font; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, cy);
-    };
+      const items = [];    // neon layer: card outlines, and the areas a dip dims. Text is drawn plain below, never through here.
+      const regions = [];  // per category: the y range of its cards, in picture pixels
+      const put = (s, x, cy, font, align, color) => {
+        ctx.font = font; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, cy);
+      };
 
-    let y = PAD, cards = 0, loaded = 0;
-    for (const sec of secs) {
-      if (G.HEADERS) {
-        const t2 = sec.note ? '  (' + sec.note + ')' : '';
-        const f1 = F(700, 15), f2 = F(500, 12);
-        ctx.textAlign = 'left';
-        ctx.font = f1; const w1 = ctx.measureText(sec.title).width;
-        ctx.font = f2; const w2 = t2 ? ctx.measureText(t2).width : 0;
-        const hx = (W - (w1 + w2)) / 2;
-        put(sec.title, hx, y + HEAD_H / 2 - 1, f1, 'left', '#f4f4f4');
-        if (t2) put(t2, hx + w1, y + HEAD_H / 2, f2, 'left', '#b0b0b0');
-        if (neon) items.push({ t: 'zone', x: hx - 8, y: y + 2, w: w1 + w2 + 16, h: HEAD_H - 4, r: 6, c: '30,30,30' });
-        y += HEAD_H;
-      }
-      for (let r = 0; r * G.COLS < sec.cars.length; r++) {
-        const row  = sec.cars.slice(r * G.COLS, (r + 1) * G.COLS);
-        const rowW = row.length * G.CARD_W + (row.length - 1) * GAP;
-        let x = PAD + (fullW - rowW) / 2;                 // a short last row is centred
-        for (const car of row) {
-          // card
-          path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#3a3a3a'; ctx.fill();
-          // photo, cropped to fill its box
-          const img = car.imageUrl ? _gtImgCache.get(car.imageUrl) : null;
-          ctx.save();
-          path(x, y, IMG_W, G.CARD_H, [9, 0, 0, 9]); ctx.clip();
-          if (img) {
-            const k = Math.max(IMG_W / img.width, G.CARD_H / img.height);
-            const dw = img.width * k, dh = img.height * k;
-            ctx.drawImage(img, x + (IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
-            loaded++;
-          } else {
-            ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x, y, IMG_W, G.CARD_H);
-            ctx.fillStyle = '#a0a0a0'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
-            ctx.fillText('?', x + IMG_W / 2, y + G.CARD_H / 2);
-          }
-          ctx.restore();
-          // quantity on the right, name (and price) in the middle
-          const pad = 10, label = 'x' + car.count;
-          const fq = F(700, 15), fn = F(700, 13), fs = F(500, 11);
-          ctx.textAlign = 'right'; ctx.font = fq;
-          const lw = ctx.measureText(label).width;
-          put(label, x + G.CARD_W - pad, y + G.CARD_H / 2, fq, 'right', '#d0d0d0');
-          const tx = x + IMG_W + pad, maxW = G.CARD_W - IMG_W - pad * 2 - lw - 6;
-          ctx.textAlign = 'left'; ctx.font = fn;
-          const lines = gtWrap(ctx, car.name, maxW, car.price ? 2 : 3);
-          const LH = 16, SUB = car.price ? 15 : 0;
-          let ty = y + (G.CARD_H - (lines.length * LH + SUB)) / 2 + LH / 2;
-          for (const ln of lines) { put(ln, tx, ty, fn, 'left', '#f4f4f4'); ty += LH; }
-          if (car.price) put(car.price + ' each', tx, ty - LH / 2 + SUB / 2, fs, 'left', '#b0b0b0');
-          if (neon) {
-            items.push({ t: 'rect', card: cards, x: x + 1, y: y + 1, w: G.CARD_W - 2, h: G.CARD_H - 2, r: 8 });
-            items.push({ t: 'zone', card: cards, x: x + IMG_W, y: y + 1, w: G.CARD_W - IMG_W - 1, h: G.CARD_H - 2, r: 8, c: '58,58,58' });
-          }
-          x += G.CARD_W + GAP; cards++;
+      let y = PAD, cards = 0, loaded = 0;
+      for (let si = 0; si < secs.length; si++) {
+        const sec = secs[si];
+        const cars = paged ? pp.pages[si][Math.min(page, pp.pages[si].length - 1)] : sec.cars;
+        if (G.HEADERS) {
+          const t2 = sec.note ? '  (' + sec.note + ')' : '';
+          const f1 = F(700, 15), f2 = F(500, 12);
+          ctx.textAlign = 'left';
+          ctx.font = f1; const w1 = ctx.measureText(sec.title).width;
+          ctx.font = f2; const w2 = t2 ? ctx.measureText(t2).width : 0;
+          const hx = (W - (w1 + w2)) / 2;
+          put(sec.title, hx, y + HEAD_H / 2 - 1, f1, 'left', '#f4f4f4');
+          if (t2) put(t2, hx + w1, y + HEAD_H / 2, f2, 'left', '#b0b0b0');
+          if (neon) items.push({ t: 'zone', x: hx - 8, y: y + 2, w: w1 + w2 + 16, h: HEAD_H - 4, r: 6, c: '30,30,30' });
+          y += HEAD_H;
         }
-        y += G.CARD_H + GAP;
+        const rowsTop = y;
+        for (let r = 0; r * COLS < cars.length; r++) {
+          const row  = cars.slice(r * COLS, (r + 1) * COLS);
+          const rowW = row.length * G.CARD_W + (row.length - 1) * GAP;
+          let x = PAD + (fullW - rowW) / 2;                 // a short last row is centred
+          for (const car of row) {
+            // card
+            path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#3a3a3a'; ctx.fill();
+            // photo, cropped to fill its box
+            const img = car.imageUrl ? _gtImgCache.get(car.imageUrl) : null;
+            ctx.save();
+            path(x, y, IMG_W, G.CARD_H, [9, 0, 0, 9]); ctx.clip();
+            if (img) {
+              const k = Math.max(IMG_W / img.width, G.CARD_H / img.height);
+              const dw = img.width * k, dh = img.height * k;
+              ctx.drawImage(img, x + (IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
+              loaded++;
+            } else {
+              ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x, y, IMG_W, G.CARD_H);
+              ctx.fillStyle = '#a0a0a0'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
+              ctx.fillText('?', x + IMG_W / 2, y + G.CARD_H / 2);
+            }
+            ctx.restore();
+            // quantity on the right, name (and price) in the middle
+            const pad = 10, label = 'x' + car.count;
+            const fq = F(700, 15), fn = F(700, 13), fs = F(500, 11);
+            ctx.textAlign = 'right'; ctx.font = fq;
+            const lw = ctx.measureText(label).width;
+            put(label, x + G.CARD_W - pad, y + G.CARD_H / 2, fq, 'right', '#d0d0d0');
+            const tx = x + IMG_W + pad, maxW = G.CARD_W - IMG_W - pad * 2 - lw - 6;
+            ctx.textAlign = 'left'; ctx.font = fn;
+            const lines = gtWrap(ctx, car.name, maxW, car.price ? 2 : 3);
+            const LH = 16, SUB = car.price ? 15 : 0;
+            let ty = y + (G.CARD_H - (lines.length * LH + SUB)) / 2 + LH / 2;
+            for (const ln of lines) { put(ln, tx, ty, fn, 'left', '#f4f4f4'); ty += LH; }
+            if (car.price) put(car.price + ' each', tx, ty - LH / 2 + SUB / 2, fs, 'left', '#b0b0b0');
+            if (neon) {
+              items.push({ t: 'rect', card: cards, x: x + 1, y: y + 1, w: G.CARD_W - 2, h: G.CARD_H - 2, r: 8 });
+              items.push({ t: 'zone', card: cards, x: x + IMG_W, y: y + 1, w: G.CARD_W - IMG_W - 1, h: G.CARD_H - 2, r: 8, c: '58,58,58' });
+            }
+            x += G.CARD_W + GAP; cards++;
+          }
+          y += G.CARD_H + GAP;
+        }
+        // the whole card area of this category, with room for the glow round the outer cards
+        const fullH = secRows[si] * G.CARD_H + (secRows[si] - 1) * GAP;
+        regions.push({ y0: Math.max(0, Math.floor((rowsTop - 8) * S)), y1: Math.min(Math.round(H * S), Math.ceil((rowsTop + fullH + 8) * S)) });
+        y = rowsTop + fullH;
+        y += SEC_GAP;
       }
-      y += SEC_GAP - GAP;
+      if (neon) gtDrawNeon(ctx, items, S, 1);
+      return { cv, items, regions, cards, loaded };
+    };
+    const first = drawState(0);
+    const cv = first.cv, items = first.items;
+    let cards = first.cards, loaded = first.loaded;
+
+    // Paged picture: every page is drawn once, then the GIF shows page 0, slides to page 1 (every category's cards move left at the
+    // same moment, headings stay put), holds, and so on, and slides back to page 0. Only the pixels that change are stored.
+    // If anything fails the plain long picture is made instead.
+    if (paged) {
+      try {
+        const L = pp.total, PW = cv.width, PH = cv.height;
+        const states = [first]; for (let p = 1; p < L; p++) states.push(drawState(p));
+        const steps = gtPageSteps(pp.pages.map(p => p.length), G.PAGE_HOLD, G.PAGE_SLIDE);
+        const sc = document.createElement('canvas'); sc.width = PW; sc.height = PH;
+        const sx = sc.getContext('2d', { willReadFrequently: true });
+        const get = n => {
+          const st = steps[n];
+          if (st.page !== undefined) { sx.drawImage(states[st.page].cv, 0, 0); return { rgba: sx.getImageData(0, 0, PW, PH).data, ms: st.ms }; }
+          const A = states[st.from].cv, B = states[st.to].cv, d = Math.round(st.t * PW);
+          sx.drawImage(A, 0, 0);
+          first.regions.forEach((rg, si) => {
+            if (!st.move[si]) return;
+            sx.save(); sx.beginPath(); sx.rect(0, rg.y0, PW, rg.y1 - rg.y0); sx.clip();
+            sx.drawImage(A, -d, 0); sx.drawImage(B, PW - d, 0);
+            sx.restore();
+          });
+          return { rgba: sx.getImageData(0, 0, PW, PH).data, ms: st.ms };
+        };
+        log(`Garage picture: ${L} pages, ${steps.length} frames - encoding the GIF (this can take a little while)`, 'info');
+        const gif = gtGifSeq(PW, PH, steps.length, get);
+        if (gif.length > 10_000_000_000) throw new Error('over the size cap');
+        let uniq = 0, withPhoto = 0;
+        for (const s of secs) for (const c of s.cars) { uniq++; if (c.imageUrl && _gtImgCache.get(c.imageUrl)) withPhoto++; }
+        return { blob: new Blob([gif], { type: 'image/gif' }), w: PW, h: PH, cards: uniq, loaded: withPhoto, errors: [...errs], animated: true, pages: L };
+      } catch (e) {
+        log('Garage picture: the paged picture failed (' + ((e && e.message) || e) + ') - making the long picture instead', 'warn');
+        return renderGarageImage(vehicles, { ...opt, animate: false });
+      }
     }
-    if (neon) gtDrawNeon(ctx, items, S, 1);
 
     let blob = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (blob && blob.size > 10_000_000_000) {     // size cap set to 10 GB: effectively never falls back to a solid-background JPEG
