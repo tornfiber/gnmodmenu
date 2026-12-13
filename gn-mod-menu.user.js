@@ -3511,6 +3511,37 @@ select option{background:#161616;color:var(--text)}
     return Number.isFinite(n) && n > 0 ? n : 40;
   }
 
+  // Millis = a car worth $1M or more. The garage payload's `value` FALLS with damage (about base x (1 - damage/100): a
+  // Dodge Viper SRT shows $73.9k at 15% damage and $26k at 70%), so judging the damaged value let a Millis car that took
+  // damage slip under $1M and get filed under Vinny (and priced as a Vinny car in the auction). The test therefore uses
+  // the car's UNDAMAGED value, and a model counts as Millis if ANY car of that model qualifies, so copies of one model
+  // always land in the same section.
+  const MILLIS_MIN = 1_000_000;
+  const _millisNoted = new Set();
+  function garageBaseValue(v) {
+    const value = Number(v?.value ?? v?.price ?? 0);
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    const dmg = Number(v?.damage);
+    return Number.isFinite(dmg) && dmg > 0 && dmg < 100 ? value / (1 - dmg / 100) : value;
+  }
+  function garageMillisNames(vehicles) {   // Set of lower-case model names that count as Millis
+    const names = new Set();
+    for (const v of vehicles) {
+      const name = String(v?.name ?? v?.vehicle_name ?? v?.model ?? '').trim();
+      if (!name) continue;
+      const base = garageBaseValue(v);
+      if (base < MILLIS_MIN) continue;
+      const key = name.toLowerCase();
+      names.add(key);
+      const value = Number(v.value ?? v.price ?? 0);
+      if (value < MILLIS_MIN && !_millisNoted.has(key)) {   // only worth a log line when damage is what made the difference
+        _millisNoted.add(key);
+        log(`${name}: worth $${Math.round(value).toLocaleString()} at ${v.damage}% damage (undamaged about $${Math.round(base).toLocaleString()}) — filed under Millis`, 'info');
+      }
+    }
+    return names;
+  }
+
   function formatMilliPrice(apiValue) {
     const total = apiValue * millisMultiplier();
     if (total >= 1_000_000) {
@@ -3536,10 +3567,11 @@ select option{background:#161616;color:var(--text)}
     return n > 0 ? n : null;
   }
 
-  function auctionPriceFor(v) {         // -> { price, kind } or null when there is no usable price
+  function auctionPriceFor(v, millisNames) {   // -> { price, kind } or null when there is no usable price
     const nl = String(v.name ?? '').trim().toLowerCase();
     const value = Number(v.value ?? 0);
-    if (value >= 1_000_000) { const p = Math.round(value * millisMultiplier()); return p > 0 ? { price: p, kind: 'Millis' } : null; }
+    const isMillis = millisNames ? millisNames.has(nl) : garageBaseValue(v) >= MILLIS_MIN;   // judged on undamaged value
+    if (isMillis) { const p = Math.round(value * millisMultiplier()); return p > 0 ? { price: p, kind: 'Millis' } : null; }
     if (isHeist(nl)) { const p = parseMoneyText(heistPrice(nl)); return p ? { price: p, kind: 'heist' } : null; }
     const p = parseMoneyText(vinnyPriceLabel());
     return p ? { price: p, kind: 'Vinny' } : null;
@@ -3550,11 +3582,12 @@ select option{background:#161616;color:var(--text)}
     if (r.type === 'error') return { error: r.context?.message ?? 'could not load the garage' };
     const vehicles = r.payload?.vehicles ?? (Array.isArray(r.payload) ? r.payload : []);
     const plan = { items: [], locked: 0, inUse: 0, noPrice: [] };
+    const millisNames = garageMillisNames(vehicles);
     for (const v of vehicles) {
       if (!v || v.id == null || v.discarded_at) continue;
       if (v.locked) { plan.locked++; continue; }
       if (v.in_use || /auction/i.test(String(v.status_text ?? ''))) { plan.inUse++; continue; }
-      const p = auctionPriceFor(v);
+      const p = auctionPriceFor(v, millisNames);
       if (!p) { plan.noPrice.push(String(v.name ?? v.id)); continue; }
       plan.items.push({ v, price: p.price, kind: p.kind });
     }
@@ -3700,11 +3733,12 @@ select option{background:#161616;color:var(--text)}
   // Same grouping as the text block: Millis (value >= $1M), then Heist vehicles, everything else is Vinny.
   function garageSections(vehicles) {
     const buckets = { heist: new Map(), vinny: new Map(), millis: new Map() };
+    const millisNames = garageMillisNames(vehicles);   // judged on undamaged value, see garageBaseValue
     for (const v of vehicles) {
       const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
       const nl    = name.toLowerCase();
       const value = v.value ?? v.price ?? 0;
-      const kind  = value >= 1_000_000 ? 'millis' : isHeist(nl) ? 'heist' : 'vinny';
+      const kind  = millisNames.has(nl) ? 'millis' : isHeist(nl) ? 'heist' : 'vinny';
       const m = buckets[kind];
       let e = m.get(name);
       if (!e) {
@@ -4168,13 +4202,14 @@ select option{background:#161616;color:var(--text)}
       // vinnyMap: { name → count }
       // millisMap: { name → { count, price } }
       const heistMap = {}, vinnyMap = {}, millisMap = {};
+      const millisNames = garageMillisNames(vehicles);   // judged on undamaged value, see garageBaseValue
 
       for (const v of vehicles) {
         const name  = (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim();
         const nl    = name.toLowerCase();
         const value = v.value ?? v.price ?? 0;
 
-        if (value >= 1_000_000) {
+        if (millisNames.has(nl)) {
           if (!millisMap[name]) millisMap[name] = { count: 0, price: formatMilliPrice(value) };
           millisMap[name].count++;
         } else if (isHeist(nl)) {
