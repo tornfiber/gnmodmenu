@@ -3722,7 +3722,7 @@ select option{background:#161616;color:var(--text)}
     MAX_CARDS: 120,  // safety cap on how many different cars are drawn (if exceeded, Vinny cars are dropped first, Millis last)
     HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
     NEON: true,      // gold glowing text + gold outlines on the cards, same card font (false = the plain grey look)
-    FLICKER: false,  // neon look only: make the picture an animated PNG that flickers like a neon sign (false = still picture, now the default)
+    FLICKER: true,   // neon look only: make the picture an animated GIF that flickers like a neon sign (false = still PNG picture)
     NEON_PAD: 14,    // neon look: margin round the picture (the glow needs room)
     NEON_GAP: 8,     // neon look: space between cards
     // flicker timing: [overlay, ms]. '' = just the lit picture, d1 = light dip, d2 = deep dip. The first entry is the lit picture.
@@ -3808,63 +3808,182 @@ select option{background:#161616;color:var(--text)}
   }
 
   // ---- Neon look: glowing gold text + gold outlines on the cards (the cards keep their own font), optionally flickering ----
-  // The flicker is an animated PNG. Frame 0 is the normal lit picture (it is also the still that anything which cannot
-  // play animation shows); the other frames are thin overlays (the glow and card text dimmed, like a tube stuttering) that are drawn
-  // over frame 0 and then undone, so the file stays only a little bigger than the still picture.
-  const _gtCrcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-  function gtCrc(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = _gtCrcT[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-  function gtPngChunks(u8) {                      // PNG bytes -> [{type, data}]
-    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
-    for (let p = 8; p + 12 <= u8.length;) {
-      const len = dv.getUint32(p);
-      out.push({ type: String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]), data: u8.subarray(p + 8, p + 8 + len) });
-      p += 12 + len;
+  // <gt-gif>
+  // The flicker is an animated GIF (browsers and image hosts keep a GIF moving; a PNG's animation can get lost). Frame 0
+  // is the normal lit picture. Every dip is a small overlay frame drawn over it and then undone again (GIF disposal
+  // method 3), so the file stays only a little bigger than the still picture; the waits in between are 1x1 clear frames.
+  // A GIF frame has at most 256 colours, so each frame gets its own palette made from the pixels it shows.
+
+  // Palette of up to maxColors made from the pixels listed in `pick` (pixel numbers; null = every pixel). A 5-bit
+  // histogram is cut into boxes of about equal weight (median cut), then a few rounds of k-means polish it: every
+  // histogram colour joins its nearest palette colour and each palette colour moves to the real average of its members.
+  function gtGifPalette(rgba, pick, maxColors) {
+    const n = pick ? pick.length : rgba.length >> 2;
+    const cnt = new Uint32Array(32768), sr = new Uint32Array(32768), sg = new Uint32Array(32768), sb = new Uint32Array(32768);
+    for (let k = 0; k < n; k++) {
+      const p = (pick ? pick[k] : k) * 4, r = rgba[p], g = rgba[p + 1], b = rgba[p + 2], key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      cnt[key]++; sr[key] += r; sg[key] += g; sb[key] += b;
+    }
+    const bins = []; for (let i = 0; i < 32768; i++) if (cnt[i]) bins.push(i);
+    const boxes = [bins], weight = box => { let t = 0; for (const i of box) t += cnt[i]; return t; };
+    while (boxes.length < maxColors) {
+      let bi = -1, best = 0;
+      boxes.forEach((b, i) => { if (b.length > 1) { const t = weight(b); if (t > best) { best = t; bi = i; } } });
+      if (bi < 0) break;                                           // every box is a single colour already
+      const box = boxes[bi];
+      let r0 = 31, r1 = 0, g0 = 31, g1 = 0, b0 = 31, b1 = 0;
+      for (const i of box) { const r = i >> 10, g = (i >> 5) & 31, b = i & 31; if (r < r0) r0 = r; if (r > r1) r1 = r; if (g < g0) g0 = g; if (g > g1) g1 = g; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+      const ax = (r1 - r0) >= (g1 - g0) && (r1 - r0) >= (b1 - b0) ? 10 : (g1 - g0) >= (b1 - b0) ? 5 : 0;
+      box.sort((x, y) => ((x >> ax) & 31) - ((y >> ax) & 31) || x - y);
+      let acc = 0, cut = 1;
+      for (let j = 0; j < box.length - 1; j++) { acc += cnt[box[j]]; cut = j + 1; if (acc * 2 >= best) break; }
+      boxes.splice(bi, 1, box.slice(0, cut), box.slice(cut));
+    }
+    const pal = boxes.map(box => { let c = 0, r = 0, g = 0, b = 0; for (const i of box) { c += cnt[i]; r += sr[i]; g += sg[i]; b += sb[i]; } return [Math.round(r / c), Math.round(g / c), Math.round(b / c)]; });
+    const m = bins.length, P = pal.length;
+    if (P > 1 && m > P) {
+      const mr = new Float64Array(m), mg = new Float64Array(m), mb = new Float64Array(m), mw = new Float64Array(m);
+      bins.forEach((i, k) => { mw[k] = cnt[i]; mr[k] = sr[i] / cnt[i]; mg[k] = sg[i] / cnt[i]; mb[k] = sb[i] / cnt[i]; });
+      for (let round = 0; round < 5; round++) {
+        const wr = new Float64Array(P), wg = new Float64Array(P), wb = new Float64Array(P), ww = new Float64Array(P);
+        for (let k = 0; k < m; k++) {
+          let bd = Infinity, bj = 0;
+          for (let j = 0; j < P; j++) { const q = pal[j], dr = q[0] - mr[k], dg = q[1] - mg[k], db = q[2] - mb[k], d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; bj = j; } }
+          wr[bj] += mr[k] * mw[k]; wg[bj] += mg[k] * mw[k]; wb[bj] += mb[k] * mw[k]; ww[bj] += mw[k];
+        }
+        for (let j = 0; j < P; j++) if (ww[j] > 0) pal[j] = [Math.round(wr[j] / ww[j]), Math.round(wg[j] / ww[j]), Math.round(wb[j] / ww[j])];
+      }
+    }
+    return pal;
+  }
+  // colour -> nearest palette index. A colour that is in the palette gets its own index; any other is answered from a
+  // table with 6 bits per channel that fills in as colours come up, so a picture with millions of different colours
+  // still needs only a few thousand real searches (and no big cache).
+  function gtGifIndexer(pal) {
+    const n = pal.length, lut = new Int16Array(262144).fill(-1), exact = new Map();
+    pal.forEach((q, i) => { const k = (q[0] << 16) | (q[1] << 8) | q[2]; if (!exact.has(k)) exact.set(k, i); });
+    const search = (r, g, b) => {
+      let bd = Infinity, v = 0;
+      for (let i = 0; i < n; i++) { const q = pal[i], d = (q[0] - r) * (q[0] - r) + (q[1] - g) * (q[1] - g) + (q[2] - b) * (q[2] - b); if (d < bd) { bd = d; v = i; } }
+      return v;
+    };
+    return (r, g, b) => {
+      const hit = exact.get((r << 16) | (g << 8) | b);
+      if (hit !== undefined) return hit;
+      const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      let v = lut[key];
+      if (v < 0) { v = search((r & 252) + 2, (g & 252) + 2, (b & 252) + 2); lut[key] = v; }
+      return v;
+    };
+  }
+  // GIF's LZW. px = colour indices, minCode = bits per index (8 for 256 colours). Returns the image data as GIF wants it:
+  // the minimum-code-size byte, the data in blocks of up to 255 bytes, and the closing 0 byte. The dictionary is a flat
+  // table (prefix code * 256 + next index); an entry only counts if it carries the current "generation", so a clear code
+  // empties it instantly.
+  function gtGifLzw(px, minCode) {
+    const clear = 1 << minCode, eoi = clear + 1;
+    let buf = new Uint8Array(1 << 16), len = 0;
+    const put = b => { if (len === buf.length) { const o = new Uint8Array(len * 2); o.set(buf); buf = o; } buf[len++] = b; };
+    let codeSize = minCode + 1, next = eoi + 1, acc = 0, nb = 0, gen = 1;
+    const val = new Int32Array(4096 * 256), stamp = new Uint32Array(4096 * 256);
+    const emit = c => { acc |= c << nb; nb += codeSize; while (nb >= 8) { put(acc & 255); acc >>>= 8; nb -= 8; } };
+    const grow = () => { if (next > (1 << codeSize) - 1 && codeSize < 12) codeSize++; };
+    emit(clear);
+    let prefix = px[0];
+    for (let i = 1; i < px.length; i++) {
+      const s = px[i], key = prefix * 256 + s;
+      if (stamp[key] === gen) { prefix = val[key]; continue; }
+      emit(prefix);
+      grow();
+      if (next < 4096) { stamp[key] = gen; val[key] = next++; }
+      else { emit(clear); gen++; next = eoi + 1; codeSize = minCode + 1; }
+      prefix = s;
+    }
+    emit(prefix);
+    grow();
+    emit(eoi);
+    if (nb > 0) put(acc & 255);
+    const blocks = Math.ceil(len / 255), out = new Uint8Array(1 + len + blocks + 1);
+    out[0] = minCode;
+    let o = 1;
+    for (let p = 0; p < len; p += 255) { const k = Math.min(255, len - p); out[o++] = k; out.set(buf.subarray(p, p + k), o); o += k; }
+    return out;
+  }
+  // Maps pixels to palette indices with error diffusion (Floyd-Steinberg, alternating direction), so a smooth glow becomes
+  // fine grain instead of visible bands. Only the box x0,y0,w,h is used, and with `mask` only the pixels it marks (the
+  // others get index `skip`). A flat colour that is in the palette has no error, so flat areas stay clean.
+  function gtGifDither(rgba, W, x0, y0, w, h, mask, pal, skip) {
+    const out = new Uint8Array(w * h), nearest = gtGifIndexer(pal), cl = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    const DAMP = 0.8;   // only 80% of each pixel's error is passed on: noticeably less grain and a smaller file, the glow still has no visible bands
+    let cur = new Float32Array((w + 2) * 3), nxt = new Float32Array((w + 2) * 3);
+    for (let y = 0; y < h; y++) {
+      const dir = (y & 1) === 0 ? 1 : -1;
+      nxt.fill(0);
+      for (let k = 0; k < w; k++) {
+        const x = dir > 0 ? k : w - 1 - k, i = (y0 + y) * W + x0 + x, e = (x + 1) * 3;
+        if (mask && !mask[i]) { out[y * w + x] = skip; continue; }
+        const p = i * 4, r = cl(rgba[p] + cur[e]), g = cl(rgba[p + 1] + cur[e + 1]), b = cl(rgba[p + 2] + cur[e + 2]);
+        const v = nearest(r, g, b), q = pal[v], d = dir * 3;
+        out[y * w + x] = v;
+        const e0 = (r - q[0]) * DAMP, e1 = (g - q[1]) * DAMP, e2 = (b - q[2]) * DAMP;
+        cur[e + d] += e0 * 7 / 16; cur[e + d + 1] += e1 * 7 / 16; cur[e + d + 2] += e2 * 7 / 16;
+        nxt[e - d] += e0 * 3 / 16; nxt[e - d + 1] += e1 * 3 / 16; nxt[e - d + 2] += e2 * 3 / 16;
+        nxt[e] += e0 * 5 / 16; nxt[e + 1] += e1 * 5 / 16; nxt[e + 2] += e2 * 5 / 16;
+        nxt[e + d] += e0 / 16; nxt[e + d + 1] += e1 / 16; nxt[e + d + 2] += e2 / 16;
+      }
+      const tmp = cur; cur = nxt; nxt = tmp;
     }
     return out;
   }
-  function gtPngChunk(type, data) {
-    const b = new Uint8Array(12 + data.length), dv = new DataView(b.buffer);
-    dv.setUint32(0, data.length);
-    for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i);
-    b.set(data, 8);
-    dv.setUint32(8 + data.length, gtCrc(b.subarray(4, 8 + data.length)));
-    return b;
-  }
-  // base: PNG bytes of the lit picture, baseMs: how long it is shown first. frames: [{ png, ms, over }] where png is the
-  // overlay's PNG bytes (same size as base) or the 1x1 blank PNG (over: false = just wait). Returns APNG bytes, or null
-  // if the PNGs do not share one pixel format (then the caller keeps the still picture).
-  function gtApng(base, baseMs, frames) {
-    const bc = gtPngChunks(base), ih = bc.find(c => c.type === 'IHDR');
-    if (!ih || ih.data.length !== 13) return null;
-    const dv = new DataView(ih.data.buffer, ih.data.byteOffset, 13), W = dv.getUint32(0), H = dv.getUint32(4);
-    const fmt = a => Array.from(a.subarray(8, 13)).join();
-    const parsed = [];
-    for (const f of frames) {
-      const ch = gtPngChunks(f.png), h = ch.find(c => c.type === 'IHDR');
-      if (!h || h.data.length !== 13 || fmt(h.data) !== fmt(ih.data)) return null;
-      const d = new DataView(h.data.buffer, h.data.byteOffset, 13);
-      if (f.over && (d.getUint32(0) !== W || d.getUint32(4) !== H)) return null;
-      parsed.push({ f, w: d.getUint32(0), h: d.getUint32(4), idat: ch.filter(c => c.type === 'IDAT') });
-    }
-    const u32 = (...v) => { const a = new Uint8Array(v.length * 4), d = new DataView(a.buffer); v.forEach((x, i) => d.setUint32(i * 4, x)); return a; };
-    let seq = 0;
-    const fctl = (w, h, ms, dispose, blend) => {
-      const a = new Uint8Array(26), d = new DataView(a.buffer);
-      d.setUint32(0, seq++); d.setUint32(4, w); d.setUint32(8, h); d.setUint32(12, 0); d.setUint32(16, 0);
-      d.setUint16(20, ms); d.setUint16(22, 1000); a[24] = dispose; a[25] = blend;
-      return gtPngChunk('fcTL', a);
+  // base: RGBA pixels (W*H*4) of the lit picture, baseMs: how long it is shown first. frames: [{ rgba, ms }] where rgba
+  // is the whole picture as it looks during that frame (same size; the same array may be used again and again, it is
+  // encoded once), or null for "just the lit picture" (a wait). Returns the GIF bytes; it loops forever.
+  function gtGif(W, H, base, baseMs, frames) {
+    const parts = [], u16 = v => [v & 255, (v >> 8) & 255], cs = ms => Math.max(2, Math.round(ms / 10));
+    const add = a => parts.push(a instanceof Uint8Array ? a : Uint8Array.from(a));
+    const table = (pal, size) => { const t = new Uint8Array(size * 3); pal.forEach((c, i) => t.set(c, i * 3)); return t; };
+    add([71, 73, 70, 56, 57, 97, ...u16(W), ...u16(H), 0x70, 0, 0]);                                   // GIF89a, screen, no global table
+    add([0x21, 0xFF, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0]);                  // NETSCAPE2.0: loop forever
+    // the lit picture: whole frame, its own 256 colours
+    const pal0 = gtGifPalette(base, null, 256), px0 = gtGifDither(base, W, 0, 0, W, H, null, pal0, 0);
+    add([0x21, 0xF9, 4, 0x04, ...u16(cs(baseMs)), 0, 0]);
+    add([0x2C, 0, 0, 0, 0, ...u16(W), ...u16(H), 0x87]); add(table(pal0, 256)); add(gtGifLzw(px0, 8));
+    // an overlay: only the pixels that differ from the lit picture (in their bounding box), the rest transparent
+    const layers = new Map();
+    const layer = rgba => {
+      if (layers.has(rgba)) return layers.get(rgba);
+      const pick = []; let x0 = W, x1 = -1, y0 = H, y1 = -1;
+      for (let i = 0; i < W * H; i++) {
+        const p = i * 4;
+        if (rgba[p] !== base[p] || rgba[p + 1] !== base[p + 1] || rgba[p + 2] !== base[p + 2]) {
+          pick.push(i); const x = i % W, y = (i / W) | 0;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+      let res = null;
+      if (pick.length) {
+        const pal = gtGifPalette(rgba, pick, 255), w = x1 - x0 + 1, h = y1 - y0 + 1, mask = new Uint8Array(W * H);
+        for (const i of pick) mask[i] = 1;
+        res = { x: x0, y: y0, w, h, pal, lzw: gtGifLzw(gtGifDither(rgba, W, x0, y0, w, h, mask, pal, 255), 8) };
+      }
+      layers.set(rgba, res); return res;
     };
-    const parts = [base.subarray(0, 8), gtPngChunk('IHDR', ih.data), gtPngChunk('acTL', u32(frames.length + 1, 0)), fctl(W, H, baseMs, 0, 0)];
-    for (const c of bc) if (c.type === 'IDAT') parts.push(gtPngChunk('IDAT', c.data));
-    for (const p of parsed) {
-      parts.push(fctl(p.w, p.h, p.f.ms, p.f.over ? 2 : 0, 1));       // overlays: put the picture back afterwards, blend over it
-      for (const c of p.idat) { const d = new Uint8Array(4 + c.data.length); d.set(u32(seq++)); d.set(c.data, 4); parts.push(gtPngChunk('fdAT', d)); }
+    for (const f of frames) {
+      const L = f.rgba ? layer(f.rgba) : null;
+      if (L) {
+        add([0x21, 0xF9, 4, 0x0D, ...u16(cs(f.ms)), 255, 0]);                                            // restore afterwards, colour 255 = clear
+        add([0x2C, ...u16(L.x), ...u16(L.y), ...u16(L.w), ...u16(L.h), 0x87]); add(table(L.pal, 256)); add(L.lzw);
+      } else {
+        add([0x21, 0xF9, 4, 0x05, ...u16(cs(f.ms)), 0, 0]);                                              // a wait: one clear pixel
+        add([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x80]); add(new Uint8Array(6)); add(gtGifLzw(Uint8Array.of(0), 2));
+      }
     }
-    parts.push(gtPngChunk('IEND', new Uint8Array(0)));
+    add([0x3B]);
     let n = 0; for (const p of parts) n += p.length;
     const out = new Uint8Array(n); n = 0; for (const p of parts) { out.set(p, n); n += p.length; }
     return out;
   }
+  // </gt-gif>
 
   // Draws every neon item (card outlines) with glow strength k (1 = normal lit tube, above 1 = a surge). Card text
   // (names, quantities, prices, headers) is always drawn plain (see put() below) and never glows.
@@ -4016,27 +4135,24 @@ select option{background:#161616;color:var(--text)}
     }
     if (!blob) throw new Error('the browser could not encode the picture');
 
-    // Flicker: an animated PNG made of the lit picture plus overlays. Any failure keeps the still picture.
+    // Flicker: an animated GIF made of the lit picture plus overlays. Any failure keeps the still PNG picture.
     let animated = false;
     if (neon && G.FLICKER && blob.type === 'image/png') {
       try {
-        const layer = draw => {
-          const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
-          const x = c.getContext('2d'); x.scale(S, S); draw(x); return c;
+        const W = cv.width, H = cv.height;
+        const pixels = c => c.getContext('2d').getImageData(0, 0, W, H).data;
+        const dipped = a => {         // the lit picture with a dip of strength a painted over it
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const x = c.getContext('2d'); x.drawImage(cv, 0, 0); x.scale(S, S); gtDrawDim(x, items, S, a);
+          return pixels(c);
         };
-        const png = async c => new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
-        const [dip1, dip2, blank] = await Promise.all([
-          png(layer(x => gtDrawDim(x, items, S, 0.5))),
-          png(layer(x => gtDrawDim(x, items, S, 0.85))),
-          png(Object.assign(document.createElement('canvas'), { width: 1, height: 1 })),
-        ]);
-        const L = { d1: dip1, d2: dip2 };
+        const lit = pixels(cv), L = { d1: dipped(0.5), d2: dipped(0.85) };
         // [dip or '' for "just the lit picture", milliseconds]: steady for a while, then a few quick stutters
         const seq = G.FLICKER_SEQ;
-        const frames = seq.slice(1).map(([k, ms]) => ({ png: k ? L[k] : blank, ms, over: !!k }));
-        const apng = gtApng(new Uint8Array(await blob.arrayBuffer()), seq[0][1], frames);
-        if (apng && apng.length <= 10_000_000_000) { blob = new Blob([apng], { type: 'image/png' }); animated = true; }
-        else log(apng ? 'Garage picture: the flicker version is ' + Math.round(apng.length / 1024) + ' KB (layers ' + [dip1, dip2].map(l => Math.round(l.length / 1024)).join('/') + ' KB), over the 10 GB size cap - using the still picture' : 'Garage picture: could not build the flicker - using the still picture', 'warn');
+        const frames = seq.slice(1).map(([k, ms]) => ({ rgba: k ? L[k] : null, ms }));
+        const gif = gtGif(W, H, lit, seq[0][1], frames);
+        if (gif.length <= 10_000_000_000) { blob = new Blob([gif], { type: 'image/gif' }); animated = true; }
+        else log('Garage picture: the flicker version is ' + Math.round(gif.length / 1024) + ' KB, over the 10 GB size cap - using the still picture', 'warn');
       } catch (e) { log('Garage picture: flicker failed (' + ((e && e.message) || e) + ') - using the still picture', 'warn'); }
     }
     return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs], animated };
