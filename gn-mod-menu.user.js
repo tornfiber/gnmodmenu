@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.10
+// @version      2.11.11
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -4199,9 +4199,11 @@ select option{background:#161616;color:var(--text)}
     const fd = new FormData();
     fd.append('image', blob, 'garage.' + ({ 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[blob.type] || 'png'));
     const res = await apiRequest(`${API}/images`, { method: 'POST', headers: hdrs(), body: fd });
-    if (res.type === 'error') return { error: res.context?.message ?? 'upload failed' };
+    // what the server actually said, shortened: so a failed upload can be diagnosed from the log
+    const said = () => { try { return JSON.stringify(res).replace(/\s+/g, ' ').slice(0, 400); } catch (e) { return String(res).slice(0, 200); } };
+    if (res.type === 'error') return { error: (res.context?.message ?? 'upload failed') + ' [server said: ' + said() + ']' };
     const ref = res.payload?.reference;
-    if (typeof ref !== 'string' || !/^[a-z0-9.-]+$/i.test(ref)) return { error: 'the upload gave no usable reference' };
+    if (typeof ref !== 'string' || !/^[a-z0-9.-]+$/i.test(ref)) return { error: 'the upload gave no usable reference [server said: ' + said() + ']' };
     return { ref, payload: res.payload };
   }
 
