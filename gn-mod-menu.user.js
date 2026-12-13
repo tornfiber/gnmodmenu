@@ -4063,7 +4063,8 @@ select option{background:#161616;color:var(--text)}
     ctx.restore();
   }
 
-  async function renderGarageImage(vehicles) {
+  // opt.animate === false draws the still picture only (no flicker).
+  async function renderGarageImage(vehicles, opt = {}) {
     const G = GT_GRID, S = G.SCALE;
     const allSecs = garageSections(vehicles);
     const secs = gtLimitCards(allSecs, G.MAX_CARDS);
@@ -4178,7 +4179,7 @@ select option{background:#161616;color:var(--text)}
     // Flicker: an animated GIF of the lit picture with a few random cards blinking, a group at a time. Every blink is a small
     // frame covering just that group, so the picture stays light to animate. Any failure keeps the still PNG picture.
     let animated = false;
-    if (neon && G.FLICKER && blob.type === 'image/png') {
+    if (neon && G.FLICKER && opt.animate !== false && blob.type === 'image/png') {
       try {
         const W = cv.width, H = cv.height, byCard = new Map();
         for (const it of items) if (it.card !== undefined) { if (!byCard.has(it.card)) byCard.set(it.card, []); byCard.get(it.card).push(it); }
@@ -4222,21 +4223,35 @@ select option{background:#161616;color:var(--text)}
   }
 
   // The profile block for picture mode, or null if anything fails (the caller then writes the text list).
+  // The flickering picture is tried first. If the server refuses it (it has answered HTTP 500 to big animated GIFs) the
+  // same garage is uploaded as a still picture instead, so the profile still gets a picture; the flicker is then not
+  // tried again until the page is reloaded.
+  let _gtFlickerRefused = false;
   async function buildGarageImageBlock(vehicles, header) {
-    let out;
-    try { out = await renderGarageImage(vehicles); }
-    catch (e) { log('Garage picture: could not draw the grid — ' + ((e && e.message) || e), 'warn'); return null; }
-    if (!out) return null;
-    if (!out.loaded) {
-      log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') — writing the text list instead' +
-          (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
+    const G = GT_GRID;
+    for (const animate of (G.NEON && G.FLICKER && !_gtFlickerRefused) ? [true, false] : [false]) {
+      let out;
+      try { out = await renderGarageImage(vehicles, { animate }); }
+      catch (e) { log('Garage picture: could not draw the grid - ' + ((e && e.message) || e), 'warn'); return null; }
+      if (!out) return null;
+      if (!out.loaded) {
+        log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') - writing the text list instead' +
+            (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
+        return null;
+      }
+      log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}x${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
+          (out.loaded < out.cards ? ` - ${out.cards - out.loaded} without a photo` : '') + ' - uploading.', 'info');
+      const up = await uploadGarageImage(out.blob);
+      if (!up.error) return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
+      if (out.animated) {
+        _gtFlickerRefused = true;
+        log('Garage picture: the server refused the flickering picture (' + up.error + ') - uploading it as a still picture instead', 'warn');
+        continue;
+      }
+      log('Garage picture: upload failed (' + up.error + ') - writing the text list instead', 'warn');
       return null;
     }
-    log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
-        (out.loaded < out.cards ? ` — ${out.cards - out.loaded} without a photo` : '') + ' — uploading…', 'info');
-    const up = await uploadGarageImage(out.blob);
-    if (up.error) { log('Garage picture: upload failed (' + up.error + ') — writing the text list instead', 'warn'); return null; }
-    return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
+    return null;
   }
 
   // Preview button: draws the grid from the current garage and shows it in the panel (nothing is uploaded).
