@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.1
+// @version      2.11.2
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3674,7 +3674,7 @@ select option{background:#161616;color:var(--text)}
     GAP: 4,          // space between cards
     PAD: 6,          // margin round the whole picture
     SCALE: 2,        // pixel density: 2 keeps text sharp when the profile shows the picture smaller
-    MAX_CARDS: 60,   // safety cap on how many different cars are drawn
+    MAX_CARDS: 120,  // safety cap on how many different cars are drawn (if exceeded, Vinny cars are dropped first, Millis last)
     HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
@@ -3703,6 +3703,20 @@ select option{background:#161616;color:var(--text)}
       { title: 'Vinny',          note: `Vinny: ${vinnyPriceLabel()}`,  cars: sorted(buckets.vinny)  },
       { title: 'Millis',         note: '',              cars: sorted(buckets.millis) },
     ].filter(s => s.cars.length);
+  }
+
+  // Keeps at most `max` different cars. The rarest/most valuable are kept first (Millis, then Heist, then Vinny) so a
+  // long garage never loses its Millis cars; the sections themselves stay in their normal display order.
+  function gtLimitCards(sections, max) {
+    const order = ['Millis', 'Heist Vehicles', 'Vinny'];
+    let budget = max; const keep = new Map();
+    for (const title of order) {
+      const s = sections.find(x => x.title === title);
+      if (!s) continue;
+      const n = Math.min(s.cars.length, Math.max(0, budget));
+      keep.set(title, n); budget -= n;
+    }
+    return sections.map(s => ({ ...s, cars: s.cars.slice(0, keep.get(s.title) || 0) })).filter(s => s.cars.length);
   }
 
   const _gtImgCache = new Map();   // url -> decoded <img>. Failures are not cached, so a retry can succeed.
@@ -3743,10 +3757,10 @@ select option{background:#161616;color:var(--text)}
 
   async function renderGarageImage(vehicles) {
     const G = GT_GRID, S = G.SCALE;
-    let budget = G.MAX_CARDS;
-    const secs = garageSections(vehicles)
-      .map(s => { const cars = s.cars.slice(0, Math.max(0, budget)); budget -= cars.length; return { ...s, cars }; })
-      .filter(s => s.cars.length);
+    const allSecs = garageSections(vehicles);
+    const secs = gtLimitCards(allSecs, G.MAX_CARDS);
+    const dropped = allSecs.reduce((n, s) => n + s.cars.length, 0) - secs.reduce((n, s) => n + s.cars.length, 0);
+    if (dropped) log(`Garage picture: ${dropped} car(s) did not fit the ${G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
     if (!secs.length) return null;
 
     // Car photos first, a few at a time; make sure the card font is ready.
