@@ -848,6 +848,11 @@ select option{background:#161616;color:var(--text)}
             <span style="font-size:10px;color:#4a607a">picture grid on profile (needs GN Image Bridge)</span>
             <button class="miss-refresh-btn" id="gtrk-prev" style="margin-left:auto">Preview</button>
           </div>
+          <div class="feat-row" style="margin-top:6px;gap:6px">
+            <span class="feat-desc" style="margin:0">Banner</span>
+            <input type="text" id="gtrk-banner" placeholder="uploaded image reference" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
+            <button class="miss-refresh-btn" id="gtrk-banner-btn">Upload banner</button>
+          </div>
           <img id="gtrk-prev-img" alt="garage preview" title="click to open full size" style="display:none;width:100%;margin-top:6px;border-radius:6px;cursor:zoom-in;background:#060b14" />
           <div style="margin-top:7px;padding-top:7px;border-top:1px solid #1e2d4a;display:flex;flex-direction:column;gap:4px">
             <span style="font-size:10px;color:#4a607a">prices shown on the profile (per section)</span>
@@ -1137,6 +1142,7 @@ select option{background:#161616;color:var(--text)}
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
   const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
   const gtrkImg = ref('gtrk-img'), gtrkPrev = ref('gtrk-prev'), gtrkPrevImg = ref('gtrk-prev-img');
+  const gtrkBanner = ref('gtrk-banner'), gtrkBannerBtn = ref('gtrk-banner-btn');
 
   // ── Garage Viewer ──────────────────────────────────────────────────────────
   let _gviewVehicles = [];
@@ -4005,12 +4011,12 @@ select option{background:#161616;color:var(--text)}
   // Same call the profile editor's "Add image" makes. Goes through the request queue like every other API call.
   async function uploadGarageImage(blob) {
     const fd = new FormData();
-    fd.append('image', blob, blob.type === 'image/jpeg' ? 'garage.jpg' : 'garage.png');
+    fd.append('image', blob, 'garage.' + ({ 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[blob.type] || 'png'));
     const res = await apiRequest(`${API}/images`, { method: 'POST', headers: hdrs(), body: fd });
     if (res.type === 'error') return { error: res.context?.message ?? 'upload failed' };
     const ref = res.payload?.reference;
     if (typeof ref !== 'string' || !/^[a-z0-9.-]+$/i.test(ref)) return { error: 'the upload gave no usable reference' };
-    return { ref };
+    return { ref, payload: res.payload };
   }
 
   // The profile block for picture mode, or null if anything fails (the caller then writes the text list).
@@ -4055,11 +4061,52 @@ select option{background:#161616;color:var(--text)}
   });
   gtrkPrevImg.addEventListener('click', () => { if (gtrkPrevImg.src) window.open(gtrkPrevImg.src, '_blank'); });
 
+  // Upload banner: pick the banner image once (e.g. images/bleppys-dealership-banner.png from the repo). It is uploaded
+  // like the profile editor's "Add image" and its reference is kept in the Banner box (saved with the other settings).
+  gtrkBannerBtn.addEventListener('click', () => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/png,image/gif,image/jpeg,image/webp';
+    inp.addEventListener('change', async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      const label = gtrkBannerBtn.textContent;
+      gtrkBannerBtn.disabled = true; gtrkBannerBtn.textContent = 'uploading';
+      try {
+        const up = await uploadGarageImage(file);
+        if (up.error) { log('Garage banner: upload failed - ' + up.error, 'warn'); return; }
+        gtrkBanner.value = up.ref;
+        gtrkBanner.dispatchEvent(new Event('input', { bubbles: true }));
+        log('Garage banner: uploaded ' + file.name + ' (' + Math.round(file.size / 1024) + ' KB, ' + (file.type || 'unknown type') + '), reference ' + up.ref + '. The profile picks it up on the next update.', 'good');
+        log('Garage banner: server reply ' + JSON.stringify(up.payload ?? {}).slice(0, 180), 'info');
+      } catch (e) { log('Garage banner: upload failed - ' + ((e && e.message) || e), 'warn'); }
+      finally { gtrkBannerBtn.disabled = false; gtrkBannerBtn.textContent = label; }
+    });
+    inp.click();
+  });
+
   // ── Removing the garage section ─────────────────────────────────────────────
   // Switching the Garage Tracker off takes the whole garage section (picture and text) off the profile again.
   // The section always runs from this heading to the end of the profile (see spliceGarageBlock), so everything
   // from here on is ours; whatever the user wrote above it is kept.
   const GARAGE_BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
+
+  // <garage-banner-helpers>
+  // The profile heading. Without a banner it is the old text heading; with one it is the banner picture, written as
+  // [center][b][/b][imgupload]ref[/imgupload][/center]. The empty [b][/b] shows nothing but makes the line recognisable
+  // later whatever the reference is, so the tracker can still find and replace its own section.
+  const GARAGE_BANNER_RE = /\[center\]\[b\]\[\/b\]\[imgupload\][a-z0-9.-]+\[\/imgupload\]\[\/center\]/i;
+  function garageHeader(ref) {
+    const r = String(ref || '').trim();
+    return /^[a-z0-9.-]+$/i.test(r) ? '[center][b][/b][imgupload]' + r + '[/imgupload][/center]' : GARAGE_BLOCK_START;
+  }
+  // Where our section starts in the profile text: the old text heading or a banner heading (whichever is first), else -1.
+  function garageBlockStart(text) {
+    const a = text.indexOf(GARAGE_BLOCK_START);
+    const m = GARAGE_BANNER_RE.exec(text);
+    const b = m ? m.index : -1;
+    return a === -1 ? b : b === -1 ? a : Math.min(a, b);
+  }
+  // </garage-banner-helpers>
   async function removeGarageBlock() {
     const profRes = await GET('profile');
     if (profRes.type === 'error') {
@@ -4068,7 +4115,7 @@ select option{background:#161616;color:var(--text)}
     }
     const profile  = profRes.payload?.profile ?? profRes.payload ?? {};
     const existing = profile.content ?? '';
-    const s = existing.indexOf(GARAGE_BLOCK_START);
+    const s = garageBlockStart(existing);
     if (s === -1) return;                                   // nothing of ours on the profile
     const patchRes = await PATCH('profile', { profile: { ...profile, content: existing.slice(0, s).trimEnd() } });
     if (patchRes.type === 'error') log('Garage Tracker: could not remove the garage section — ' + (patchRes.context?.message ?? 'failed'), 'warn');
@@ -4093,8 +4140,10 @@ select option{background:#161616;color:var(--text)}
     log('Garage Tracker started', 'info');
     const POLL_MS     = 30_000;
     const BLOCK_START = GARAGE_BLOCK_START;
+    let curHeader = BLOCK_START;   // heading for this write: the banner picture when a banner is set
 
     let lastImgMode = null;   // picture grid vs text list: switching forces a refresh
+    let lastBannerRef = null;   // banner reference last written to the profile (a change forces an update)
     let _gtrkLogged = null, _gtrkFail = 0;   // _gtrkLogged: last garage we logged deltas for; _gtrkFail: consecutive failed profile updates
   let lastGarageSnap = null; // { [name]: count } — for change detection only
 
@@ -4170,11 +4219,11 @@ select option{background:#161616;color:var(--text)}
         sections.push(`[center][b][size=15]Millis[/size][/b][/center]\n${lines}`);
       }
 
-      return `${BLOCK_START}\n${sections.join('\n\n')}`;
+      return `${curHeader}\n${sections.join('\n\n')}`;
     }
 
     function spliceGarageBlock(existing, newBlock) {
-      const s = existing.indexOf(BLOCK_START);
+      const s = garageBlockStart(existing);
       if (s !== -1) {
         // Always at the end — replace from heading to end-of-string
         return existing.slice(0, s) + newBlock;
@@ -4201,7 +4250,8 @@ select option{background:#161616;color:var(--text)}
       }
       const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
       const countMap = buildCountMap(vehicles);
-      if (gtrkImg.checked !== lastImgMode) { lastImgMode = gtrkImg.checked; lastGarageSnap = null; }
+      const _bannerNow = gtrkBanner.value.trim();
+      if (gtrkImg.checked !== lastImgMode || _bannerNow !== lastBannerRef) { lastImgMode = gtrkImg.checked; lastBannerRef = _bannerNow; lastGarageSnap = null; }
 
       // Keep Garage Viewer in sync with every Tracker poll
       _gviewVehicles = vehicles.map(v => ({
@@ -4242,7 +4292,8 @@ select option{background:#161616;color:var(--text)}
       }
       const profile         = profRes.payload?.profile ?? profRes.payload ?? {};
       const existingContent = profile.content ?? '';
-      const imgBlock        = gtrkImg.checked ? await buildGarageImageBlock(vehicles, BLOCK_START) : null;   // null = use the text list
+      curHeader = garageHeader(gtrkBanner.value);
+      const imgBlock = gtrkImg.checked ? await buildGarageImageBlock(vehicles, curHeader) : null;   // null = use the text list
       const newContent      = spliceGarageBlock(existingContent, imgBlock ?? buildGarageBlock(vehicles));
       if (stop.gtrk) break;                        // switched off while this update was being prepared
 
