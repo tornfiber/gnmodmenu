@@ -3741,7 +3741,7 @@ select option{background:#161616;color:var(--text)}
     PAGE_COLS: 3,
     PAGE_ROWS: 6,
     PAGE_MAX: 6,
-    PAGE_HOLD: 2000,
+    PAGE_HOLD: 4000,
     PAGE_SLIDE: [40, 40, 40, 40],
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
