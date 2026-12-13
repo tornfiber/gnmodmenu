@@ -3682,6 +3682,12 @@ select option{background:#161616;color:var(--text)}
     SCALE: 2,        // pixel density: 2 keeps text sharp when the profile shows the picture smaller
     MAX_CARDS: 120,  // safety cap on how many different cars are drawn (if exceeded, Vinny cars are dropped first, Millis last)
     HEADERS: true,   // draw the Heist Vehicles / Vinny / Millis headings
+    NEON: true,      // gold glowing text + gold outlines on the cards, same card font (false = the plain grey look)
+    FLICKER: true,   // neon look only: make the picture an animated PNG that flickers like a neon sign (false = still picture)
+    NEON_PAD: 14,    // neon look: margin round the picture (the glow needs room)
+    NEON_GAP: 8,     // neon look: space between cards
+    // flicker timing: [overlay, ms]. '' = just the lit picture, d1 = light dip, d2 = deep dip. The first entry is the lit picture.
+    FLICKER_SEQ: [['', 1900], ['d1', 60], ['', 110], ['d2', 70], ['', 90], ['d1', 50], ['', 2300], ['d2', 80], ['', 70], ['d1', 60], ['d2', 70], ['', 1500]],
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
 
@@ -3761,6 +3767,107 @@ select option{background:#161616;color:var(--text)}
     return lines.map((l, i) => fit(l, cut && i === lines.length - 1));
   }
 
+  // ---- Neon look: glowing gold text + gold outlines on the cards (the cards keep their own font), optionally flickering ----
+  // The flicker is an animated PNG. Frame 0 is the normal lit picture (it is also the still that anything which cannot
+  // play animation shows); the other frames are thin overlays (the glow and card text dimmed, like a tube stuttering) that are drawn
+  // over frame 0 and then undone, so the file stays only a little bigger than the still picture.
+  const _gtCrcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function gtCrc(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = _gtCrcT[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function gtPngChunks(u8) {                      // PNG bytes -> [{type, data}]
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
+    for (let p = 8; p + 12 <= u8.length;) {
+      const len = dv.getUint32(p);
+      out.push({ type: String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]), data: u8.subarray(p + 8, p + 8 + len) });
+      p += 12 + len;
+    }
+    return out;
+  }
+  function gtPngChunk(type, data) {
+    const b = new Uint8Array(12 + data.length), dv = new DataView(b.buffer);
+    dv.setUint32(0, data.length);
+    for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i);
+    b.set(data, 8);
+    dv.setUint32(8 + data.length, gtCrc(b.subarray(4, 8 + data.length)));
+    return b;
+  }
+  // base: PNG bytes of the lit picture, baseMs: how long it is shown first. frames: [{ png, ms, over }] where png is the
+  // overlay's PNG bytes (same size as base) or the 1x1 blank PNG (over: false = just wait). Returns APNG bytes, or null
+  // if the PNGs do not share one pixel format (then the caller keeps the still picture).
+  function gtApng(base, baseMs, frames) {
+    const bc = gtPngChunks(base), ih = bc.find(c => c.type === 'IHDR');
+    if (!ih || ih.data.length !== 13) return null;
+    const dv = new DataView(ih.data.buffer, ih.data.byteOffset, 13), W = dv.getUint32(0), H = dv.getUint32(4);
+    const fmt = a => Array.from(a.subarray(8, 13)).join();
+    const parsed = [];
+    for (const f of frames) {
+      const ch = gtPngChunks(f.png), h = ch.find(c => c.type === 'IHDR');
+      if (!h || h.data.length !== 13 || fmt(h.data) !== fmt(ih.data)) return null;
+      const d = new DataView(h.data.buffer, h.data.byteOffset, 13);
+      if (f.over && (d.getUint32(0) !== W || d.getUint32(4) !== H)) return null;
+      parsed.push({ f, w: d.getUint32(0), h: d.getUint32(4), idat: ch.filter(c => c.type === 'IDAT') });
+    }
+    const u32 = (...v) => { const a = new Uint8Array(v.length * 4), d = new DataView(a.buffer); v.forEach((x, i) => d.setUint32(i * 4, x)); return a; };
+    let seq = 0;
+    const fctl = (w, h, ms, dispose, blend) => {
+      const a = new Uint8Array(26), d = new DataView(a.buffer);
+      d.setUint32(0, seq++); d.setUint32(4, w); d.setUint32(8, h); d.setUint32(12, 0); d.setUint32(16, 0);
+      d.setUint16(20, ms); d.setUint16(22, 1000); a[24] = dispose; a[25] = blend;
+      return gtPngChunk('fcTL', a);
+    };
+    const parts = [base.subarray(0, 8), gtPngChunk('IHDR', ih.data), gtPngChunk('acTL', u32(frames.length + 1, 0)), fctl(W, H, baseMs, 0, 0)];
+    for (const c of bc) if (c.type === 'IDAT') parts.push(gtPngChunk('IDAT', c.data));
+    for (const p of parsed) {
+      parts.push(fctl(p.w, p.h, p.f.ms, p.f.over ? 2 : 0, 1));       // overlays: put the picture back afterwards, blend over it
+      for (const c of p.idat) { const d = new Uint8Array(4 + c.data.length); d.set(u32(seq++)); d.set(c.data, 4); parts.push(gtPngChunk('fdAT', d)); }
+    }
+    parts.push(gtPngChunk('IEND', new Uint8Array(0)));
+    let n = 0; for (const p of parts) n += p.length;
+    const out = new Uint8Array(n); n = 0; for (const p of parts) { out.set(p, n); n += p.length; }
+    return out;
+  }
+
+  // Draws every neon item (card outlines, text) with glow strength k (1 = normal lit tube, above 1 = a surge).
+  // Items hold logical coordinates; the context is already scaled by S, but shadow blur is in real pixels.
+  function gtDrawNeon(ctx, items, S, k) {
+    ctx.save();
+    ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    const a = Math.min(1, 0.9 * k), glow = `rgba(255,179,0,${a})`;
+    const GOLD = '#ffd25a', CORE = '#fff8e0';   // the same gold as the banner text
+    for (const it of items) {
+      if (it.t === 'rect') {
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r); else ctx.rect(it.x, it.y, it.w, it.h);
+        ctx.shadowColor = glow; ctx.shadowBlur = 9 * k * S;
+        ctx.lineWidth = 2.2; ctx.strokeStyle = GOLD; ctx.stroke();
+        ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = CORE; ctx.stroke();
+      } else if (it.t === 'text') {
+        ctx.font = it.font; ctx.textAlign = it.align;
+        const y = it.cy + it.off;
+        ctx.shadowColor = glow; ctx.shadowBlur = 8 * k * S; ctx.fillStyle = GOLD; ctx.fillText(it.s, it.x, y);
+        ctx.shadowBlur = 2 * k * S; ctx.fillText(it.s, it.x, y);
+      }
+    }
+    ctx.restore();
+  }
+  // A dip in the tube: paints the card's text area and outline back toward the card colour at strength a.
+  function gtDrawDim(ctx, items, S, a) {
+    ctx.save(); ctx.lineJoin = 'round';
+    for (const it of items) {
+      if (it.t !== 'zone') continue;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r); else ctx.rect(it.x, it.y, it.w, it.h);
+      ctx.fillStyle = `rgba(${it.c},${a})`; ctx.fill();
+    }
+    // the outline and the glow round it: three solid bands, wide and faint to narrow and strong (no blur = a tiny file)
+    for (const [lw, k] of [[14, 0.3], [8, 0.55], [4, 0.9]]) {
+      ctx.strokeStyle = `rgba(30,30,30,${a * k})`; ctx.lineWidth = lw;
+      for (const it of items) {
+        if (it.t !== 'rect') continue;
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r); else ctx.rect(it.x, it.y, it.w, it.h);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   async function renderGarageImage(vehicles) {
     const G = GT_GRID, S = G.SCALE;
     const allSecs = garageSections(vehicles);
@@ -3769,7 +3876,7 @@ select option{background:#161616;color:var(--text)}
     if (dropped) log(`Garage picture: ${dropped} car(s) did not fit the ${G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
     if (!secs.length) return null;
 
-    // Car photos first, a few at a time; make sure the card font is ready.
+    // Car photos first, a few at a time; make sure the card fonts are ready.
     const errs = new Set();
     const urls = [...new Set(secs.flatMap(s => s.cars.map(c => c.imageUrl)).filter(Boolean))];
     for (let i = 0; i < urls.length; i += 5) await Promise.all(urls.slice(i, i + 5).map(u => gtLoadImage(u, errs)));
@@ -3777,15 +3884,18 @@ select option{background:#161616;color:var(--text)}
     try {
       await Promise.all([document.fonts.load('700 13px ' + FONT), document.fonts.load('500 11px ' + FONT)]);
     } catch { /* falls back to the next font in the list */ }
+    const neon = !!G.NEON;
+    const F = (w, px) => `${w} ${px}px ${FONT}`;
 
     // Layout
-    const HEAD_H = G.HEADERS ? 28 : 0, SEC_GAP = 10;
-    const fullW = G.COLS * G.CARD_W + (G.COLS - 1) * G.GAP;
-    const W = G.PAD * 2 + fullW;
-    let H = G.PAD * 2;
+    const PAD = neon ? G.NEON_PAD : G.PAD, GAP = neon ? G.NEON_GAP : G.GAP, IMG_W = G.IMG_W;
+    const HEAD_H = G.HEADERS ? (neon ? 32 : 28) : 0, SEC_GAP = 10;
+    const fullW = G.COLS * G.CARD_W + (G.COLS - 1) * GAP;
+    const W = PAD * 2 + fullW;
+    let H = PAD * 2;
     secs.forEach((s, i) => {
       const rows = Math.ceil(s.cars.length / G.COLS);
-      H += HEAD_H + rows * G.CARD_H + (rows - 1) * G.GAP + (i < secs.length - 1 ? SEC_GAP : 0);
+      H += HEAD_H + rows * G.CARD_H + (rows - 1) * GAP + (i < secs.length - 1 ? SEC_GAP : 0);
     });
 
     const cv = document.createElement('canvas');
@@ -3793,64 +3903,83 @@ select option{background:#161616;color:var(--text)}
     const ctx = cv.getContext('2d');
     ctx.scale(S, S);
     ctx.textBaseline = 'middle';
+    if (neon) { ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0, 0, W, H); }   // solid, so a "dip" can be painted back to it
     const path = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
 
-    let y = G.PAD, cards = 0, loaded = 0;
+    // Visual centring: a script font's line box is not where the ink is, so the text is placed by the height of its
+    // capitals / descenders instead. cy is the line where the ink should be centred.
+    const inkOff = font => {
+      const tb = ctx.textBaseline; ctx.textBaseline = 'alphabetic'; ctx.font = font;
+      const up = ctx.measureText('H').actualBoundingBoxAscent, down = ctx.measureText('g').actualBoundingBoxDescent;
+      ctx.textBaseline = tb;
+      return (up - 0.6 * down) / 2;
+    };
+    const items = [];    // neon layer: outlines, text, and the areas a dip dims
+    const put = (s, x, cy, font, align, color) => {
+      if (neon) items.push({ t: 'text', s, x, cy, font, align, off: inkOff(font) });
+      else { ctx.font = font; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, cy); }
+    };
+
+    let y = PAD, cards = 0, loaded = 0;
     for (const sec of secs) {
       if (G.HEADERS) {
         const t2 = sec.note ? '  (' + sec.note + ')' : '';
+        const f1 = F(700, 15), f2 = F(500, 12);
         ctx.textAlign = 'left';
-        ctx.font = `700 15px ${FONT}`; const w1 = ctx.measureText(sec.title).width;
-        ctx.font = `500 12px ${FONT}`; const w2 = t2 ? ctx.measureText(t2).width : 0;
+        ctx.font = f1; const w1 = ctx.measureText(sec.title).width;
+        ctx.font = f2; const w2 = t2 ? ctx.measureText(t2).width : 0;
         const hx = (W - (w1 + w2)) / 2;
-        ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#f4f4f4'; ctx.fillText(sec.title, hx, y + HEAD_H / 2 - 1);
-        if (t2) { ctx.font = `500 12px ${FONT}`; ctx.fillStyle = '#b0b0b0'; ctx.fillText(t2, hx + w1, y + HEAD_H / 2); }
+        put(sec.title, hx, y + HEAD_H / 2 - 1, f1, 'left', '#f4f4f4');
+        if (t2) put(t2, hx + w1, y + HEAD_H / 2, f2, 'left', '#b0b0b0');
+        if (neon) items.push({ t: 'zone', x: hx - 8, y: y + 2, w: w1 + w2 + 16, h: HEAD_H - 4, r: 6, c: '30,30,30' });
         y += HEAD_H;
       }
       for (let r = 0; r * G.COLS < sec.cars.length; r++) {
         const row  = sec.cars.slice(r * G.COLS, (r + 1) * G.COLS);
-        const rowW = row.length * G.CARD_W + (row.length - 1) * G.GAP;
-        let x = G.PAD + (fullW - rowW) / 2;                 // a short last row is centred
+        const rowW = row.length * G.CARD_W + (row.length - 1) * GAP;
+        let x = PAD + (fullW - rowW) / 2;                 // a short last row is centred
         for (const car of row) {
           // card
           path(x, y, G.CARD_W, G.CARD_H, 9); ctx.fillStyle = '#3a3a3a'; ctx.fill();
           // photo, cropped to fill its box
           const img = car.imageUrl ? _gtImgCache.get(car.imageUrl) : null;
           ctx.save();
-          path(x, y, G.IMG_W, G.CARD_H, [9, 0, 0, 9]); ctx.clip();
+          path(x, y, IMG_W, G.CARD_H, [9, 0, 0, 9]); ctx.clip();
           if (img) {
-            const k = Math.max(G.IMG_W / img.width, G.CARD_H / img.height);
+            const k = Math.max(IMG_W / img.width, G.CARD_H / img.height);
             const dw = img.width * k, dh = img.height * k;
-            ctx.drawImage(img, x + (G.IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
+            ctx.drawImage(img, x + (IMG_W - dw) / 2, y + (G.CARD_H - dh) / 2, dw, dh);
             loaded++;
           } else {
-            ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x, y, G.IMG_W, G.CARD_H);
+            ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x, y, IMG_W, G.CARD_H);
             ctx.fillStyle = '#a0a0a0'; ctx.textAlign = 'center'; ctx.font = `600 22px ${FONT}`;
-            ctx.fillText('?', x + G.IMG_W / 2, y + G.CARD_H / 2);
+            ctx.fillText('?', x + IMG_W / 2, y + G.CARD_H / 2);
           }
           ctx.restore();
           // quantity on the right, name (and price) in the middle
           const pad = 10, label = 'x' + car.count;
-          ctx.textAlign = 'right'; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = '#d0d0d0';
+          const fq = F(700, 15), fn = F(700, 13), fs = F(500, 11);
+          ctx.textAlign = 'right'; ctx.font = fq;
           const lw = ctx.measureText(label).width;
-          ctx.fillText(label, x + G.CARD_W - pad, y + G.CARD_H / 2);
-          const tx = x + G.IMG_W + pad, maxW = G.CARD_W - G.IMG_W - pad * 2 - lw - 6;
-          ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`;
+          put(label, x + G.CARD_W - pad, y + G.CARD_H / 2, fq, 'right', '#d0d0d0');
+          const tx = x + IMG_W + pad, maxW = G.CARD_W - IMG_W - pad * 2 - lw - 6;
+          ctx.textAlign = 'left'; ctx.font = fn;
           const lines = gtWrap(ctx, car.name, maxW, car.price ? 2 : 3);
           const LH = 16, SUB = car.price ? 15 : 0;
           let ty = y + (G.CARD_H - (lines.length * LH + SUB)) / 2 + LH / 2;
-          ctx.fillStyle = '#f4f4f4';
-          for (const ln of lines) { ctx.fillText(ln, tx, ty); ty += LH; }
-          if (car.price) {
-            ctx.font = `500 11px ${FONT}`; ctx.fillStyle = '#b0b0b0';
-            ctx.fillText(car.price + ' each', tx, ty - LH / 2 + SUB / 2);
+          for (const ln of lines) { put(ln, tx, ty, fn, 'left', '#f4f4f4'); ty += LH; }
+          if (car.price) put(car.price + ' each', tx, ty - LH / 2 + SUB / 2, fs, 'left', '#b0b0b0');
+          if (neon) {
+            items.push({ t: 'rect', x: x + 1, y: y + 1, w: G.CARD_W - 2, h: G.CARD_H - 2, r: 8 });
+            items.push({ t: 'zone', x: x + IMG_W, y: y + 1, w: G.CARD_W - IMG_W - 1, h: G.CARD_H - 2, r: 8, c: '58,58,58' });
           }
-          x += G.CARD_W + G.GAP; cards++;
+          x += G.CARD_W + GAP; cards++;
         }
-        y += G.CARD_H + G.GAP;
+        y += G.CARD_H + GAP;
       }
-      y += SEC_GAP - G.GAP;
+      y += SEC_GAP - GAP;
     }
+    if (neon) gtDrawNeon(ctx, items, S, 1);
 
     let blob = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (blob && blob.size > 3_500_000) {          // very large garage: fall back to a solid-background JPEG
@@ -3859,7 +3988,31 @@ select option{background:#161616;color:var(--text)}
       blob = (await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9))) || blob;
     }
     if (!blob) throw new Error('the browser could not encode the picture');
-    return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs] };
+
+    // Flicker: an animated PNG made of the lit picture plus overlays. Any failure keeps the still picture.
+    let animated = false;
+    if (neon && G.FLICKER && blob.type === 'image/png') {
+      try {
+        const layer = draw => {
+          const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+          const x = c.getContext('2d'); x.scale(S, S); draw(x); return c;
+        };
+        const png = async c => new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+        const [dip1, dip2, blank] = await Promise.all([
+          png(layer(x => gtDrawDim(x, items, S, 0.5))),
+          png(layer(x => gtDrawDim(x, items, S, 0.85))),
+          png(Object.assign(document.createElement('canvas'), { width: 1, height: 1 })),
+        ]);
+        const L = { d1: dip1, d2: dip2 };
+        // [dip or '' for "just the lit picture", milliseconds]: steady for a while, then a few quick stutters
+        const seq = G.FLICKER_SEQ;
+        const frames = seq.slice(1).map(([k, ms]) => ({ png: k ? L[k] : blank, ms, over: !!k }));
+        const apng = gtApng(new Uint8Array(await blob.arrayBuffer()), seq[0][1], frames);
+        if (apng && apng.length <= 3_500_000) { blob = new Blob([apng], { type: 'image/png' }); animated = true; }
+        else log(apng ? 'Garage picture: the flicker version is ' + Math.round(apng.length / 1024) + ' KB (layers ' + [dip1, dip2].map(l => Math.round(l.length / 1024)).join('/') + ' KB), over the 3.5 MB limit - using the still picture' : 'Garage picture: could not build the flicker - using the still picture', 'warn');
+      } catch (e) { log('Garage picture: flicker failed (' + ((e && e.message) || e) + ') - using the still picture', 'warn'); }
+    }
+    return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs], animated };
   }
 
   // Same call the profile editor's "Add image" makes. Goes through the request queue like every other API call.
@@ -3884,7 +4037,7 @@ select option{background:#161616;color:var(--text)}
           (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
       return null;
     }
-    log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB` +
+    log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
         (out.loaded < out.cards ? ` — ${out.cards - out.loaded} without a photo` : '') + ' — uploading…', 'info');
     const up = await uploadGarageImage(out.blob);
     if (up.error) { log('Garage picture: upload failed (' + up.error + ') — writing the text list instead', 'warn'); return null; }
@@ -3904,7 +4057,7 @@ select option{background:#161616;color:var(--text)}
       if (_gtPrevUrl) URL.revokeObjectURL(_gtPrevUrl);
       _gtPrevUrl = URL.createObjectURL(out.blob);
       gtrkPrevImg.src = _gtPrevUrl; gtrkPrevImg.style.display = 'block';
-      log(`Garage preview: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB` +
+      log(`Garage preview: ${out.cards} cars, ${Math.round(out.w)}×${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
           (out.loaded < out.cards ? ` — ${out.cards - out.loaded} without a photo (${out.errors[0] || 'no picture url'})` : ''), out.loaded ? 'good' : 'warn');
       if (!out.loaded && typeof window.__gnFetchImage !== 'function') log('Install the GN Image Bridge userscript (gn-image-bridge.user.js) to get car photos', 'warn');
     } catch (e) {
