@@ -1058,6 +1058,13 @@ select option{background:#161616;color:var(--text)}
           </div>
           <div class="feat-desc">browser notification when an event fires</div>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Alert popups</span>
+            <div class="feat-right"><label class="toggle"><input type="checkbox" id="ap-on" checked><span class="slider"></span></label></div>
+          </div>
+          <div class="feat-desc">every new game alert pops up in the top-left corner and stays there until you dismiss it</div>
+        </div>
       </div>
 
       <!-- ── MISSIONS TAB ── -->
@@ -1337,6 +1344,7 @@ select option{background:#161616;color:var(--text)}
     try { if (_restoreFetch) _restoreFetch(); } catch (e) { /* ignore */ }
     if (_acctBufCleanup) { try { _acctBufCleanup(); } catch (e) { /* ignore */ } }
     if (_chatVehCleanup) { try { _chatVehCleanup(); } catch (e) { /* ignore */ } }
+    if (_alertPopupsCleanup) { try { _alertPopupsCleanup(); } catch (e) { /* ignore */ } }
     try { advTeardown(); } catch (e) { /* ignore */ }
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
@@ -5959,6 +5967,110 @@ select option{background:#161616;color:var(--text)}
   ];
   const _evtDef = kind => _EVT_RES.find(d => d.kind === kind);
 
+  // ── Floating alert popups ───────────────────────────────────────────────────
+  // Every NEW game alert (one the game would still show as unread) gets a card in the top-left corner of the screen and
+  // stays there until you dismiss it. Why: reading the alerts list is what marks alerts as read on the game's side (its
+  // counter drops to 0), and a script cannot undo that, so this is what keeps them in front of you instead. The cards
+  // are kept in localStorage, so a reload doesn't lose the ones you haven't dismissed yet. Alert text is plain text.
+  let _alertPopupsCleanup = null;
+  const AP_KEY = 'gn-alert-popups', AP_SHOWN = 6, AP_KEPT = 60;
+  const apOn = ref('ap-on');
+  let _apList = [];                                      // newest first: { id, type, text, at (server ms), label? }
+  try {
+    const v = JSON.parse(localStorage.getItem(AP_KEY) || '[]');
+    if (Array.isArray(v)) _apList = v.filter(x => x && Number.isFinite(Number(x.id)) && typeof x.text === 'string').slice(0, AP_KEPT);
+  } catch { /* nothing saved */ }
+  const _apSave = () => { try { localStorage.setItem(AP_KEY, JSON.stringify(_apList)); } catch { /* storage blocked */ } };
+  const _apSeen = new Set(_apList.map(x => Number(x.id)));   // cards already shown once: only new ones slide in
+  let _apAgoEls = [];
+
+  // "family.invite" -> "Family invite"
+  const apLabel = type => { const t = String(type || '').replace(/[._-]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : 'Alert'; };
+  function apAgo(at, now) {
+    const s = Math.max(0, Math.round((now - at) / 1000));
+    if (s < 45) return 'just now';
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' d ago';
+  }
+
+  // The popups live in their own element with its own shadow root, so the game's CSS can't touch them.
+  const _apHost = document.createElement('div');
+  _apHost.id = 'gn-alert-popups';
+  _apHost.style.cssText = 'position:fixed;top:12px;left:12px;z-index:2147483600;width:min(340px,calc(100vw - 24px));pointer-events:none';
+  const _apRoot = _apHost.attachShadow({ mode: 'open' });
+  const _apStyle = document.createElement('style');
+  _apStyle.textContent = `
+    .stack{display:flex;flex-direction:column;gap:8px;font:12.5px/1.4 'Plus Jakarta Sans',Inter,'Segoe UI',system-ui,sans-serif;color:#f4f4f4}
+    .card{pointer-events:auto;background:rgba(24,24,24,.95);border:1px solid rgba(255,210,90,.5);border-radius:10px;padding:8px 10px 9px;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+    .fresh{animation:in .22s ease-out}
+    .top{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+    .tag{font-weight:700;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#ffd25a}
+    .ago{color:#9a9a9a;font-size:10.5px;margin-left:auto}
+    .x{all:unset;cursor:pointer;color:#bdbdbd;font-size:14px;line-height:1;padding:0 3px;border-radius:4px}
+    .x:hover{color:#fff;background:rgba(255,255,255,.12)}
+    .txt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:7.5em;overflow:hidden}
+    .more{pointer-events:auto;display:flex;align-items:center;gap:8px;background:rgba(24,24,24,.95);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;color:#cfcfcf}
+    .more button{all:unset;cursor:pointer;margin-left:auto;color:#ffd25a;font-weight:700}
+    .more button:hover{text-decoration:underline}
+    @keyframes in{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:reduce){.fresh{animation:none}}`;
+  const _apStack = document.createElement('div');
+  _apStack.className = 'stack';
+  _apRoot.append(_apStyle, _apStack);
+  document.body.appendChild(_apHost);
+
+  function apRender() {
+    _apStack.textContent = '';
+    _apAgoEls = [];
+    if (apOn && !apOn.checked) return;                   // switched off in the panel: hidden, the list is kept
+    const now = Date.now() + _skew;
+    for (const x of _apList.slice(0, AP_SHOWN)) {
+      const card = document.createElement('div');
+      card.className = _apSeen.has(Number(x.id)) ? 'card' : 'card fresh';
+      _apSeen.add(Number(x.id));
+      const top = document.createElement('div'); top.className = 'top';
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = x.label || apLabel(x.type);
+      const ago = document.createElement('span'); ago.className = 'ago'; ago.textContent = apAgo(x.at, now);
+      _apAgoEls.push([ago, x.at]);
+      const btn = document.createElement('button'); btn.className = 'x'; btn.textContent = '\u2715'; btn.title = 'dismiss';
+      btn.addEventListener('click', () => apDismiss(x.id));
+      top.append(tag, ago, btn);
+      const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = x.text;
+      card.append(top, txt);
+      _apStack.append(card);
+    }
+    if (_apList.length > 1) {
+      const more = document.createElement('div'); more.className = 'more';
+      const label = document.createElement('span');
+      label.textContent = _apList.length > AP_SHOWN ? `+${_apList.length - AP_SHOWN} more` : `${_apList.length} alerts`;
+      const all = document.createElement('button'); all.textContent = 'Dismiss all';
+      all.addEventListener('click', apDismissAll);
+      more.append(label, all);
+      _apStack.append(more);
+    }
+  }
+  function apDismiss(id) { _apList = _apList.filter(x => Number(x.id) !== Number(id)); _apSave(); apRender(); }
+  function apDismissAll() { _apList = []; _apSave(); apRender(); }
+
+  // Called for every alert the game still showed as unread when we read it.
+  function _alertPopupAdd(a, text, ts) {
+    if (apOn && !apOn.checked) return;
+    const id = Number(a.id);
+    if (!Number.isFinite(id) || _apList.some(x => Number(x.id) === id)) return;
+    const hit = _classifyAlert(text);                    // event alerts (surge / restock / safe deposit) keep their event name as the title
+    _apList.push({ id, type: String(a.type || ''), text: text || '(no text)', at: ts, label: hit ? hit.d.label : undefined });
+    _apList.sort((p, q) => q.id - p.id);
+    if (_apList.length > AP_KEPT) _apList.length = AP_KEPT;
+    _apSave(); apRender();
+  }
+
+  if (apOn) apOn.addEventListener('change', apRender);
+  setIv(() => { const now = Date.now() + _skew; for (const [el, at] of _apAgoEls) el.textContent = apAgo(at, now); }, 30_000);
+  _alertPopupsCleanup = () => { _apHost.remove(); };
+  apRender();
+  // (end of floating alert popups)
+
   // ── Event detection from the game's own data (no DOM scraping) ─────────────
   // How the real client gets these (from its bundle in resources/):
   //  • Mini events are server-side ALERTS. Every reply's `state` has `unread_alerts`; when it goes up we read
@@ -5996,6 +6108,7 @@ select option{background:#161616;color:var(--text)}
       for (const a of fresh) {
         const ts = toMs(a.created_at) ?? Date.now();
         const age = Date.now() + _skew - ts;
+        if (a.read_at == null) _alertPopupAdd(a, _plainText(a.message), ts);   // floating popup for EVERY new alert, not just events
         if (age > _EVT_WIN_MS) continue;                 // older than the event window: history, not news
         const text = _plainText(a.message);
         const hit = _classifyAlert(text);
