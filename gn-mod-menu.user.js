@@ -3725,10 +3725,13 @@ select option{background:#161616;color:var(--text)}
     FLICKER: true,   // neon look only: make the picture an animated GIF that flickers like a neon sign (false = still PNG picture)
     NEON_PAD: 14,    // neon look: margin round the picture (the glow needs room)
     NEON_GAP: 8,     // neon look: space between cards
-    // flicker: this many randomly chosen cards blink, one at a time and each at its own moment. A blink is a small frame
-    // covering just that card, so the picture stays light for the browser to animate (a whole-picture blink made it lag).
+    // flicker: this many randomly chosen cards blink, FLICKER_GROUP of them at the same moment (a group is picked from
+    // FLICKER_REACH cards that sit next to each other, so the blink frame stays small). Few frames and small frames keep the
+    // file light: the whole-picture blink lagged the browser, and a version with ~100 frames made the server answer HTTP 500.
     FLICKER_CARDS: 20,
-    FLICKER_GAP: [350, 1300],   // ms the picture rests before the next card blinks (a random time in this range)
+    FLICKER_GROUP: 5,
+    FLICKER_REACH: 9,
+    FLICKER_GAP: [800, 2400],   // ms the picture rests before the next group blinks (a random time in this range)
     FLICKER_START: 1500,        // ms the steady lit picture is shown at the start of every loop
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
@@ -3938,22 +3941,33 @@ select option{background:#161616;color:var(--text)}
     }
     return out;
   }
-  // Who blinks, and when. n random cards (out of total) each get one quick stutter of 2 or 3 dips (light or deep), one card at
-  // a time, with the lit picture resting in between. Returns { baseMs, steps: [{ card, level, ms }] }; level '' (card -1)
-  // is a wait, 'd1' a light dip, 'd2' a deep one. The steps always start and end with a wait and never have two in a row.
+  // Who blinks, and when. n random cards (out of total) blink in groups of cfg.group at the same moment; the cards of a group
+  // are picked from cards that sit close together (cards are numbered in picture order, cfg.reach is how many nearby cards a
+  // group is picked from), so the blink frame stays small. Each group gets one quick stutter of 2 or 3 dips (light or deep)
+  // and the lit picture rests in between. Returns { baseMs, steps: [{ cards, level, ms }] }; cards [] is a wait, level 'd1' a
+  // light dip, 'd2' a deep one. The steps always start and end with a wait and never have two waits in a row.
   function gtFlickerPlan(total, n, cfg, rnd) {
-    const ids = Array.from({ length: total }, (_, i) => i);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = ids[i]; ids[i] = ids[j]; ids[j] = t; }
+    const group = Math.max(1, cfg.group || 1), reach = Math.max(group, cfg.reach || group);
+    n = Math.max(0, Math.min(n, total));
+    const free = Array.from({ length: total }, (_, i) => i), groups = [];
+    for (let got = 0; got < n;) {
+      const want = Math.min(group, n - got), a = free[Math.floor(rnd() * free.length)];
+      const near = free.slice().sort((x, y) => Math.abs(x - a) - Math.abs(y - a) || x - y).slice(0, Math.max(want, reach));
+      for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = near[i]; near[i] = near[j]; near[j] = t; }
+      const pick = near.slice(0, want).sort((x, y) => x - y);
+      for (const c of pick) free.splice(free.indexOf(c), 1);
+      groups.push(pick); got += want;
+    }
     const between = (lo, hi) => Math.round(lo + rnd() * (hi - lo)), steps = [];
-    for (const card of ids.slice(0, Math.max(0, Math.min(n, total)))) {
-      steps.push({ card: -1, level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
+    for (const cards of groups) {
+      steps.push({ cards: [], level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
       const dips = 2 + Math.floor(rnd() * 2);
       for (let k = 0; k < dips; k++) {
-        if (k) steps.push({ card: -1, level: '', ms: between(50, 110) });
-        steps.push({ card, level: rnd() < 0.5 ? 'd1' : 'd2', ms: between(45, 80) });
+        if (k) steps.push({ cards: [], level: '', ms: between(50, 110) });
+        steps.push({ cards, level: rnd() < 0.5 ? 'd1' : 'd2', ms: between(45, 80) });
       }
     }
-    if (steps.length) steps.push({ card: -1, level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
+    if (steps.length) steps.push({ cards: [], level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
     return { baseMs: cfg.start, steps };
   }
   // base: RGBA pixels (W*H*4) of the lit picture, baseMs: how long it is shown first. frames: [{ rgba, ms }] where rgba
@@ -4161,20 +4175,20 @@ select option{background:#161616;color:var(--text)}
     }
     if (!blob) throw new Error('the browser could not encode the picture');
 
-    // Flicker: an animated GIF of the lit picture with a few random cards blinking, one at a time. Every blink is a small
-    // frame covering just that card, so the picture stays light to animate. Any failure keeps the still PNG picture.
+    // Flicker: an animated GIF of the lit picture with a few random cards blinking, a group at a time. Every blink is a small
+    // frame covering just that group, so the picture stays light to animate. Any failure keeps the still PNG picture.
     let animated = false;
     if (neon && G.FLICKER && blob.type === 'image/png') {
       try {
         const W = cv.width, H = cv.height, byCard = new Map();
         for (const it of items) if (it.card !== undefined) { if (!byCard.has(it.card)) byCard.set(it.card, []); byCard.get(it.card).push(it); }
         const ids = [...byCard.keys()];
-        const plan = gtFlickerPlan(ids.length, G.FLICKER_CARDS, { gap: G.FLICKER_GAP, start: G.FLICKER_START }, Math.random);
+        const plan = gtFlickerPlan(ids.length, G.FLICKER_CARDS, { gap: G.FLICKER_GAP, start: G.FLICKER_START, group: G.FLICKER_GROUP, reach: G.FLICKER_REACH }, Math.random);
         const cache = new Map();
-        // one card's rectangle of the picture (with room for its glow) with a dip painted over that card only
-        const grab = (id, level) => {
-          const key = id + level; if (cache.has(key)) return cache.get(key);
-          const its = byCard.get(id); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        // the rectangle round a group of cards (with room for their glow) with a dip painted over those cards only
+        const grab = (group, level) => {
+          const key = group.join(',') + level; if (cache.has(key)) return cache.get(key);
+          const its = group.flatMap(id => byCard.get(id)); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
           for (const it of its) { x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + it.h); }
           const rx = Math.max(0, Math.floor((x0 - 10) * S)), ry = Math.max(0, Math.floor((y0 - 10) * S));
           const rw = Math.min(W, Math.ceil((x1 + 10) * S)) - rx, rh = Math.min(H, Math.ceil((y1 + 10) * S)) - ry;
@@ -4185,7 +4199,7 @@ select option{background:#161616;color:var(--text)}
           cache.set(key, res); return res;
         };
         const lit = cv.getContext('2d').getImageData(0, 0, W, H).data;
-        const frames = plan.steps.map(s => s.card < 0 ? { rgba: null, ms: s.ms } : { ...grab(ids[s.card], s.level), ms: s.ms });
+        const frames = plan.steps.map(s => s.cards.length ? { ...grab(s.cards.map(c => ids[c]), s.level), ms: s.ms } : { rgba: null, ms: s.ms });
         const gif = gtGif(W, H, lit, plan.baseMs, frames);
         if (gif.length <= 10_000_000_000) { blob = new Blob([gif], { type: 'image/gif' }); animated = true; }
         else log('Garage picture: the flicker version is ' + Math.round(gif.length / 1024) + ' KB, over the 10 GB size cap - using the still picture', 'warn');

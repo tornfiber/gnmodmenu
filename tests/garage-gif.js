@@ -128,27 +128,33 @@ check('palette never exceeds 256 colours', gtGifPalette(photo, null, 256).length
   check('region frame: the lit picture is back afterwards', g.frames[2].pixels.every((v, i) => v === g.frames[0].pixels[i]));
 }
 
-// 5. who blinks and when
+// 5. who blinks and when: 20 cards, 5 at a time, in few frames
 {
-  const cfg = { gap: [350, 1300], start: 1500 }, p = gtFlickerPlan(100, 20, cfg, rnd), st = p.steps;
-  const dips = st.filter(s => s.card >= 0), hit = [...new Set(dips.map(s => s.card))];
+  const cfg = { gap: [800, 2400], start: 1500, group: 5, reach: 9 }, p = gtFlickerPlan(100, 20, cfg, rnd), st = p.steps;
+  const dips = st.filter(s => s.cards.length), hit = [...new Set(dips.flatMap(s => s.cards))];
+  const groups = [...new Set(dips.map(s => s.cards.join(',')))].map(k => k.split(',').map(Number));
   check('plan: exactly 20 different cards blink', hit.length === 20 && hit.every(c => c >= 0 && c < 100));
-  check('plan: 2 or 3 dips per card', hit.every(c => { const n = dips.filter(s => s.card === c).length; return n === 2 || n === 3; }));
-  check('plan: a card blinks in one go, one card at a time', hit.every(c => { const i = st.findIndex(s => s.card === c), j = st.length - 1 - [...st].reverse().findIndex(s => s.card === c); return st.slice(i, j + 1).every(s => s.card === c || s.card === -1); }));
-  check('plan: starts and ends with a wait, never two waits in a row', st[0].card === -1 && st[st.length - 1].card === -1 && st.every((s, i) => !i || s.card >= 0 || st[i - 1].card >= 0));
-  check('plan: rests between cards stay inside the configured range', st.filter((s, i) => s.card === -1 && (i === 0 || st[i - 1].card === -1 || st[i + 1] === undefined || (st[i - 1].card >= 0 && st[i + 1].card !== st[i - 1].card))).every(s => s.ms >= 350 && s.ms <= 1300));
+  check('plan: they blink 5 at a time (4 groups of 5)', groups.length === 4 && groups.every(g => g.length === 5));
+  check('plan: no card is in two groups', groups.flat().length === 20 && new Set(groups.flat()).size === 20);
+  check('plan: the cards of a group sit close together', groups.every(g => Math.max(...g) - Math.min(...g) <= 30), groups.map(g => Math.max(...g) - Math.min(...g)).join(','));
+  check('plan: 2 or 3 dips per group', groups.every(g => { const n = dips.filter(s => s.cards.join(',') === g.join(',')).length; return n === 2 || n === 3; }));
+  check('plan: a group blinks in one go, one group at a time', groups.every(g => { const k = g.join(','), i = st.findIndex(s => s.cards.join(',') === k), j = st.length - 1 - [...st].reverse().findIndex(s => s.cards.join(',') === k); return st.slice(i, j + 1).every(s => s.cards.join(',') === k || !s.cards.length); }));
+  check('plan: starts and ends with a wait, never two waits in a row', !st[0].cards.length && !st[st.length - 1].cards.length && st.every((s, i) => !i || s.cards.length || st[i - 1].cards.length));
+  check('plan: rests between groups stay inside the configured range', st.filter((s, i) => !s.cards.length && (i === 0 || !st[i - 1].cards.length || st[i + 1] === undefined || (st[i - 1].cards.length && st[i + 1].cards.join() !== st[i - 1].cards.join()))).every(s => s.ms >= 800 && s.ms <= 2400));
   check('plan: dips are quick (45-80 ms)', dips.every(s => s.ms >= 45 && s.ms <= 80 && (s.level === 'd1' || s.level === 'd2')));
+  check('plan: few frames (the 98-frame version got an HTTP 500)', st.length + 1 <= 30, (st.length + 1) + ' frames');
   const total = st.reduce((n, s) => n + s.ms, p.baseMs);
-  check('plan: the loop is a sensible length', total > 10000 && total < 40000, Math.round(total / 1000) + ' s');
-  check('plan: fewer cards than asked for means all of them blink', new Set(gtFlickerPlan(5, 20, cfg, rnd).steps.filter(s => s.card >= 0).map(s => s.card)).size === 5);
+  check('plan: the loop is a sensible length', total > 6000 && total < 40000, Math.round(total / 1000) + ' s');
+  const few = gtFlickerPlan(5, 20, cfg, rnd).steps.filter(s => s.cards.length);
+  check('plan: fewer cards than asked for means all of them blink', new Set(few.flatMap(s => s.cards)).size === 5);
   check('plan: no cards means no blinking', gtFlickerPlan(0, 20, cfg, rnd).steps.length === 0);
   check('plan: two plans are different (it is random)', JSON.stringify(gtFlickerPlan(100, 20, cfg, rnd)) !== JSON.stringify(gtFlickerPlan(100, 20, cfg, rnd)));
 }
 
-// 6. the script itself: cards are tagged, the config asks for 20, and no blink covers the whole picture any more
+// 6. the script itself: cards are tagged, the config asks for 20 in groups of 5, and no blink covers the whole picture
 check('each card tags its outline and text area', (src.match(/card: cards,/g) || []).length === 2);
-check('config: 20 random cards blink', /FLICKER_CARDS:\s*20\b/.test(src));
+check('config: 20 random cards blink, 5 at a time', /FLICKER_CARDS:\s*20\b/.test(src) && /FLICKER_GROUP:\s*5\b/.test(src));
 check('whole-picture blink sequence is gone', !src.includes('FLICKER_SEQ') && !src.includes('dipped(0.5)'));
-check('render uses the plan and per-card frames', src.includes('gtFlickerPlan(ids.length, G.FLICKER_CARDS') && src.includes('const grab = (id, level)'));
+check('render uses the plan and per-group frames', src.includes('gtFlickerPlan(ids.length, G.FLICKER_CARDS') && src.includes('const grab = (group, level)'));
 process.exit(ok ? 0 : 1);
 
