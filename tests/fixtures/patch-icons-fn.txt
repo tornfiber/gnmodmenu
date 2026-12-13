@@ -1,0 +1,21 @@
+  // Instant refresh of the game's green "ready" icons. The game only reads timers from replies to ITS requests, and its own
+  // state poll runs every 15 s. The GN Image Bridge (it runs before the page does) keeps hold of that poll as
+  // window.__gnStatePoll, so right after one of our requests teaches us a new timer we run the poll once and answer it
+  // ourselves, on the spot, with a reply that carries just those timers (no network request): the game then repaints its
+  // icons immediately. Without the bridge (1.1.0+) nothing changes: the icons catch up on the game's next 15 s poll.
+  function scheduleIconRefresh() {
+    if (_dead || _pokeT || !_timersDirty.size) return;
+    if (ref('icon-sync')?.checked === false) return;                        // switched off in the panel
+    if (typeof window.__gnStatePoll !== 'function') {
+      if (!_pokeWarned) { _pokeWarned = true; log('[icons] update the GN Image Bridge to 1.1.0 for instant green-icon refresh (until then: the game\'s next 15 s poll)', 'info'); }
+      return;
+    }
+    _pokeT = setTimeout(() => {                                             // short delay: one reply often teaches several timers
+      _pokeT = null;
+      if (_dead || !_timersDirty.size) return;
+      _instantFlag = true;
+      try { Promise.resolve(window.__gnStatePoll()).catch(() => {}); } catch (e) { _instantFlag = false; }
+      setTimeout(() => { _instantFlag = false; }, 2000);                    // the game never asked: drop the flag
+    }, 120);
+  }
+

@@ -1,0 +1,8 @@
+    // The poll we triggered ourselves (scheduleIconRefresh): answer it locally with the timers our requests learned.
+    if (_instantFlag && !_mine && !_dead && /\/api\/state(?:[?#]|$)/.test(url) && (!init?.method || String(init.method).toUpperCase() === 'GET')) {
+      _instantFlag = false;
+      const j = { type: 'success', payload: {}, state: {} };
+      if (topUpGameTimers(j)) {
+        return Promise.resolve(new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+    }

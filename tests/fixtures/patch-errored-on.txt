@@ -1,0 +1,7 @@
+    shadow.querySelectorAll('input[type=checkbox][id]').forEach(el => {
+      let on = el.checked;
+      // A module that switched itself off after an error still counts as ON, so a reload turns it back on.
+      // (One you switch off yourself ends up as OFF, not ERROR, so it stays off.)
+      if (!on && _MODULE_TOGS.includes(el.id) && ref(el.id.replace('-tog', '-stat'))?.textContent === 'ERROR') on = true;
+      checks[el.id] = on;
+    });

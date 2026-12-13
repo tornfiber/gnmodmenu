@@ -81,3 +81,7 @@ Last updated for **v2.5.4** (2026-12-10).
 ## Working on it (maintainer's PC)
 - Clone: `C:\Users\Fiber\Claude\my-project` (remote `tornfiber/gnmodmenu`, branch `main`). Git identity is set per-repo, not globally.
 - Workflow: edit → `node --check` → bump `@version` → commit → push → Tampermonkey picks it up. To roll back: `git revert <sha>` and push.
+
+## Working with several sessions
+
+Read **SESSIONS.md** first (or run `node scripts/checkin.js`). Each session works in its own git worktree (`node scripts/new-session.js <topic>`), tests are in `tests/` (`node tests/run-all.js`), and `node scripts/ship.js` rebases, bumps the version, tests and pushes.

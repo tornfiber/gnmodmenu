@@ -1,0 +1,23 @@
+  // ── Removing the garage section ─────────────────────────────────────────────
+  // Switching the Garage Tracker off takes the whole garage section (picture and text) off the profile again.
+  // The section always runs from this heading to the end of the profile (see spliceGarageBlock), so everything
+  // from here on is ours; whatever the user wrote above it is kept.
+  const GARAGE_BLOCK_START = '[center][b][size=16]🚗 Garage[/size][/b][/center]';
+  async function removeGarageBlock() {
+    const profRes = await GET('profile');
+    if (profRes.type === 'error') {
+      log('Garage Tracker: could not remove the garage section — ' + (profRes.context?.message ?? 'failed to load profile'), 'warn');
+      return;
+    }
+    const profile  = profRes.payload?.profile ?? profRes.payload ?? {};
+    const existing = profile.content ?? '';
+    const s = existing.indexOf(GARAGE_BLOCK_START);
+    if (s === -1) return;                                   // nothing of ours on the profile
+    const patchRes = await PATCH('profile', { profile: { ...profile, content: existing.slice(0, s).trimEnd() } });
+    if (patchRes.type === 'error') log('Garage Tracker: could not remove the garage section — ' + (patchRes.context?.message ?? 'failed'), 'warn');
+    else log('Garage section removed from profile ✓', 'good');
+  }
+  gtrkTog.addEventListener('change', () => {
+    if (!gtrkTog.checked) removeGarageBlock().catch(e => log('Garage Tracker: could not remove the garage section — ' + ((e && e.message) || e), 'warn'));
+  });
+

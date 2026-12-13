@@ -1,0 +1,23 @@
+# Sessions
+
+Several Claude sessions work on this repo. This file is how they avoid stepping on each other.
+**Read it at the start of a session (`node scripts/checkin.js` prints it), and add or update your row before you edit.**
+
+## Rules
+
+1. **One folder per session.** Never edit in a folder another session is using. Make your own:
+   `node scripts/new-session.js <topic>` creates `..\wt-<topic>` on branch `claude/<topic>` from the latest `origin/main`.
+2. **Check in first.** `node scripts/checkin.js` fetches and shows branch state, versions, recent commits, worktrees and this file. Then read `HANDOFF.md`.
+3. **Don't pick the version yourself.** `scripts/ship.js` sets `// @version` to origin/main's version + 1 at push time, so two sessions can't both ship the same number.
+4. **Claim before you edit.** One row per topic below. Name the feature or the area of `gn-mod-menu.user.js` you are changing. If a row overlaps your work, ask the user before starting.
+5. **Tests live in `tests/`.** `node tests/run-all.js` runs them all (plus a syntax check of the script). `ship.js` runs them before every push.
+6. **Ship with one command:** `node scripts/ship.js -m "what changed"` (fetch, rebase, version, tests, push). Use `--dry-run` to rehearse. It never force-pushes.
+7. **Clean up after shipping:** `git worktree remove ..\wt-<topic>` and `git branch -d claude/<topic>`, then set the row to done or delete it.
+
+## Claims
+
+| Topic | Branch / folder | Status | Notes |
+|---|---|---|---|
+| Session tooling (this file, `scripts/`, `tests/`) | `claude/session-tooling` / `wt-tooling` | shipped | no change to the userscript |
+| Garage Tracker: Bugatti missing from profile | `claude/garage-bugatti` / `wt-bugatti` | shipped in 2.11.1 | folder can be removed once the fix is confirmed in-game |
+| Armed Robbery weapon + mask picker, Black Market refactor | uncommitted in the main clone `my-project` | in progress, not pushed | was labelled 2.11.1 locally, which is now taken; `ship.js` will renumber it. Should move to its own worktree. |
