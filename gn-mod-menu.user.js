@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.6
+// @version      2.11.7
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3975,7 +3975,7 @@ select option{background:#161616;color:var(--text)}
     if (neon) gtDrawNeon(ctx, items, S, 1);
 
     let blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    if (blob && blob.size > 3_500_000) {          // very large garage: fall back to a solid-background JPEG
+    if (blob && blob.size > 10_000_000_000) {     // size cap set to 10 GB: effectively never falls back to a solid-background JPEG
       const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height;
       const x2 = c2.getContext('2d'); x2.fillStyle = '#1e1e1e'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(cv, 0, 0);
       blob = (await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9))) || blob;
@@ -4001,8 +4001,8 @@ select option{background:#161616;color:var(--text)}
         const seq = G.FLICKER_SEQ;
         const frames = seq.slice(1).map(([k, ms]) => ({ png: k ? L[k] : blank, ms, over: !!k }));
         const apng = gtApng(new Uint8Array(await blob.arrayBuffer()), seq[0][1], frames);
-        if (apng && apng.length <= 3_500_000) { blob = new Blob([apng], { type: 'image/png' }); animated = true; }
-        else log(apng ? 'Garage picture: the flicker version is ' + Math.round(apng.length / 1024) + ' KB (layers ' + [dip1, dip2].map(l => Math.round(l.length / 1024)).join('/') + ' KB), over the 3.5 MB limit - using the still picture' : 'Garage picture: could not build the flicker - using the still picture', 'warn');
+        if (apng && apng.length <= 10_000_000_000) { blob = new Blob([apng], { type: 'image/png' }); animated = true; }
+        else log(apng ? 'Garage picture: the flicker version is ' + Math.round(apng.length / 1024) + ' KB (layers ' + [dip1, dip2].map(l => Math.round(l.length / 1024)).join('/') + ' KB), over the 10 GB size cap - using the still picture' : 'Garage picture: could not build the flicker - using the still picture', 'warn');
       } catch (e) { log('Garage picture: flicker failed (' + ((e && e.message) || e) + ') - using the still picture', 'warn'); }
     }
     return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs], animated };
