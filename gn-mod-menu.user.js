@@ -3738,8 +3738,8 @@ select option{background:#161616;color:var(--text)}
     // PAGE_SLIDE = the ms of each in-between frame of a slide (more entries = smoother but a bigger file).
     // PAGE_MAX = most pages drawn per category (more cars than that are left off, to keep the file small).
     PAGED: true,
-    PAGE_COLS: 6,
-    PAGE_ROWS: 3,
+    PAGE_COLS: 3,
+    PAGE_ROWS: 6,
     PAGE_MAX: 6,
     PAGE_HOLD: 2000,
     PAGE_SLIDE: [40, 40, 40, 40],
