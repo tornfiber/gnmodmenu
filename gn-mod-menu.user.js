@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GN Mod Menu
 // @namespace    https://github.com/tornfiber/gnmodmenu
-// @version      2.11.9
+// @version      2.11.10
 // @description  Floating automation panel for gangsternation.net (safe, crimes, bank, market, prison, fraud, loot).
 // @match        https://www.gangsternation.net/*
 // @run-at       document-idle
@@ -3725,8 +3725,11 @@ select option{background:#161616;color:var(--text)}
     FLICKER: true,   // neon look only: make the picture an animated GIF that flickers like a neon sign (false = still PNG picture)
     NEON_PAD: 14,    // neon look: margin round the picture (the glow needs room)
     NEON_GAP: 8,     // neon look: space between cards
-    // flicker timing: [overlay, ms]. '' = just the lit picture, d1 = light dip, d2 = deep dip. The first entry is the lit picture.
-    FLICKER_SEQ: [['', 1900], ['d1', 60], ['', 110], ['d2', 70], ['', 90], ['d1', 50], ['', 2300], ['d2', 80], ['', 70], ['d1', 60], ['d2', 70], ['', 1500]],
+    // flicker: this many randomly chosen cards blink, one at a time and each at its own moment. A blink is a small frame
+    // covering just that card, so the picture stays light for the browser to animate (a whole-picture blink made it lag).
+    FLICKER_CARDS: 20,
+    FLICKER_GAP: [350, 1300],   // ms the picture rests before the next card blinks (a random time in this range)
+    FLICKER_START: 1500,        // ms the steady lit picture is shown at the start of every loop
     FONT: "Bahnschrift, 'Segoe UI', Arial, sans-serif",   // card font: any font installed on THIS PC (the picture is uploaded, so viewers need nothing)
   };
 
@@ -3935,9 +3938,29 @@ select option{background:#161616;color:var(--text)}
     }
     return out;
   }
+  // Who blinks, and when. n random cards (out of total) each get one quick stutter of 2 or 3 dips (light or deep), one card at
+  // a time, with the lit picture resting in between. Returns { baseMs, steps: [{ card, level, ms }] }; level '' (card -1)
+  // is a wait, 'd1' a light dip, 'd2' a deep one. The steps always start and end with a wait and never have two in a row.
+  function gtFlickerPlan(total, n, cfg, rnd) {
+    const ids = Array.from({ length: total }, (_, i) => i);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = ids[i]; ids[i] = ids[j]; ids[j] = t; }
+    const between = (lo, hi) => Math.round(lo + rnd() * (hi - lo)), steps = [];
+    for (const card of ids.slice(0, Math.max(0, Math.min(n, total)))) {
+      steps.push({ card: -1, level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
+      const dips = 2 + Math.floor(rnd() * 2);
+      for (let k = 0; k < dips; k++) {
+        if (k) steps.push({ card: -1, level: '', ms: between(50, 110) });
+        steps.push({ card, level: rnd() < 0.5 ? 'd1' : 'd2', ms: between(45, 80) });
+      }
+    }
+    if (steps.length) steps.push({ card: -1, level: '', ms: between(cfg.gap[0], cfg.gap[1]) });
+    return { baseMs: cfg.start, steps };
+  }
   // base: RGBA pixels (W*H*4) of the lit picture, baseMs: how long it is shown first. frames: [{ rgba, ms }] where rgba
-  // is the whole picture as it looks during that frame (same size; the same array may be used again and again, it is
-  // encoded once), or null for "just the lit picture" (a wait). Returns the GIF bytes; it loops forever.
+  // is the whole picture as it looks during that frame (same size), or null for "just the lit picture" (a wait). A frame
+  // may instead cover only a rectangle: { x, y, w, h, rgba, ms }, where rgba holds just that rectangle (a small frame is
+  // much lighter for a browser to play). The same rgba array may be used again and again, it is encoded once. Returns the
+  // GIF bytes; it loops forever.
   function gtGif(W, H, base, baseMs, frames) {
     const parts = [], u16 = v => [v & 255, (v >> 8) & 255], cs = ms => Math.max(2, Math.round(ms / 10));
     const add = a => parts.push(a instanceof Uint8Array ? a : Uint8Array.from(a));
@@ -3950,26 +3973,29 @@ select option{background:#161616;color:var(--text)}
     add([0x2C, 0, 0, 0, 0, ...u16(W), ...u16(H), 0x87]); add(table(pal0, 256)); add(gtGifLzw(px0, 8));
     // an overlay: only the pixels that differ from the lit picture (in their bounding box), the rest transparent
     const layers = new Map();
-    const layer = rgba => {
+    const layer = f => {
+      const rgba = f.rgba;
       if (layers.has(rgba)) return layers.get(rgba);
-      const pick = []; let x0 = W, x1 = -1, y0 = H, y1 = -1;
-      for (let i = 0; i < W * H; i++) {
-        const p = i * 4;
-        if (rgba[p] !== base[p] || rgba[p + 1] !== base[p + 1] || rgba[p + 2] !== base[p + 2]) {
-          pick.push(i); const x = i % W, y = (i / W) | 0;
-          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      const rx = f.w ? f.x : 0, ry = f.w ? f.y : 0, rw = f.w || W, rh = f.w ? f.h : H;   // the rectangle rgba covers
+      const pick = []; let x0 = rw, x1 = -1, y0 = rh, y1 = -1;
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0, p = y * rw * 4, q = ((ry + y) * W + rx) * 4; x < rw; x++, p += 4, q += 4) {
+          if (rgba[p] !== base[q] || rgba[p + 1] !== base[q + 1] || rgba[p + 2] !== base[q + 2]) {
+            pick.push(y * rw + x);
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
         }
       }
       let res = null;
       if (pick.length) {
-        const pal = gtGifPalette(rgba, pick, 255), w = x1 - x0 + 1, h = y1 - y0 + 1, mask = new Uint8Array(W * H);
+        const pal = gtGifPalette(rgba, pick, 255), w = x1 - x0 + 1, h = y1 - y0 + 1, mask = new Uint8Array(rw * rh);
         for (const i of pick) mask[i] = 1;
-        res = { x: x0, y: y0, w, h, pal, lzw: gtGifLzw(gtGifDither(rgba, W, x0, y0, w, h, mask, pal, 255), 8) };
+        res = { x: rx + x0, y: ry + y0, w, h, pal, lzw: gtGifLzw(gtGifDither(rgba, rw, x0, y0, w, h, mask, pal, 255), 8) };
       }
       layers.set(rgba, res); return res;
     };
     for (const f of frames) {
-      const L = f.rgba ? layer(f.rgba) : null;
+      const L = f.rgba ? layer(f) : null;
       if (L) {
         add([0x21, 0xF9, 4, 0x0D, ...u16(cs(f.ms)), 255, 0]);                                            // restore afterwards, colour 255 = clear
         add([0x2C, ...u16(L.x), ...u16(L.y), ...u16(L.w), ...u16(L.h), 0x87]); add(table(L.pal, 256)); add(L.lzw);
@@ -4116,8 +4142,8 @@ select option{background:#161616;color:var(--text)}
           for (const ln of lines) { put(ln, tx, ty, fn, 'left', '#f4f4f4'); ty += LH; }
           if (car.price) put(car.price + ' each', tx, ty - LH / 2 + SUB / 2, fs, 'left', '#b0b0b0');
           if (neon) {
-            items.push({ t: 'rect', x: x + 1, y: y + 1, w: G.CARD_W - 2, h: G.CARD_H - 2, r: 8 });
-            items.push({ t: 'zone', x: x + IMG_W, y: y + 1, w: G.CARD_W - IMG_W - 1, h: G.CARD_H - 2, r: 8, c: '58,58,58' });
+            items.push({ t: 'rect', card: cards, x: x + 1, y: y + 1, w: G.CARD_W - 2, h: G.CARD_H - 2, r: 8 });
+            items.push({ t: 'zone', card: cards, x: x + IMG_W, y: y + 1, w: G.CARD_W - IMG_W - 1, h: G.CARD_H - 2, r: 8, c: '58,58,58' });
           }
           x += G.CARD_W + GAP; cards++;
         }
@@ -4135,22 +4161,32 @@ select option{background:#161616;color:var(--text)}
     }
     if (!blob) throw new Error('the browser could not encode the picture');
 
-    // Flicker: an animated GIF made of the lit picture plus overlays. Any failure keeps the still PNG picture.
+    // Flicker: an animated GIF of the lit picture with a few random cards blinking, one at a time. Every blink is a small
+    // frame covering just that card, so the picture stays light to animate. Any failure keeps the still PNG picture.
     let animated = false;
     if (neon && G.FLICKER && blob.type === 'image/png') {
       try {
-        const W = cv.width, H = cv.height;
-        const pixels = c => c.getContext('2d').getImageData(0, 0, W, H).data;
-        const dipped = a => {         // the lit picture with a dip of strength a painted over it
-          const c = document.createElement('canvas'); c.width = W; c.height = H;
-          const x = c.getContext('2d'); x.drawImage(cv, 0, 0); x.scale(S, S); gtDrawDim(x, items, S, a);
-          return pixels(c);
+        const W = cv.width, H = cv.height, byCard = new Map();
+        for (const it of items) if (it.card !== undefined) { if (!byCard.has(it.card)) byCard.set(it.card, []); byCard.get(it.card).push(it); }
+        const ids = [...byCard.keys()];
+        const plan = gtFlickerPlan(ids.length, G.FLICKER_CARDS, { gap: G.FLICKER_GAP, start: G.FLICKER_START }, Math.random);
+        const cache = new Map();
+        // one card's rectangle of the picture (with room for its glow) with a dip painted over that card only
+        const grab = (id, level) => {
+          const key = id + level; if (cache.has(key)) return cache.get(key);
+          const its = byCard.get(id); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const it of its) { x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + it.h); }
+          const rx = Math.max(0, Math.floor((x0 - 10) * S)), ry = Math.max(0, Math.floor((y0 - 10) * S));
+          const rw = Math.min(W, Math.ceil((x1 + 10) * S)) - rx, rh = Math.min(H, Math.ceil((y1 + 10) * S)) - ry;
+          const c = document.createElement('canvas'); c.width = rw; c.height = rh;
+          const x = c.getContext('2d'); x.drawImage(cv, -rx, -ry);
+          x.translate(-rx, -ry); x.scale(S, S); gtDrawDim(x, its, S, level === 'd2' ? 0.85 : 0.5);
+          const res = { x: rx, y: ry, w: rw, h: rh, rgba: x.getImageData(0, 0, rw, rh).data };
+          cache.set(key, res); return res;
         };
-        const lit = pixels(cv), L = { d1: dipped(0.5), d2: dipped(0.85) };
-        // [dip or '' for "just the lit picture", milliseconds]: steady for a while, then a few quick stutters
-        const seq = G.FLICKER_SEQ;
-        const frames = seq.slice(1).map(([k, ms]) => ({ rgba: k ? L[k] : null, ms }));
-        const gif = gtGif(W, H, lit, seq[0][1], frames);
+        const lit = cv.getContext('2d').getImageData(0, 0, W, H).data;
+        const frames = plan.steps.map(s => s.card < 0 ? { rgba: null, ms: s.ms } : { ...grab(ids[s.card], s.level), ms: s.ms });
+        const gif = gtGif(W, H, lit, plan.baseMs, frames);
         if (gif.length <= 10_000_000_000) { blob = new Blob([gif], { type: 'image/gif' }); animated = true; }
         else log('Garage picture: the flicker version is ' + Math.round(gif.length / 1024) + ' KB, over the 10 GB size cap - using the still picture', 'warn');
       } catch (e) { log('Garage picture: flicker failed (' + ((e && e.message) || e) + ') - using the still picture', 'warn'); }

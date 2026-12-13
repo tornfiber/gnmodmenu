@@ -6,7 +6,7 @@ const a = src.indexOf('// <gt-gif>'), b = src.indexOf('// </gt-gif>');
 let ok = true;
 const check = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); if (!c) ok = false; };
 if (a < 0 || b < a) { console.log('FAIL encoder block not found in the script'); process.exit(1); }
-const { gtGif, gtGifLzw, gtGifPalette } = new Function(src.slice(a, b) + '\n;return { gtGif, gtGifLzw, gtGifPalette };')();
+const { gtGif, gtGifLzw, gtGifPalette, gtFlickerPlan } = new Function(src.slice(a, b) + '\n;return { gtGif, gtGifLzw, gtGifPalette, gtFlickerPlan };')();
 
 // ---- independent decoder (spec LZW, frames composited with disposal 1/2/3) ----
 function lzwDecode(data, minCode) {
@@ -103,5 +103,52 @@ check('photo: lit frame close to the original', err(pg.frames[0].pixels, photo) 
 check('photo: dip frame close to the dimmed original', err(pg.frames[1].pixels, pd) < 8, 'mean error ' + err(pg.frames[1].pixels, pd).toFixed(2));
 check('photo: lit picture returns after the dip, identical to frame 0', pg.frames[2].pixels.every((v, i) => v === pg.frames[0].pixels[i]));
 check('palette never exceeds 256 colours', gtGifPalette(photo, null, 256).length <= 256);
+
+// 4. a frame that covers only a rectangle (one card's blink): small, exact, and the picture is back afterwards
+{
+  const RW = 120, RH = 80, b2 = new Uint8ClampedArray(RW * RH * 4);
+  for (let i = 0; i < RW * RH; i++) b2.set([30, 30, 30, 255], i * 4);
+  const rx = 50, ry = 30, rw = 40, rh = 20, dipPx = new Uint8ClampedArray(rw * rh * 4);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+    const edge = x === 0 || y === 0 || x === rw - 1 || y === rh - 1;
+    b2.set(edge ? [255, 205, 80, 255] : [58, 58, 58, 255], ((ry + y) * RW + rx + x) * 4);
+    dipPx.set(edge ? [128, 102, 40, 255] : [44, 44, 44, 255], (y * rw + x) * 4);
+  }
+  const g = decodeGif(gtGif(RW, RH, b2, 1000, [{ x: rx, y: ry, w: rw, h: rh, rgba: dipPx, ms: 60 }, { rgba: null, ms: 200 }]));
+  const [fx, fy, fw, fh] = g.frames[1].rect;
+  check('region frame: only that card rectangle is sent', fx === rx && fy === ry && fw === rw && fh === rh, JSON.stringify(g.frames[1].rect));
+  let exact = true, rest = true;
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const inside = x >= rx && x < rx + rw && y >= ry && y < ry + rh, o = (y * RW + x) * 4, px = g.frames[1].pixels;
+    const want = inside ? dipPx.subarray(((y - ry) * rw + x - rx) * 4, ((y - ry) * rw + x - rx) * 4 + 3) : b2.subarray(o, o + 3);
+    for (let c = 0; c < 3; c++) if (px[o + c] !== want[c]) { if (inside) exact = false; else rest = false; }
+  }
+  check('region frame: the dip is exact inside the card', exact);
+  check('region frame: the rest of the picture is untouched', rest);
+  check('region frame: the lit picture is back afterwards', g.frames[2].pixels.every((v, i) => v === g.frames[0].pixels[i]));
+}
+
+// 5. who blinks and when
+{
+  const cfg = { gap: [350, 1300], start: 1500 }, p = gtFlickerPlan(100, 20, cfg, rnd), st = p.steps;
+  const dips = st.filter(s => s.card >= 0), hit = [...new Set(dips.map(s => s.card))];
+  check('plan: exactly 20 different cards blink', hit.length === 20 && hit.every(c => c >= 0 && c < 100));
+  check('plan: 2 or 3 dips per card', hit.every(c => { const n = dips.filter(s => s.card === c).length; return n === 2 || n === 3; }));
+  check('plan: a card blinks in one go, one card at a time', hit.every(c => { const i = st.findIndex(s => s.card === c), j = st.length - 1 - [...st].reverse().findIndex(s => s.card === c); return st.slice(i, j + 1).every(s => s.card === c || s.card === -1); }));
+  check('plan: starts and ends with a wait, never two waits in a row', st[0].card === -1 && st[st.length - 1].card === -1 && st.every((s, i) => !i || s.card >= 0 || st[i - 1].card >= 0));
+  check('plan: rests between cards stay inside the configured range', st.filter((s, i) => s.card === -1 && (i === 0 || st[i - 1].card === -1 || st[i + 1] === undefined || (st[i - 1].card >= 0 && st[i + 1].card !== st[i - 1].card))).every(s => s.ms >= 350 && s.ms <= 1300));
+  check('plan: dips are quick (45-80 ms)', dips.every(s => s.ms >= 45 && s.ms <= 80 && (s.level === 'd1' || s.level === 'd2')));
+  const total = st.reduce((n, s) => n + s.ms, p.baseMs);
+  check('plan: the loop is a sensible length', total > 10000 && total < 40000, Math.round(total / 1000) + ' s');
+  check('plan: fewer cards than asked for means all of them blink', new Set(gtFlickerPlan(5, 20, cfg, rnd).steps.filter(s => s.card >= 0).map(s => s.card)).size === 5);
+  check('plan: no cards means no blinking', gtFlickerPlan(0, 20, cfg, rnd).steps.length === 0);
+  check('plan: two plans are different (it is random)', JSON.stringify(gtFlickerPlan(100, 20, cfg, rnd)) !== JSON.stringify(gtFlickerPlan(100, 20, cfg, rnd)));
+}
+
+// 6. the script itself: cards are tagged, the config asks for 20, and no blink covers the whole picture any more
+check('each card tags its outline and text area', (src.match(/card: cards,/g) || []).length === 2);
+check('config: 20 random cards blink', /FLICKER_CARDS:\s*20\b/.test(src));
+check('whole-picture blink sequence is gone', !src.includes('FLICKER_SEQ') && !src.includes('dipped(0.5)'));
+check('render uses the plan and per-card frames', src.includes('gtFlickerPlan(ids.length, G.FLICKER_CARDS') && src.includes('const grab = (id, level)'));
 process.exit(ok ? 0 : 1);
 
