@@ -944,6 +944,30 @@ select option{background:#161616;color:var(--text)}
             <button class="miss-action-btn" id="auct-preview" title="show what would be listed, without listing anything">preview</button>
           </div>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Auto-buy mods</span>
+            <div class="feat-right">
+              <span class="timer" id="mods-timer"></span>
+              <span class="status" id="mods-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="mods-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">spends Mod Coins in the Mod Coin store: one of each wanted mod, cheapest first, then again until the coins run out; checks again every 10 min</div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Which mods</span>
+            <input type="text" id="mods-which" placeholder="blank = all, or e.g. turbo, ecu" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Own up to</span>
+            <input type="number" id="mods-cap" min="0" placeholder="0 = no limit" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Keep coins</span>
+            <input type="number" id="mods-keep" min="0" placeholder="0" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+            <button class="miss-action-btn" id="mods-preview" title="show what would be bought, without buying anything">preview</button>
+          </div>
+        </div>
       </div>
 
       <!-- ── CASINO TAB ── -->
@@ -1143,6 +1167,8 @@ select option{background:#161616;color:var(--text)}
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const auctStat  = ref('auct-stat'),  auctTimer = ref('auct-timer'),  auctTog  = ref('auct-tog');
   const auctPeriod = ref('auct-period'), auctRepeat = ref('auct-repeat'), auctPreview = ref('auct-preview');
+  const modsStat = ref('mods-stat'), modsTimer = ref('mods-timer'), modsTog = ref('mods-tog');
+  const modsWhich = ref('mods-which'), modsCap = ref('mods-cap'), modsKeep = ref('mods-keep'), modsPreview = ref('mods-preview');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
@@ -1328,7 +1354,7 @@ select option{background:#161616;color:var(--text)}
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false, roul: false, slot: false, auct: false,
+    vtft: false, exch: false, roul: false, slot: false, auct: false, mods: false,
   };
   let paused = false;
   const _running = {}; // per-module: true while its run*() promise is still alive
@@ -3712,6 +3738,146 @@ select option{background:#161616;color:var(--text)}
   });
 
 
+  // ── Auto-buy mods ───────────────────────────────────────────────────────────
+  // Spends Mod Coins in the Black Market's Mod Coin store.
+  //  list:  GET store?id=mod_coin -> payload { detail: "3,599" (the coin balance), products: [{ id: "body_kit-item:mod_coin",
+  //         hash, title: "Body Kit", cost_string: "40 Mod Coins", owned_count, is_affordable, wait_until, locked_message,
+  //         daily_limit, daily_limit_used }] }
+  //  buy:   the Black Market's own buy call, the same one the weapon deals use: POST blackmarket { store_id, deal_id, hash },
+  //         answered with "You paid 40 Mod Coins for Body Kit."
+  // A pass buys ONE of every wanted mod that fits, cheapest first, then looks at the store again and repeats, so the coins
+  // are spread over the mods instead of all going on the cheapest one. It stops when nothing more fits, and looks again
+  // every 10 minutes (more coins may have come in).
+  // <mods-pure>
+  const MODS_STORE = 'mod_coin';
+  const modsNum = t => { const n = Number(String(t ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && String(t ?? '').match(/\d/) ? n : null; };   // "1,000 Mod Coins" -> 1000
+  function modsParseStore(payload) {        // -> { coins, items: [{ id, hash, title, cost, owned, blocked }] } or { error }
+    const products = Array.isArray(payload?.products) ? payload.products : null;
+    if (!products) return { error: 'the Mod Coin store did not list any products' };
+    const coins = modsNum(payload?.detail);
+    if (coins === null) return { error: 'the store did not say how many Mod Coins you have' };
+    const items = [];
+    for (const p of products) {
+      const cost = modsNum(p?.cost_string);
+      if (!p || !p.id || !p.hash || !cost || cost <= 0) continue;
+      const limited = p.daily_limit != null && Number(p.daily_limit_used) >= Number(p.daily_limit);
+      items.push({ id: String(p.id), hash: String(p.hash), title: String(p.title ?? p.id), cost, owned: Number(p.owned_count) || 0,
+        blocked: !!(p.locked_message || p.wait_until || p.is_affordable === false || limited) });
+    }
+    return { coins, items };
+  }
+  // The "Which mods" box: names or parts of names separated by commas ("turbo, ecu"); empty means every mod.
+  function modsWanted(title, which) {
+    const terms = String(which ?? '').toLowerCase().split(/[,;]/).map(s => s.trim()).filter(Boolean);
+    if (!terms.length) return true;
+    const t = String(title ?? '').toLowerCase();
+    return terms.some(x => t.includes(x));
+  }
+  // One pass: the mods to buy (one of each), cheapest first. cap = own at most this many of a mod (0 = no limit),
+  // keep = leave at least this many coins unspent.
+  function modsRound(items, coins, cap, keep) {
+    const buy = []; let left = coins;
+    for (const it of [...items].sort((a, b) => a.cost - b.cost || a.title.localeCompare(b.title))) {
+      if (it.blocked) continue;
+      if (cap > 0 && it.owned >= cap) continue;
+      if (left - it.cost < keep) continue;
+      buy.push(it); left -= it.cost;
+    }
+    return { buy, left };
+  }
+  // Everything a run would buy from this store state (what "preview" shows): passes repeated until nothing fits.
+  function modsPlan(items, coins, cap, keep) {
+    const counts = new Map(); let left = coins, spent = 0, n = 0;
+    let cur = items.map(it => ({ ...it }));
+    for (let pass = 0; pass < 500; pass++) {
+      const r = modsRound(cur, left, cap, keep);
+      if (!r.buy.length) break;
+      for (const it of r.buy) { it.owned++; counts.set(it.title, (counts.get(it.title) ?? 0) + 1); spent += it.cost; n++; }
+      left = r.left;
+    }
+    return { counts, spent, bought: n, left };
+  }
+  // </mods-pure>
+
+  const modsOpts = () => ({ which: modsWhich.value, cap: Math.max(0, parseInt(modsCap.value, 10) || 0), keep: Math.max(0, parseInt(modsKeep.value, 10) || 0) });
+
+  async function modsLoad() {
+    const r = await GET('store?id=' + MODS_STORE);
+    if (r.type === 'error') return { error: r.context?.message ?? 'could not load the Mod Coin store' };
+    return modsParseStore(r.payload);
+  }
+
+  // One purchase. Waits out prison and "try again in N seconds" replies and retries a few times; anything else is a refusal.
+  async function modsBuy(it) {
+    for (let attempt = 0; attempt < 3 && !stop.mods && !_dead; attempt++) {
+      const r = await POST('blackmarket', { store_id: MODS_STORE, deal_id: it.id, hash: it.hash });
+      if (r.type !== 'error') return { ok: true, msg: r.context?.message ?? '' };
+      const msg = r.context?.message ?? r.error?.message ?? '';
+      if (isPrisonError(msg)) { await waitOutPrison(modsStat, modsTimer); continue; }
+      const wait = parseWait(msg);
+      if (wait !== null) { const ms = Math.max(wait, 2000); const cancel = startCountdown(modsTimer, ms); await sleep(ms); cancel(); continue; }
+      if (isRetryableError(msg)) { await sleep(10_000); continue; }
+      return { ok: false, msg: msg || 'refused' };
+    }
+    return { ok: false, msg: 'gave up after retries' };
+  }
+
+  async function runMods() {
+    log('Auto-buy mods: started', 'info');
+    while (!stop.mods && !_dead) {
+      const bought = new Map(); let spent = 0, streak = 0, lastFail = '', gaveUp = false;
+      for (let pass = 0; pass < 100 && !stop.mods && !_dead && !gaveUp; pass++) {
+        const st = await modsLoad();
+        if (st.error) { log('Auto-buy mods: ' + st.error, 'err'); modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
+        const o = modsOpts();
+        const { buy } = modsRound(st.items.filter(it => modsWanted(it.title, o.which)), st.coins, o.cap, o.keep);
+        if (!buy.length) break;
+        for (const it of buy) {
+          if (stop.mods || _dead) break;
+          const res = await modsBuy(it);
+          if (res.ok) { bought.set(it.title, (bought.get(it.title) ?? 0) + 1); spent += it.cost; streak = 0; lastFail = ''; }
+          else {
+            log(`Could not buy ${it.title}: ${res.msg}`, 'err');
+            streak = res.msg === lastFail ? streak + 1 : 1; lastFail = res.msg;
+            if (streak >= 3) { log('Auto-buy mods: stopping, the game keeps refusing with the same message', 'warn'); gaveUp = true; break; }
+          }
+          await sleep(400);
+        }
+      }
+      const n = [...bought.values()].reduce((a, b) => a + b, 0);
+      if (n) log(`Auto-buy mods: bought ${n} for ${spent.toLocaleString()} Mod Coins: ` + [...bought].map(([t, c]) => `${c} x ${t}`).join(', '), 'good');
+      else if (!gaveUp) log('Auto-buy mods: nothing to buy right now', 'info');
+      if (gaveUp) { modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
+
+      if (stop.mods || _dead) break;
+      setStat(modsStat, 'WAITING');
+      const cancel = startCountdown(modsTimer, 600000);
+      try { for (let t = 0; t < 600 && !stop.mods && !_dead; t += 5) await sleep(5000); } finally { cancel(); }
+      if (!stop.mods && !_dead) setStat(modsStat, 'RUNNING');
+    }
+    modsTog.checked = false;
+    setStat(modsStat, 'OFF');
+  }
+
+  // "Preview" shows what a run would buy with the coins you have now, without buying anything.
+  modsPreview.addEventListener('click', async () => {
+    modsPreview.disabled = true;
+    try {
+      const st = await modsLoad();
+      if (st.error) { log('Mod preview: ' + st.error, 'warn'); return; }
+      const o = modsOpts();
+      const items = st.items.filter(it => modsWanted(it.title, o.which));
+      const p = modsPlan(items, st.coins, o.cap, o.keep);
+      log(`Mod preview: you have ${st.coins.toLocaleString()} Mod Coins; a run would buy ${p.bought} mod(s) for ${p.spent.toLocaleString()}, leaving ${p.left.toLocaleString()}` +
+          (items.length ? '' : ' (no mod matches the "Which mods" box)'), 'info');
+      for (const [t, c] of [...p.counts].sort((a, b) => b[1] - a[1]).slice(0, 12)) log(`  ${c} x ${t}`, 'info');
+      if (p.counts.size > 12) log(`  ...and ${p.counts.size - 12} more mods`, 'info');
+    } catch (e) {
+      log('Mod preview failed: ' + ((e && e.message) || e), 'err');
+    } finally { modsPreview.disabled = false; }
+  });
+
+
   // ── Garage picture grid ─────────────────────────────────────────────────────
   // Draws the garage as ONE picture (car photo + name + quantity per card, like the game's own garage cards) on a
   // canvas, uploads it the same way the profile editor's "Add image" button does (POST images), and the tracker then
@@ -5109,6 +5275,7 @@ select option{background:#161616;color:var(--text)}
   wire(roulTog, roulStat, 'roul', runRoulette);
   wire(slotTog, slotStat, 'slot', runSlots);
   wire(auctTog, auctStat, 'auct', runAuctionAll);
+  wire(modsTog, modsStat, 'mods', runMods);
   // Load the Slots bet amounts the first time the casino tab is opened
   shadow.querySelector('.tab[data-tab="casino"]').addEventListener('click', () => { if (!_slotAmtsLoaded) loadSlotAmounts(); });
   wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
@@ -6238,9 +6405,9 @@ select option{background:#161616;color:var(--text)}
   // (staggered, so they don't all fire requests at the same moment).
   const _SET_KEY = 'gn-mod-settings';
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
-    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct'].map(k => k + '-tog');
+    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct', 'mods'].map(k => k + '-tog');
   const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'auct-period']; // options arrive after load, so a saved value needs a temporary option
-  const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars never starts by itself either
+  const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
   const _resumeWait = {};  // module key -> epoch ms its on-screen wait was due to end before the reload
