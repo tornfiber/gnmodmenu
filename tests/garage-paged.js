@@ -7,7 +7,7 @@ const check = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (x ?
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), 'utf8').replace(/\r\n/g, '\n');
 const block = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b); if (i < 0 || j < i) throw new Error(a + ' block not found'); return src.slice(i, j); };
-const { gtGifSeq } = new Function(block('// <gt-gif>', '// </gt-gif>') + '\n;return { gtGifSeq };')();
+const { gtGifSeq, gtGifSeqG, gtDrainAsync } = new Function(block('// <gt-gif>', '// </gt-gif>') + '\n;return { gtGifSeq, gtGifSeqG, gtDrainAsync };')();
 const { gtPagePlan, gtPageSteps } = new Function(block('// <gt-pages>', '// </gt-pages>') + '\n;return { gtPagePlan, gtPageSteps };')();
 const g = fs.readFileSync(path.join(__dirname, 'garage-gif.js'), 'utf8');
 const { decodeGif } = new Function(g.slice(g.indexOf('function lzwDecode'), g.indexOf('let seed')) + '\n;return { decodeGif };')();
@@ -71,4 +71,22 @@ const cars = n => Array.from({ length: n }, (_, i) => ({ name: 'Car ' + i, count
   check('the part that did not change is untouched in frame 1', d.frames[1].rect[0] >= 60, JSON.stringify(d.frames[1].rect));
 }
 
-process.exit(ok ? 0 : 1);
+// (exit happens at the end of the async checks below)
+// ---- the encoder works in slices, so the page never freezes ----
+(async () => {
+  const W = 700, H = 500; let seed = 3; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const mk = sx => { const a = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { const x = (i % W) + sx, y = (i / W) | 0; a.set([(x * 0.35 + rnd() * 25) & 255, (y * 0.5 + rnd() * 25) & 255, ((x + y) * 0.2 + rnd() * 30) & 255, 255], i * 4); } return a; };
+  const frames = [{ rgba: mk(0), ms: 100 }, { rgba: mk(40), ms: 40 }, { rgba: mk(80), ms: 40 }];
+  const sync = gtGifSeq(W, H, 3, n => frames[n]);
+  // step it by hand and time every slice between two yields
+  let slices = 0, worst = 0, last = Date.now();
+  const g = gtGifSeqG(W, H, 3, n => frames[n]); let r;
+  while (!(r = g.next()).done) { const now = Date.now(); worst = Math.max(worst, now - last); last = Date.now(); slices++; }
+  worst = Math.max(worst, Date.now() - last);
+  check('the encoder hands control back many times (not once per frame)', slices > 30, slices + ' slices for 3 frames');
+  check('no slice runs long enough to freeze the page (worst < 120 ms)', worst < 120, 'worst slice ' + worst + ' ms');
+  const viaAsync = await gtDrainAsync(gtGifSeqG(W, H, 3, n => frames[n]));
+  check('async encoding gives exactly the same bytes as the all-at-once call', viaAsync.length === sync.length && viaAsync.every((v, i) => v === sync[i]), viaAsync.length + ' vs ' + sync.length + ' bytes');
+  process.exit(ok ? 0 : 1);
+})();
+
