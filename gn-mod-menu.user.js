@@ -953,7 +953,7 @@ select option{background:#161616;color:var(--text)}
               <label class="toggle"><input type="checkbox" id="mods-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">spends Mod Coins in the Mod Coin store: one of each wanted mod, cheapest first, then again until the coins run out; checks again every 10 min</div>
+          <div class="feat-desc">spends Mod Coins in the Mod Coin store: one of each wanted mod (not the Exhaust Flamethrower), cheapest first, then again until the coins run out; checks again every 10 min</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
             <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Which mods</span>
             <input type="text" id="mods-which" placeholder="blank = all, or e.g. turbo, ecu" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
@@ -3750,6 +3750,7 @@ select option{background:#161616;color:var(--text)}
   // every 10 minutes (more coins may have come in).
   // <mods-pure>
   const MODS_STORE = 'mod_coin';
+  const MODS_NEVER = ['exhaust_flamethrower'];   // mods that are never bought (the product id starts with one of these)
   const modsNum = t => { const n = Number(String(t ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && String(t ?? '').match(/\d/) ? n : null; };   // "1,000 Mod Coins" -> 1000
   function modsParseStore(payload) {        // -> { coins, items: [{ id, hash, title, cost, owned, blocked }] } or { error }
     const products = Array.isArray(payload?.products) ? payload.products : null;
@@ -3760,6 +3761,7 @@ select option{background:#161616;color:var(--text)}
     for (const p of products) {
       const cost = modsNum(p?.cost_string);
       if (!p || !p.id || !p.hash || !cost || cost <= 0) continue;
+      if (MODS_NEVER.some(k => String(p.id).startsWith(k + '-'))) continue;
       const limited = p.daily_limit != null && Number(p.daily_limit_used) >= Number(p.daily_limit);
       items.push({ id: String(p.id), hash: String(p.hash), title: String(p.title ?? p.id), cost, owned: Number(p.owned_count) || 0,
         blocked: !!(p.locked_message || p.wait_until || p.is_affordable === false || limited) });
