@@ -8,8 +8,8 @@ const check = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (x ?
 const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), 'utf8').replace(/\r\n/g, '\n');
 const a = src.indexOf('// <mods-pure>'), b = src.indexOf('// </mods-pure>');
 if (a < 0 || b < a) { console.log('FAIL pure block not found'); process.exit(1); }
-const { modsNum, modsParseStore, modsWanted, modsRound, modsPlan } =
-  new Function(src.slice(a, b) + '\n;return { modsNum, modsParseStore, modsWanted, modsRound, modsPlan };')();
+const { modsNum, modsParseStore, modsChosen, modsRound, modsPlan } =
+  new Function(src.slice(a, b) + '\n;return { modsNum, modsParseStore, modsChosen, modsRound, modsPlan };')();
 
 const prod = (title, cost, owned, extra = {}) => ({ id: title.toLowerCase().replace(/ /g, '_') + '-item:mod_coin', hash: 'h_' + title, title,
   cost_string: cost + ' Mod Coins', owned_count: owned, wait_until: null, locked_message: null, is_affordable: true, daily_limit: null, daily_limit_used: 1, ...extra });
@@ -42,11 +42,11 @@ check('junk / empty -> null', modsNum('') === null && modsNum(null) === null && 
   check('no balance -> an error (never buy blind)', !!modsParseStore({ products: [] }).error);
 }
 
-// ---- which mods ----
-check('blank box = every mod', modsWanted('Turbocharger', '') && modsWanted('Turbocharger', '  ') && modsWanted('Turbocharger', undefined));
-check('part of a name, any case', modsWanted('Turbocharger', 'TURBO') && !modsWanted('Spoiler', 'turbo'));
-check('several names with commas or semicolons', modsWanted('ECU Chip', 'turbo, ecu') && modsWanted('Turbocharger', 'ecu; turbo') && !modsWanted('Spoiler', 'turbo, ecu'));
-check('stray commas are ignored', modsWanted('Spoiler', ',, ,') === true);
+// ---- which mods (the ticked boxes) ----
+check('nothing ticked in the Mod Coin store = every mod', modsChosen('turbocharger-item:mod_coin', new Set(), true) && modsChosen('x', undefined, true));
+check('something ticked = only those', modsChosen('turbocharger-item:mod_coin', new Set(['turbocharger-item:mod_coin']), true) && !modsChosen('spoiler-item:mod_coin', new Set(['turbocharger-item:mod_coin']), true));
+check('nothing ticked in the other stores = nothing', !modsChosen('respect_refill-item:hustle_coin', new Set(), false) && !modsChosen('x', undefined, false));
+check('ticking works the same in those stores', modsChosen('respect_refill-item:hustle_coin', new Set(['respect_refill-item:hustle_coin']), false));
 
 // ---- one pass ----
 {
@@ -82,13 +82,46 @@ check('stray commas are ignored', modsWanted('Spoiler', ',, ,') === true);
   check('the plan cannot loop forever', modsPlan([{ id: 'a', hash: 'h', title: 'A', cost: 1, owned: 0, blocked: false }], 1e9, 0, 0).bought <= 500);
 }
 
+// ---- the other two stores (real replies, trimmed) ----
+{
+  const mk = (id, title, cost, extra = {}) => ({ id, hash: 'h_' + id, title, cost_string: cost, owned_count: null, wait_until: null, locked_message: null, is_affordable: true, daily_limit: null, daily_limit_used: 0, ...extra });
+  const money = { detail: '$45,204', products: [
+    mk('thanksgiving_gift', 'Thanksgiving Gift', null, { locked_message: 'Reached limit of 1 per player' }),
+    mk('prison_bribe-money', '10 Prison Bribes', '$150,000', { owned_count: 101, wait_until: '2026-12-14T12:29:05+00:00', is_affordable: false, daily_limit_used: 1 }),
+    mk('garage_crusher_limit', '2 Vehicle Crusher', '$500,000', { is_affordable: false }),
+    mk('melee_pack', 'Melee Pack', '$75,000', { is_affordable: false }),
+    mk('revolver-money', 'Revolver', '$100,000', { owned_count: 0, is_affordable: false }) ] };
+  const hust = { detail: '267', products: [
+    mk('xp_boost-item:hustle_coin', 'XP Boost', '1 Hustle Coin', { wait_until: '2026-12-14T16:52:30+00:00' }),
+    mk('respect_refill-item:hustle_coin', 'Respect Refill', '5 Hustle Coins'),
+    mk('scratch_card-item:hustle_coin', '10 Scratch Cards', '5 Hustle Coins', { owned_count: 0, wait_until: '2026-12-14T16:52:29+00:00' }),
+    mk('bomb_technician-item:hustle_coin', '1h x Bomb Technician', '10 Hustle Coins'),
+    mk('double_xp-item:hustle_coin', '1h x Double XP', '50 Hustle Coins', { wait_until: '2026-12-14T16:30:22+00:00' }),
+    mk('half_crimes_timer-item:hustle_coin', '1h x Half Crimes Timer', '100 Hustle Coins', { wait_until: '2026-12-14T16:30:19+00:00' }) ] };
+  const m = modsParseStore(money), h = modsParseStore(hust);
+  check('money store: balance "$45,204" -> 45204, prices "$150,000" -> 150000', m.coins === 45204 && m.items.find(i => i.title === '10 Prison Bribes').cost === 150000);
+  check('money store: a free gift (no price) is skipped', !m.items.some(i => i.title === 'Thanksgiving Gift'));
+  check('money store: on cooldown / too expensive items are all blocked, so nothing would be bought', m.items.every(i => i.blocked) && modsRound(m.items, m.coins, 0, 0).buy.length === 0);
+  check('hustle store: balance 267, "1 Hustle Coin" -> 1, "5 Hustle Coins" -> 5', h.coins === 267 && h.items.find(i => i.title === 'XP Boost').cost === 1 && h.items.find(i => i.title === 'Respect Refill').cost === 5);
+  check('hustle store: items on cooldown (wait_until) are blocked, the rest are free to buy', h.items.filter(i => i.blocked).map(i => i.title).join() === 'XP Boost,10 Scratch Cards,1h x Double XP,1h x Half Crimes Timer');
+  const pickedH = new Set(['respect_refill-item:hustle_coin', 'scratch_card-item:hustle_coin', 'xp_boost-item:hustle_coin']);
+  const named = h.items.filter(i => modsChosen(i.id, pickedH, false));
+  check('hustle store: ticking respect refill, scratch cards and xp boost, and buying once -> only Respect Refill (the others are on cooldown)', modsRound(named, h.coins, 0, 0).buy.map(i => i.title).join() === 'Respect Refill');
+  check('nothing ticked in these stores matches nothing (blankMeansAll = false)', h.items.filter(i => modsChosen(i.id, new Set(), false)).length === 0);
+  check('nothing ticked in the Mod Coin store still means every mod (the default)', modsChosen('spoiler-item:mod_coin', new Set()) === true && modsChosen('spoiler-item:mod_coin', new Set(), true) === true);
+  const once1 = modsPlan(h.items.filter(i => modsChosen(i.id, new Set(['respect_refill-item:hustle_coin', 'bomb_technician-item:hustle_coin']), false)), h.coins, 0, 0, 1);
+  check('one pass only: each named item at most once, never repeated', once1.bought === 2 && [...once1.counts.values()].every(c => c === 1) && once1.spent === 15, JSON.stringify([...once1.counts]));
+  const many = modsPlan(h.items.filter(i => modsChosen(i.id, new Set(['respect_refill-item:hustle_coin']), false)), h.coins, 0, 0);
+  check('without the one-pass limit the same item would be bought again and again (why the limit exists)', many.counts.get('Respect Refill') > 10);
+  check('a store reply with a "money" balance cannot be mistaken for coins: parse never fails on the $ sign', modsNum('$45,204') === 45204);
+}
+
 // ---- wired into the panel ----
 {
   const has = (re, what) => check('wiring: ' + what, re.test(src));
   has(/id="mods-tog"/, 'the on/off switch is in the panel');
   has(/id="mods-stat"/, 'the status label is in the panel');
   has(/id="mods-timer"/, 'the countdown label is in the panel');
-  has(/id="mods-which"[^>]*type="text"|type="text"[^>]*id="mods-which"/, 'the Which mods box is a text field (saved with the settings)');
   has(/id="mods-cap"[^>]*>|type="number"[^>]*id="mods-cap"/, 'the Own up to box exists');
   has(/id="mods-keep"/, 'the Keep coins box exists');
   has(/id="mods-preview"/, 'the preview button exists');
@@ -96,9 +129,17 @@ check('stray commas are ignored', modsWanted('Spoiler', ',, ,') === true);
   has(/wire\(modsTog, modsStat, 'mods', runMods\)/, 'the switch starts runMods');
   has(/'auct', 'mods'\]\.map\(k => k \+ '-tog'\)/, 'the switch is remembered like the other modules');
   has(/_NO_AUTOSTART = \[[^\]]*'mods-tog'[^\]]*\]/, 'it never starts by itself after a reload (it spends currency)');
-  has(/POST\('blackmarket', \{ store_id: MODS_STORE, deal_id: it\.id, hash: it\.hash \}\)/, 'it buys with the Black Market call: store_id, deal_id, hash');
-  has(/GET\('store\?id=' \+ MODS_STORE\)/, 'it reads the Mod Coin store');
-  check('every id used in code exists in the markup', ['mods-tog', 'mods-stat', 'mods-timer', 'mods-which', 'mods-cap', 'mods-keep', 'mods-preview'].every(id => src.includes('id="' + id + '"')));
+  has(/POST\('blackmarket', \{ store_id: storeId, deal_id: it\.id, hash: it\.hash \}\)/, 'it buys with the Black Market call: store_id, deal_id, hash');
+  has(/GET\('store\?id=' \+ storeId\)/, 'it reads the store it is shopping in');
+  has(/id: 'mod_coin'[\s\S]*id: 'hustle_coin'[\s\S]*id: 'money'/, 'the three stores: mod_coin, hustle_coin, money');
+  const boxes = key => [...src.matchAll(/<input type="checkbox" id="(mods-pick-[^"]+)" data-mods-store="([^"]+)" data-pid="([^"]+)">/g)].filter(m => m[2] === key);
+  check('wiring: a tick box for every mod (19), hustle item (12) and money item (10)', boxes('mod_coin').length === 19 && boxes('hustle_coin').length === 12 && boxes('money').length === 10, [boxes('mod_coin').length, boxes('hustle_coin').length, boxes('money').length].join('/'));
+  check('wiring: every tick box has its own id (the saved settings are keyed by id)', new Set(['mod_coin', 'hustle_coin', 'money'].flatMap(k => boxes(k).map(m => m[1]))).size === 41);
+  check('wiring: the product ids belong to their store', boxes('mod_coin').every(m => m[3].endsWith('-item:mod_coin')) && boxes('hustle_coin').every(m => m[3].endsWith('-item:hustle_coin')) && boxes('money').every(m => !m[3].includes(':')));
+  check('wiring: the Exhaust Flamethrower has no tick box', !boxes('mod_coin').some(m => /exhaust_flamethrower/.test(m[3])));
+  check('wiring: the all / none buttons exist for each list', ['mod_coin', 'hustle_coin', 'money'].every(k => src.includes('data-mods-set="' + k + ':all"') && src.includes('data-mods-set="' + k + ':none"')));
+  check('wiring: every product from the real Hustle and Money store replies has a tick box', ['xp_boost-item:hustle_coin', 'respect_refill-item:hustle_coin', 'scratch_card-item:hustle_coin', 'double_xp-item:hustle_coin', 'half_crimes_timer-item:hustle_coin', 'prison_bribe-money', 'garage_crusher_limit', 'safe_assist-money', 'petrol_bomb-money', 'melee_pack', 'revolver-money', 'pistol-money', 'shotgun-money', 'submachine_gun-money', 'assault_rifle-money'].every(id => src.includes('data-pid="' + id + '"')));
+  check('every id used in code exists in the markup', ['mods-tog', 'mods-stat', 'mods-timer', 'mods-cap', 'mods-keep', 'mods-preview'].every(id => src.includes('id="' + id + '"')));
 }
 
 process.exit(ok ? 0 : 1);

@@ -953,11 +953,7 @@ select option{background:#161616;color:var(--text)}
               <label class="toggle"><input type="checkbox" id="mods-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">spends Mod Coins in the Mod Coin store: one of each wanted mod (not the Exhaust Flamethrower), cheapest first, then again until the coins run out; checks again every 10 min</div>
-          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
-            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Which mods</span>
-            <input type="text" id="mods-which" placeholder="blank = all, or e.g. turbo, ecu" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
-          </div>
+          <div class="feat-desc">Tick what to buy. Mod Coin store: one of each ticked mod (none ticked = every mod, never the Exhaust Flamethrower), cheapest first, again until the coins run out. Hustle Coin and Money stores: only ticked items, once per check. Checks every 10 min</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
             <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Own up to</span>
             <input type="number" id="mods-cap" min="0" placeholder="0 = no limit" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
@@ -967,6 +963,65 @@ select option{background:#161616;color:var(--text)}
             <input type="number" id="mods-keep" min="0" placeholder="0" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
             <button class="miss-action-btn" id="mods-preview" title="show what would be bought, without buying anything">preview</button>
           </div>
+          <details style="margin-top:6px">
+            <summary style="font-size:10px;color:#8a9bb5;cursor:pointer">Mod Coin store <span style="color:#4a607a">(none ticked = every mod)</span></summary>
+            <div style="display:flex;gap:6px;margin:4px 0"><button class="miss-action-btn" data-mods-set="mod_coin:all">all</button><button class="miss-action-btn" data-mods-set="mod_coin:none">none</button></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-body_kit_item_mod_coin" data-mods-store="mod_coin" data-pid="body_kit-item:mod_coin"> Body Kit</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-bucket_seats_item_mod_coin" data-mods-store="mod_coin" data-pid="bucket_seats-item:mod_coin"> Bucket Seats</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-cargo_box_item_mod_coin" data-mods-store="mod_coin" data-pid="cargo_box-item:mod_coin"> Cargo Box</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-ceramic_brakes_item_mod_coin" data-mods-store="mod_coin" data-pid="ceramic_brakes-item:mod_coin"> Ceramic Brakes</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-chrome_spinners_item_mod_coin" data-mods-store="mod_coin" data-pid="chrome_spinners-item:mod_coin"> Chrome Spinners</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-ecu_chip_item_mod_coin" data-mods-store="mod_coin" data-pid="ecu_chip-item:mod_coin"> ECU Chip</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-neon_underglow_item_mod_coin" data-mods-store="mod_coin" data-pid="neon_underglow-item:mod_coin"> Neon Underglow</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-racing_decals_item_mod_coin" data-mods-store="mod_coin" data-pid="racing_decals-item:mod_coin"> Racing Decals</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-racing_gearbox_item_mod_coin" data-mods-store="mod_coin" data-pid="racing_gearbox-item:mod_coin"> Racing Gearbox</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-roll_cage_item_mod_coin" data-mods-store="mod_coin" data-pid="roll_cage-item:mod_coin"> Roll Cage</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-spoiler_item_mod_coin" data-mods-store="mod_coin" data-pid="spoiler-item:mod_coin"> Spoiler</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-sports_exhaust_item_mod_coin" data-mods-store="mod_coin" data-pid="sports_exhaust-item:mod_coin"> Sports Exhaust</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-sports_suspension_item_mod_coin" data-mods-store="mod_coin" data-pid="sports_suspension-item:mod_coin"> Sports Suspension</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-sports_tyres_item_mod_coin" data-mods-store="mod_coin" data-pid="sports_tyres-item:mod_coin"> Sports Tyres</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-subwoofer_item_mod_coin" data-mods-store="mod_coin" data-pid="subwoofer-item:mod_coin"> Subwoofer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-supercharger_item_mod_coin" data-mods-store="mod_coin" data-pid="supercharger-item:mod_coin"> Supercharger</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-turbocharger_item_mod_coin" data-mods-store="mod_coin" data-pid="turbocharger-item:mod_coin"> Turbocharger</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-vanity_plates_item_mod_coin" data-mods-store="mod_coin" data-pid="vanity_plates-item:mod_coin"> Vanity Plates</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-window_tints_item_mod_coin" data-mods-store="mod_coin" data-pid="window_tints-item:mod_coin"> Window Tints</label>
+            </div>
+          </details>
+          <details style="margin-top:6px">
+            <summary style="font-size:10px;color:#8a9bb5;cursor:pointer">Hustle Coin store <span style="color:#4a607a">(none ticked = buy nothing)</span></summary>
+            <div style="display:flex;gap:6px;margin:4px 0"><button class="miss-action-btn" data-mods-set="hustle_coin:all">all</button><button class="miss-action-btn" data-mods-set="hustle_coin:none">none</button></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-xp_boost_item_hustle_coin" data-mods-store="hustle_coin" data-pid="xp_boost-item:hustle_coin"> XP Boost</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-respect_refill_item_hustle_coin" data-mods-store="hustle_coin" data-pid="respect_refill-item:hustle_coin"> Respect Refill</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-scratch_card_item_hustle_coin" data-mods-store="hustle_coin" data-pid="scratch_card-item:hustle_coin"> 10 Scratch Cards</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-bomb_technician_item_hustle_coin" data-mods-store="hustle_coin" data-pid="bomb_technician-item:hustle_coin"> 1h Bomb Technician</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-small_crimes_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="small_crimes_half_timer-item:hustle_coin"> 30m Small Crimes Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-police_chase_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="police_chase_half_timer-item:hustle_coin"> 30m Police Chase Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-looting_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="looting_half_timer-item:hustle_coin"> 30m Looting Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-bomb_defusal_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="bomb_defusal_half_timer-item:hustle_coin"> 30m Bomb Defusal Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-prison_busting_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="prison_busting_half_timer-item:hustle_coin"> 30m Prison Busting Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-vehicle_theft_half_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="vehicle_theft_half_timer-item:hustle_coin"> 30m Vehicle Theft Half Timer</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-double_xp_item_hustle_coin" data-mods-store="hustle_coin" data-pid="double_xp-item:hustle_coin"> 1h Double XP</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-half_crimes_timer_item_hustle_coin" data-mods-store="hustle_coin" data-pid="half_crimes_timer-item:hustle_coin"> 1h Half Crimes Timer</label>
+            </div>
+          </details>
+          <details style="margin-top:6px">
+            <summary style="font-size:10px;color:#8a9bb5;cursor:pointer">Money store <span style="color:#4a607a">(none ticked = buy nothing)</span></summary>
+            <div style="display:flex;gap:6px;margin:4px 0"><button class="miss-action-btn" data-mods-set="money:all">all</button><button class="miss-action-btn" data-mods-set="money:none">none</button></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-prison_bribe_money" data-mods-store="money" data-pid="prison_bribe-money"> 10 Prison Bribes</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-garage_crusher_limit" data-mods-store="money" data-pid="garage_crusher_limit"> 2 Vehicle Crusher</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-safe_assist_money" data-mods-store="money" data-pid="safe_assist-money"> 1h Safe Assist</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-petrol_bomb_money" data-mods-store="money" data-pid="petrol_bomb-money"> 30 Petrol Bombs</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-melee_pack" data-mods-store="money" data-pid="melee_pack"> Melee Pack</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-revolver_money" data-mods-store="money" data-pid="revolver-money"> Revolver</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-pistol_money" data-mods-store="money" data-pid="pistol-money"> Pistol</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-shotgun_money" data-mods-store="money" data-pid="shotgun-money"> Shotgun</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-submachine_gun_money" data-mods-store="money" data-pid="submachine_gun-money"> Submachine Gun</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="mods-pick-assault_rifle_money" data-mods-store="money" data-pid="assault_rifle-money"> Assault Rifle</label>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -1168,7 +1223,7 @@ select option{background:#161616;color:var(--text)}
   const auctStat  = ref('auct-stat'),  auctTimer = ref('auct-timer'),  auctTog  = ref('auct-tog');
   const auctPeriod = ref('auct-period'), auctRepeat = ref('auct-repeat'), auctPreview = ref('auct-preview');
   const modsStat = ref('mods-stat'), modsTimer = ref('mods-timer'), modsTog = ref('mods-tog');
-  const modsWhich = ref('mods-which'), modsCap = ref('mods-cap'), modsKeep = ref('mods-keep'), modsPreview = ref('mods-preview');
+  const modsCap = ref('mods-cap'), modsKeep = ref('mods-keep'), modsPreview = ref('mods-preview');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
@@ -3739,7 +3794,7 @@ select option{background:#161616;color:var(--text)}
 
 
   // ── Auto-buy mods ───────────────────────────────────────────────────────────
-  // Spends Mod Coins in the Black Market's Mod Coin store.
+  // Spends Mod Coins, Hustle Coins or money in the Black Market's stores (store?id=mod_coin / hustle_coin / money).
   //  list:  GET store?id=mod_coin -> payload { detail: "3,599" (the coin balance), products: [{ id: "body_kit-item:mod_coin",
   //         hash, title: "Body Kit", cost_string: "40 Mod Coins", owned_count, is_affordable, wait_until, locked_message,
   //         daily_limit, daily_limit_used }] }
@@ -3749,7 +3804,6 @@ select option{background:#161616;color:var(--text)}
   // are spread over the mods instead of all going on the cheapest one. It stops when nothing more fits, and looks again
   // every 10 minutes (more coins may have come in).
   // <mods-pure>
-  const MODS_STORE = 'mod_coin';
   const MODS_NEVER = ['exhaust_flamethrower'];   // mods that are never bought (the product id starts with one of these)
   const modsNum = t => { const n = Number(String(t ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && String(t ?? '').match(/\d/) ? n : null; };   // "1,000 Mod Coins" -> 1000
   function modsParseStore(payload) {        // -> { coins, items: [{ id, hash, title, cost, owned, blocked }] } or { error }
@@ -3768,14 +3822,12 @@ select option{background:#161616;color:var(--text)}
     }
     return { coins, items };
   }
-  // The "Which mods" box: names or parts of names separated by commas ("turbo, ecu"); empty means every mod.
-  function modsWanted(title, which) {
-    const terms = String(which ?? '').toLowerCase().split(/[,;]/).map(s => s.trim()).filter(Boolean);
-    if (!terms.length) return true;
-    const t = String(title ?? '').toLowerCase();
-    return terms.some(x => t.includes(x));
+  // Which products a store run may buy. picked = the product ids ticked in the panel. Nothing ticked means every product
+  // in the Mod Coin store (blankMeansAll) and nothing in the others.
+  function modsChosen(id, picked, blankMeansAll = true) {
+    return picked && picked.size ? picked.has(id) : !!blankMeansAll;
   }
-  // One pass: the mods to buy (one of each), cheapest first. cap = own at most this many of a mod (0 = no limit),
+    // One pass: the mods to buy (one of each), cheapest first. cap = own at most this many of a mod (0 = no limit),
   // keep = leave at least this many coins unspent.
   function modsRound(items, coins, cap, keep) {
     const buy = []; let left = coins;
@@ -3788,10 +3840,10 @@ select option{background:#161616;color:var(--text)}
     return { buy, left };
   }
   // Everything a run would buy from this store state (what "preview" shows): passes repeated until nothing fits.
-  function modsPlan(items, coins, cap, keep) {
+  function modsPlan(items, coins, cap, keep, maxPasses = 500) {
     const counts = new Map(); let left = coins, spent = 0, n = 0;
     let cur = items.map(it => ({ ...it }));
-    for (let pass = 0; pass < 500; pass++) {
+    for (let pass = 0; pass < maxPasses; pass++) {
       const r = modsRound(cur, left, cap, keep);
       if (!r.buy.length) break;
       for (const it of r.buy) { it.owned++; counts.set(it.title, (counts.get(it.title) ?? 0) + 1); spent += it.cost; n++; }
@@ -3801,18 +3853,30 @@ select option{background:#161616;color:var(--text)}
   }
   // </mods-pure>
 
-  const modsOpts = () => ({ which: modsWhich.value, cap: Math.max(0, parseInt(modsCap.value, 10) || 0), keep: Math.max(0, parseInt(modsKeep.value, 10) || 0) });
+  // The stores it can shop in.
+  //  Mod Coin store: with no mod ticked every mod is bought, and passes repeat until the coins are spent ("Own up to" and
+  //  "Keep coins" apply here).
+  //  Hustle Coin store and Money store: ONLY the items ticked in the panel are bought (none ticked = nothing), and each ticked item is
+  //  bought at most once per check, so nothing can be bought over and over; the game's own cooldowns still apply.
+  const modsStores = () => [
+    { id: 'mod_coin',    label: 'Mod Coin store',    all: true,  repeat: true,  cur: n => n.toLocaleString() + ' Mod Coins' },
+    { id: 'hustle_coin', label: 'Hustle Coin store', all: false, repeat: false, cur: n => n.toLocaleString() + ' Hustle Coins' },
+    { id: 'money',       label: 'Money store',       all: false, repeat: false, cur: n => '$' + n.toLocaleString() },
+  ];
+  const modsPicked = storeId => new Set([...shadow.querySelectorAll('input[data-mods-store="' + storeId + '"]:checked')].map(c => c.dataset.pid));
+  const modsActive = s => s.all || modsPicked(s.id).size > 0;          // a store with nothing ticked (and not "all") is skipped
+  const modsOpts = () => ({ cap: Math.max(0, parseInt(modsCap.value, 10) || 0), keep: Math.max(0, parseInt(modsKeep.value, 10) || 0) });
 
-  async function modsLoad() {
-    const r = await GET('store?id=' + MODS_STORE);
-    if (r.type === 'error') return { error: r.context?.message ?? 'could not load the Mod Coin store' };
+  async function modsLoad(storeId) {
+    const r = await GET('store?id=' + storeId);
+    if (r.type === 'error') return { error: r.context?.message ?? 'could not load the store' };
     return modsParseStore(r.payload);
   }
 
   // One purchase. Waits out prison and "try again in N seconds" replies and retries a few times; anything else is a refusal.
-  async function modsBuy(it) {
+  async function modsBuy(it, storeId) {
     for (let attempt = 0; attempt < 3 && !stop.mods && !_dead; attempt++) {
-      const r = await POST('blackmarket', { store_id: MODS_STORE, deal_id: it.id, hash: it.hash });
+      const r = await POST('blackmarket', { store_id: storeId, deal_id: it.id, hash: it.hash });
       if (r.type !== 'error') return { ok: true, msg: r.context?.message ?? '' };
       const msg = r.context?.message ?? r.error?.message ?? '';
       if (isPrisonError(msg)) { await waitOutPrison(modsStat, modsTimer); continue; }
@@ -3824,33 +3888,44 @@ select option{background:#161616;color:var(--text)}
     return { ok: false, msg: 'gave up after retries' };
   }
 
+  // Shops one store. Returns { bought: Map(title -> count), spent, error?, gaveUp? }.
+  async function modsRunStore(store) {
+    const bought = new Map(); let spent = 0, streak = 0, lastFail = '', gaveUp = false;
+    const o = modsOpts();
+    for (let pass = 0; pass < (store.repeat ? 100 : 1) && !stop.mods && !_dead && !gaveUp; pass++) {
+      const st = await modsLoad(store.id);
+      if (st.error) return { bought, spent, error: st.error };
+      const picked = modsPicked(store.id), items = st.items.filter(it => modsChosen(it.id, picked, store.all));
+      const { buy } = modsRound(items, st.coins, store.repeat ? o.cap : 0, store.repeat ? o.keep : 0);
+      if (!buy.length) break;
+      for (const it of buy) {
+        if (stop.mods || _dead) break;
+        const res = await modsBuy(it, store.id);
+        if (res.ok) { bought.set(it.title, (bought.get(it.title) ?? 0) + 1); spent += it.cost; streak = 0; lastFail = ''; }
+        else {
+          log(`Could not buy ${it.title} (${store.label}): ${res.msg}`, 'err');
+          streak = res.msg === lastFail ? streak + 1 : 1; lastFail = res.msg;
+          if (streak >= 3) { log('Auto-buy mods: stopping, the game keeps refusing with the same message', 'warn'); gaveUp = true; break; }
+        }
+        await sleep(400);
+      }
+    }
+    return { bought, spent, gaveUp };
+  }
+
   async function runMods() {
     log('Auto-buy mods: started', 'info');
     while (!stop.mods && !_dead) {
-      const bought = new Map(); let spent = 0, streak = 0, lastFail = '', gaveUp = false;
-      for (let pass = 0; pass < 100 && !stop.mods && !_dead && !gaveUp; pass++) {
-        const st = await modsLoad();
-        if (st.error) { log('Auto-buy mods: ' + st.error, 'err'); modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
-        const o = modsOpts();
-        const { buy } = modsRound(st.items.filter(it => modsWanted(it.title, o.which)), st.coins, o.cap, o.keep);
-        if (!buy.length) break;
-        for (const it of buy) {
-          if (stop.mods || _dead) break;
-          const res = await modsBuy(it);
-          if (res.ok) { bought.set(it.title, (bought.get(it.title) ?? 0) + 1); spent += it.cost; streak = 0; lastFail = ''; }
-          else {
-            log(`Could not buy ${it.title}: ${res.msg}`, 'err');
-            streak = res.msg === lastFail ? streak + 1 : 1; lastFail = res.msg;
-            if (streak >= 3) { log('Auto-buy mods: stopping, the game keeps refusing with the same message', 'warn'); gaveUp = true; break; }
-          }
-          await sleep(400);
-        }
+      for (const store of modsStores()) {
+        if (stop.mods || _dead) break;
+        if (!modsActive(store)) continue;
+        const res = await modsRunStore(store);
+        const n = [...res.bought.values()].reduce((a, b) => a + b, 0);
+        if (n) log(`Auto-buy (${store.label}): bought ${n} for ${store.cur(res.spent)}: ` + [...res.bought].map(([t, c]) => `${c} x ${t}`).join(', '), 'good');
+        else if (!res.error && !res.gaveUp) log(`Auto-buy (${store.label}): nothing to buy right now`, 'info');
+        if (res.error) { log(`Auto-buy (${store.label}): ${res.error}`, 'err'); modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
+        if (res.gaveUp) { modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
       }
-      const n = [...bought.values()].reduce((a, b) => a + b, 0);
-      if (n) log(`Auto-buy mods: bought ${n} for ${spent.toLocaleString()} Mod Coins: ` + [...bought].map(([t, c]) => `${c} x ${t}`).join(', '), 'good');
-      else if (!gaveUp) log('Auto-buy mods: nothing to buy right now', 'info');
-      if (gaveUp) { modsTog.checked = false; setStat(modsStat, 'ERROR'); return; }
-
       if (stop.mods || _dead) break;
       setStat(modsStat, 'WAITING');
       const cancel = startCountdown(modsTimer, 600000);
@@ -3861,24 +3936,36 @@ select option{background:#161616;color:var(--text)}
     setStat(modsStat, 'OFF');
   }
 
-  // "Preview" shows what a run would buy with the coins you have now, without buying anything.
+  // "Preview" shows what a run would buy with what you have now, store by store, without buying anything.
   modsPreview.addEventListener('click', async () => {
     modsPreview.disabled = true;
     try {
-      const st = await modsLoad();
-      if (st.error) { log('Mod preview: ' + st.error, 'warn'); return; }
       const o = modsOpts();
-      const items = st.items.filter(it => modsWanted(it.title, o.which));
-      const p = modsPlan(items, st.coins, o.cap, o.keep);
-      log(`Mod preview: you have ${st.coins.toLocaleString()} Mod Coins; a run would buy ${p.bought} mod(s) for ${p.spent.toLocaleString()}, leaving ${p.left.toLocaleString()}` +
-          (items.length ? '' : ' (no mod matches the "Which mods" box)'), 'info');
-      for (const [t, c] of [...p.counts].sort((a, b) => b[1] - a[1]).slice(0, 12)) log(`  ${c} x ${t}`, 'info');
-      if (p.counts.size > 12) log(`  ...and ${p.counts.size - 12} more mods`, 'info');
+      for (const store of modsStores()) {
+        if (!modsActive(store)) { log(`Preview (${store.label}): nothing ticked, so nothing would be bought`, 'info'); continue; }
+        const st = await modsLoad(store.id);
+        if (st.error) { log(`Preview (${store.label}): ${st.error}`, 'warn'); continue; }
+        const picked = modsPicked(store.id), items = st.items.filter(it => modsChosen(it.id, picked, store.all));
+        const p = store.repeat ? modsPlan(items, st.coins, o.cap, o.keep) : modsPlan(items, st.coins, 0, 0, 1);
+        log(`Preview (${store.label}): you have ${store.cur(st.coins)}; a run would buy ${p.bought} item(s) for ${store.cur(p.spent)}, leaving ${store.cur(p.left)}` +
+            (items.length ? '' : ' (nothing ticked is on sale in this store)'), 'info');
+        for (const [t, c] of [...p.counts].sort((a, b) => b[1] - a[1]).slice(0, 12)) log(`  ${c} x ${t}`, 'info');
+        if (p.counts.size > 12) log(`  ...and ${p.counts.size - 12} more`, 'info');
+      }
     } catch (e) {
-      log('Mod preview failed: ' + ((e && e.message) || e), 'err');
+      log('Preview failed: ' + ((e && e.message) || e), 'err');
     } finally { modsPreview.disabled = false; }
   });
 
+  // "all" / "none" buttons of the three lists
+  for (const b of shadow.querySelectorAll('[data-mods-set]')) {
+    b.addEventListener('click', () => {
+      const [store, what] = b.dataset.modsSet.split(':');
+      for (const c of shadow.querySelectorAll('input[data-mods-store="' + store + '"]')) {
+        if (c.checked !== (what === 'all')) { c.checked = what === 'all'; c.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+    });
+  }
 
   // ── Garage picture grid ─────────────────────────────────────────────────────
   // Draws the garage as ONE picture (car photo + name + quantity per card, like the game's own garage cards) on a
