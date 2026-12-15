@@ -848,6 +848,10 @@ select option{background:#161616;color:var(--text)}
             <span style="font-size:10px;color:#4a607a">picture grid on profile (needs GN Image Bridge)</span>
             <button class="miss-refresh-btn" id="gtrk-prev" style="margin-left:auto">Preview</button>
           </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
+            <label class="toggle"><input type="checkbox" id="gtrk-fam"><span class="slider"></span></label>
+            <span style="font-size:10px;color:#4a607a">include family garage</span>
+          </div>
           <div class="feat-row" style="margin-top:6px;gap:6px">
             <span class="feat-desc" style="margin:0">Banner</span>
             <input type="text" id="gtrk-banner" placeholder="uploaded image reference" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:2px 5px;border-radius:4px;outline:none" />
@@ -1229,7 +1233,7 @@ select option{background:#161616;color:var(--text)}
   const missList  = ref('miss-list');
   const syncStat  = ref('sync-stat'),  syncTog  = ref('sync-tog'),  syncUrl = ref('sync-url');
   const gtrkStat  = ref('gtrk-stat'),  gtrkTimer = ref('gtrk-timer'),  gtrkTog  = ref('gtrk-tog');
-  const gtrkImg = ref('gtrk-img'), gtrkPrev = ref('gtrk-prev'), gtrkPrevImg = ref('gtrk-prev-img');
+  const gtrkImg = ref('gtrk-img'), gtrkFam = ref('gtrk-fam'), gtrkPrev = ref('gtrk-prev'), gtrkPrevImg = ref('gtrk-prev-img');
   const gtrkBanner = ref('gtrk-banner'), gtrkBannerBtn = ref('gtrk-banner-btn');
 
   // ── Garage Viewer ──────────────────────────────────────────────────────────
@@ -4743,15 +4747,52 @@ select option{background:#161616;color:var(--text)}
     return null;
   }
 
+  // <gtrk-fam-pure>
+  // Fetches personal garage vehicles and, when includeFamily is enabled, merges family garage vehicles
+  // from GET family/vehicles (deduplicated by vehicle id).
+  async function fetchTrackerVehicles(includeFamily) {
+    const garageRes = await GET('garage');
+    if (garageRes.type === 'error') {
+      return { error: garageRes.context?.message ?? '', source: 'garage' };
+    }
+    const personal = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+    if (!includeFamily) return { vehicles: personal, personalCount: personal.length, familyCount: 0 };
+
+    const famRes = await GET('family/vehicles');
+    if (famRes.type === 'error') {
+      const msg = famRes.context?.message ?? '';
+      if (isPrisonError(msg) || parseWait(msg) !== null) return { error: msg, source: 'family' };
+      if (/not in a family|no family/i.test(msg)) {
+        return { vehicles: personal, personalCount: personal.length, familyCount: 0, familyNote: msg || 'not in a family' };
+      }
+      return { error: msg || 'failed to load family garage', source: 'family', soft: true };
+    }
+
+    const family = famRes.payload?.vehicles ?? famRes.payload ?? [];
+    const seenIds = new Set(personal.filter(v => v && v.id != null).map(v => v.id));
+    const merged = [...personal];
+    let familyCount = 0;
+    for (const v of family) {
+      if (v && v.id != null) {
+        if (seenIds.has(v.id)) continue;
+        seenIds.add(v.id);
+      }
+      merged.push(v);
+      familyCount++;
+    }
+    return { vehicles: merged, personalCount: personal.length, familyCount };
+  }
+  // </gtrk-fam-pure>
+
   // Preview button: draws the grid from the current garage and shows it in the panel (nothing is uploaded).
   let _gtPrevUrl = null;
   gtrkPrev.addEventListener('click', async () => {
     const label = gtrkPrev.textContent;
     gtrkPrev.disabled = true; gtrkPrev.textContent = 'drawing…';
     try {
-      const res = await GET('garage');
-      if (res.type === 'error') { log('Garage preview: ' + (res.context?.message ?? 'could not load the garage'), 'warn'); return; }
-      const out = await renderGarageImage(res.payload?.vehicles ?? res.payload ?? []);
+      const fetched = await fetchTrackerVehicles(gtrkFam.checked);
+      if (fetched.error) { log('Garage preview: ' + (fetched.error || 'could not load the garage'), 'warn'); return; }
+      const out = await renderGarageImage(fetched.vehicles);
       if (!out) { log('Garage preview: no cars in the garage', 'warn'); return; }
       if (_gtPrevUrl) URL.revokeObjectURL(_gtPrevUrl);
       _gtPrevUrl = URL.createObjectURL(out.blob);
@@ -4849,6 +4890,8 @@ select option{background:#161616;color:var(--text)}
     let curHeader = BLOCK_START;   // heading for this write: the banner picture when a banner is set
 
     let lastImgMode = null;   // picture grid vs text list: switching forces a refresh
+    let lastFamMode = null;   // personal only vs personal + family garage: switching forces a refresh
+    let lastFamNote = null;   // last "not in a family" note logged
     let lastBannerRef = null;   // banner reference last written to the profile (a change forces an update)
     let _gtrkLogged = null, _gtrkFail = 0;   // _gtrkLogged: last garage we logged deltas for; _gtrkFail: consecutive failed profile updates
   let lastGarageSnap = null; // { [name]: count } — for change detection only
@@ -4941,10 +4984,10 @@ select option{background:#161616;color:var(--text)}
     while (!stop.gtrk) {
       setStat(gtrkStat, 'RUNNING');
 
-      // 1. Fetch garage
-      const garageRes = await GET('garage');
-      if (garageRes.type === 'error') {
-        const msg = garageRes.context?.message ?? '';
+      // 1. Fetch garage (and family garage if enabled)
+      const fetched = await fetchTrackerVehicles(gtrkFam.checked);
+      if (fetched.error) {
+        const msg = fetched.error;
         if (isPrisonError(msg)) { await waitOutPrison(gtrkStat, gtrkTimer); continue; }
         const wait = parseWait(msg);
         if (wait !== null) {
@@ -4952,13 +4995,27 @@ select option{background:#161616;color:var(--text)}
           const cancel = startCountdown(gtrkTimer, wait); await sleep(wait); cancel();
           continue;
         }
+        if (fetched.soft) {
+          log(`Garage Tracker: ${msg} — retrying next poll`, 'warn');
+          setStat(gtrkStat, 'WAITING');
+          const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
+          continue;
+        }
         log('Garage Tracker ERR: ' + (msg || 'failed to load garage'), 'err');
         gtrkTog.checked = false; setStat(gtrkStat, 'ERROR'); return;
       }
-      const vehicles = garageRes.payload?.vehicles ?? garageRes.payload ?? [];
+      if (fetched.familyNote && fetched.familyNote !== lastFamNote) {
+        lastFamNote = fetched.familyNote;
+        log(`Garage Tracker: ${fetched.familyNote} — tracking personal garage only`, 'warn');
+      } else if (!fetched.familyNote) {
+        lastFamNote = null;
+      }
+      const vehicles = fetched.vehicles;
       const countMap = buildCountMap(vehicles);
       const _bannerNow = gtrkBanner.value.trim();
-      if (gtrkImg.checked !== lastImgMode || _bannerNow !== lastBannerRef) { lastImgMode = gtrkImg.checked; lastBannerRef = _bannerNow; lastGarageSnap = null; }
+      if (gtrkImg.checked !== lastImgMode || gtrkFam.checked !== lastFamMode || _bannerNow !== lastBannerRef) {
+        lastImgMode = gtrkImg.checked; lastFamMode = gtrkFam.checked; lastBannerRef = _bannerNow; lastGarageSnap = null;
+      }
 
       // Keep Garage Viewer in sync with every Tracker poll
       _gviewVehicles = vehicles.map(v => ({
