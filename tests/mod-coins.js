@@ -130,7 +130,7 @@ check('ticking works the same in those stores', modsChosen('respect_refill-item:
   has(/'auct', 'mods'\]\.map\(k => k \+ '-tog'\)/, 'the switch is remembered like the other modules');
   has(/_NO_AUTOSTART = \[[^\]]*'mods-tog'[^\]]*\]/, 'it never starts by itself after a reload (it spends currency)');
   has(/POST\('blackmarket', \{ store_id: storeId, deal_id: it\.id, hash: it\.hash \}\)/, 'it buys with the Black Market call: store_id, deal_id, hash');
-  has(/GET\('store\?id=' \+ storeId\)/, 'it reads the store it is shopping in');
+  has(/GET\('blackmarket\/store\?id=' \+ storeId\)/, 'it reads the blackmarket store it is shopping in');
   has(/id: 'mod_coin'[\s\S]*id: 'hustle_coin'[\s\S]*id: 'money'/, 'the three stores: mod_coin, hustle_coin, money');
   const boxes = key => [...src.matchAll(/<input type="checkbox" id="(mods-pick-[^"]+)" data-mods-store="([^"]+)" data-pid="([^"]+)">/g)].filter(m => m[2] === key);
   check('wiring: a tick box for every mod (19), hustle item (12) and money item (10)', boxes('mod_coin').length === 19 && boxes('hustle_coin').length === 12 && boxes('money').length === 10, [boxes('mod_coin').length, boxes('hustle_coin').length, boxes('money').length].join('/'));

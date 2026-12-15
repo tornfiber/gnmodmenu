@@ -2926,6 +2926,7 @@ select option{background:#161616;color:var(--text)}
     { slug: 'knife', label: 'Knife' },
   ];
 
+  // <armed-mask-pure>
   // Pick highest-priority weapon the player actually owns (count > 0, or null = free)
   function pickRobWeapon(weapons) {
     const available = (weapons ?? []).filter(w => w.count === null || w.count > 0);
@@ -2935,6 +2936,43 @@ select option{background:#161616;color:var(--text)}
     }
     return null;
   }
+
+  // Locate any array property whose name contains "mask" at top level or one level down.
+  function findRobMaskList(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    for (const k of Object.keys(payload)) {
+      if (k.toLowerCase().includes('mask') && Array.isArray(payload[k])) {
+        return { list: payload[k], field: k };
+      }
+    }
+    for (const k of Object.keys(payload)) {
+      const sub = payload[k];
+      if (!sub || typeof sub !== 'object' || Array.isArray(sub)) continue;
+      for (const sk of Object.keys(sub)) {
+        if (sk.toLowerCase().includes('mask') && Array.isArray(sub[sk])) {
+          return { list: sub[sk], field: `${k}.${sk}` };
+        }
+      }
+    }
+    return null;
+  }
+
+  function isRobMaskOwned(m) {
+    if (!m || m.id == null) return false;
+    if (m.locked === true || m.unlocked === false) return false;
+    if (m.owned !== undefined && !m.owned) return false;
+    if (m.available !== undefined && !m.available) return false;
+    if (m.count !== undefined && m.count !== null) return Number(m.count) > 0;
+    if (m.quantity !== undefined && m.quantity !== null) return Number(m.quantity) > 0;
+    return true;
+  }
+
+  function pickRobMask(masks) {
+    const available = (masks ?? []).filter(isRobMaskOwned);
+    if (!available.length) return null;
+    return available.find(m => m.preselected) ?? available[0];
+  }
+  // </armed-mask-pure>
 
   // Wire up buy buttons once (idempotent — only runs when first needed)
   let _buyBtnsWired = false;
@@ -3063,6 +3101,22 @@ select option{background:#161616;color:var(--text)}
       }
       ref('rob-buy').style.display = 'none';
 
+      const maskFound = findRobMaskList(p);
+      if (!maskFound) {
+        const keys = Object.keys(p).join(', ') || '(none)';
+        log(`Armed Robbery: no mask list in reply (fields: ${keys}) — retry in 15s`, 'warn');
+        setStat(robStat, 'WAITING');
+        const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
+        setStat(robStat, 'RUNNING'); continue;
+      }
+      const mask = pickRobMask(maskFound.list);
+      if (!mask) {
+        log('No mask owned — retry in 15s', 'warn');
+        setStat(robStat, 'WAITING');
+        const cancel = startCountdown(robTimer, 15000); await sleep(15000); cancel();
+        setStat(robStat, 'RUNNING'); continue;
+      }
+
       // Populate the tier dropdown once with all targets (locked or not) so the user
       // can see and pick them. Preserve any existing user selection.
       if (!_robTiersPopulated && targets.length) {
@@ -3108,9 +3162,10 @@ select option{background:#161616;color:var(--text)}
       const target = tierPref === '__auto' ? available[available.length - 1] : available[0];
       const targetName = target.username ?? target.name ?? `#${target.id}`;
       const targetMoney = target.money != null ? `$${Number(target.money).toLocaleString()}` : '(money hidden)';
-      log(`Robbing ${targetName} ${targetMoney} with ${weapon.name}...`);
+      const maskLabel = mask.name ?? mask.title ?? `#${mask.id}`;
+      log(`Robbing ${targetName} ${targetMoney} with ${weapon.name} (${maskLabel})...`);
 
-      const res = await POST('armed', { target_id: target.id ?? target.character_id, weapon_id: weapon.id });
+      const res = await POST('armed', { target_id: target.id ?? target.character_id, weapon_id: weapon.id, mask_id: mask.id });
 
       if (res.type === 'error') {
         const msg = res.context?.message ?? '';
@@ -3794,8 +3849,8 @@ select option{background:#161616;color:var(--text)}
 
 
   // ── Auto-buy mods ───────────────────────────────────────────────────────────
-  // Spends Mod Coins, Hustle Coins or money in the Black Market's stores (store?id=mod_coin / hustle_coin / money).
-  //  list:  GET store?id=mod_coin -> payload { detail: "3,599" (the coin balance), products: [{ id: "body_kit-item:mod_coin",
+  // Spends Mod Coins, Hustle Coins or money in the Black Market's stores (blackmarket/store?id=mod_coin / hustle_coin / money).
+  //  list:  GET blackmarket/store?id=mod_coin -> payload { detail: "3,599" (the coin balance), products: [{ id: "body_kit-item:mod_coin",
   //         hash, title: "Body Kit", cost_string: "40 Mod Coins", owned_count, is_affordable, wait_until, locked_message,
   //         daily_limit, daily_limit_used }] }
   //  buy:   the Black Market's own buy call, the same one the weapon deals use: POST blackmarket { store_id, deal_id, hash },
@@ -3868,9 +3923,15 @@ select option{background:#161616;color:var(--text)}
   const modsOpts = () => ({ cap: Math.max(0, parseInt(modsCap.value, 10) || 0), keep: Math.max(0, parseInt(modsKeep.value, 10) || 0) });
 
   async function modsLoad(storeId) {
-    const r = await GET('store?id=' + storeId);
+    const r = await GET('blackmarket/store?id=' + storeId);
     if (r.type === 'error') return { error: r.context?.message ?? 'could not load the store' };
-    return modsParseStore(r.payload);
+    const p = r.payload;
+    if (p && Array.isArray(p.products) && modsNum(p.detail) === null) {
+      const bm = await GET('blackmarket');
+      const st = bm.type !== 'error' ? (bm.payload?.stores ?? []).find(s => s.id === storeId) : null;
+      if (st?.detail != null) return modsParseStore({ ...p, detail: st.detail });
+    }
+    return modsParseStore(p);
   }
 
   // One purchase. Waits out prison and "try again in N seconds" replies and retries a few times; anything else is a refusal.
