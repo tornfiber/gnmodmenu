@@ -102,6 +102,11 @@ function make(replies) {
       /fetchTrackerVehicles\(gtrkFam\.checked\)/.test(src) && /gtrkFam\.checked\s*!==\s*lastFamMode/.test(src));
     check('wiring: Preview button also uses fetchTrackerVehicles(gtrkFam.checked)',
       /gtrkPrev\.addEventListener\('click'[\s\S]*?fetchTrackerVehicles\(gtrkFam\.checked\)/.test(src));
+    check('wiring: cvRefreshGarage uses fetchTrackerVehicles(gtrkFam.checked)',
+      /async function cvRefreshGarage\(\)[\s\S]*?fetchTrackerVehicles\(gtrkFam\.checked\)/.test(src));
+    check('wiring: gtrkFam change refreshes chat car colours and runGarageTracker syncs them',
+      /gtrkFam\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*cvRefreshGarage\(\);\s*\}\)/.test(src) &&
+      /renderGview\(\);\s*cvUpdateOwnedFromVehicles\(vehicles\);/.test(src));
   }
 
   process.exit(ok ? 0 : 1);

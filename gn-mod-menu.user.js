@@ -1508,15 +1508,18 @@ select option{background:#161616;color:var(--text)}
     }
     if (added) { cvNamesKnown = cvNamesKnown.slice(0, 300); cvInvalidate(); cvSave(); cvRender(); }
   }
-  async function cvRefreshGarage() {
+  function cvUpdateOwnedFromVehicles(vehicles) {
     if (!cvOn.checked || _dead) return;
-    const r = await GET('garage');
-    if (r.type === 'error') return;                 // keep whatever we last knew; this poll is best-effort
-    const vehicles = r.payload?.vehicles ?? r.payload ?? [];
-    const names = vehicles.map(v => (v.name ?? v.vehicle_name ?? v.model ?? '').trim()).filter(Boolean);
+    const names = (vehicles ?? []).map(v => (v.name ?? v.vehicle_name ?? v.model ?? '').trim()).filter(Boolean);
     _cvOwned = new Set(names.map(n => n.toLowerCase()));
     cvLearn(names);
     cvApply();
+  }
+  async function cvRefreshGarage() {
+    if (!cvOn.checked || _dead) return;
+    const fetched = await fetchTrackerVehicles(gtrkFam.checked);
+    if (fetched.error) return;                      // keep whatever we last knew; this poll is best-effort
+    cvUpdateOwnedFromVehicles(fetched.vehicles);
   }
   setIv(cvRefreshGarage, 60_000);
   cvRefreshGarage();
@@ -4871,6 +4874,7 @@ select option{background:#161616;color:var(--text)}
   gtrkTog.addEventListener('change', () => {
     if (!gtrkTog.checked) removeGarageBlock().catch(e => log('Garage Tracker: could not remove the garage section — ' + ((e && e.message) || e), 'warn'));
   });
+  gtrkFam.addEventListener('change', () => { cvRefreshGarage(); });
 
   // ── Garage Tracker ──────────────────────────────────────────────────────────
   // Polls GET garage every 30 s. On any change updates a BBCode block at the END
@@ -5017,12 +5021,13 @@ select option{background:#161616;color:var(--text)}
         lastImgMode = gtrkImg.checked; lastFamMode = gtrkFam.checked; lastBannerRef = _bannerNow; lastGarageSnap = null;
       }
 
-      // Keep Garage Viewer in sync with every Tracker poll
+      // Keep Garage Viewer and Chat car colours in sync with every Tracker poll
       _gviewVehicles = vehicles.map(v => ({
         name: (v.name ?? v.vehicle_name ?? v.model ?? '(unknown)').trim(),
         value: v.value ?? v.price ?? 0,
       }));
       renderGview();
+      cvUpdateOwnedFromVehicles(vehicles);
 
       // 2. Skip if nothing changed
       if (lastGarageSnap !== null && countMapEqual(lastGarageSnap, countMap)) {
