@@ -4506,14 +4506,16 @@ select option{background:#161616;color:var(--text)}
   async function renderGarageImage(vehicles, opt = {}) {
     const G = GT_GRID, S = G.SCALE;
     const allSecs = garageSections(vehicles);
+    const baseSecs = opt.maxCards > 0 ? gtLimitCards(allSecs, opt.maxCards) : allSecs;
     const perPage = G.PAGE_COLS * G.PAGE_ROWS;
     // paged picture: only for the animated version, and only when some category needs more than one page
-    const paged = !!(G.PAGED && G.NEON && G.FLICKER && opt.animate !== false && allSecs.some(s => s.cars.length > perPage));
-    const pp = paged ? gtPagePlan(allSecs, perPage, G.PAGE_MAX) : null;
-    const secs = paged ? allSecs.map((s, i) => ({ ...s, cars: pp.pages[i].flat() })) : gtLimitCards(allSecs, G.MAX_CARDS);
-    const dropped = allSecs.reduce((n, s) => n + s.cars.length, 0) - secs.reduce((n, s) => n + s.cars.length, 0);
-    if (dropped) log(paged ? `Garage picture: ${dropped} car(s) did not fit the ${G.PAGE_MAX} pages per category and are left off the picture`
-                           : `Garage picture: ${dropped} car(s) did not fit the ${G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
+    const paged = !!(G.PAGED && G.NEON && G.FLICKER && opt.animate !== false && baseSecs.some(s => s.cars.length > perPage));
+    const pp = paged ? gtPagePlan(baseSecs, perPage, G.PAGE_MAX) : null;
+    const secs = paged ? baseSecs.map((s, i) => ({ ...s, cars: pp.pages[i].flat() })) : gtLimitCards(baseSecs, G.MAX_CARDS);
+    const drawn = secs.reduce((n, s) => n + s.cars.length, 0);
+    const dropped = allSecs.reduce((n, s) => n + s.cars.length, 0) - drawn;
+    if (dropped) log(paged ? `Garage picture: ${dropped} car(s) did not fit${opt.maxCards > 0 ? ` the ${opt.maxCards}-card size limit` : ` the ${G.PAGE_MAX} pages per category`} and are left off the picture`
+                           : `Garage picture: ${dropped} car(s) did not fit the ${opt.maxCards > 0 ? opt.maxCards : G.MAX_CARDS}-card cap and are left off the picture (Vinny cars are dropped first)`, 'warn');
     if (!secs.length) return null;
 
     // Car photos first, a few at a time; make sure the card fonts are ready.
@@ -4702,7 +4704,7 @@ select option{background:#161616;color:var(--text)}
         else log('Garage picture: the flicker version is ' + Math.round(gif.length / 1024) + ' KB, over the 10 GB size cap - using the still picture', 'warn');
       } catch (e) { log('Garage picture: flicker failed (' + ((e && e.message) || e) + ') - using the still picture', 'warn'); }
     }
-    return { blob, w: cv.width, h: cv.height, cards, loaded, errors: [...errs], animated };
+    return { blob, w: cv.width, h: cv.height, cards, drawn, loaded, errors: [...errs], animated };
   }
 
   // Same call the profile editor's "Add image" makes. Goes through the request queue like every other API call.
@@ -4725,28 +4727,59 @@ select option{background:#161616;color:var(--text)}
   let _gtFlickerRefused = false;
   async function buildGarageImageBlock(vehicles, header) {
     const G = GT_GRID;
-    for (const animate of (G.NEON && G.FLICKER && !_gtFlickerRefused) ? [true, false] : [false]) {
-      let out;
-      try { out = await renderGarageImage(vehicles, { animate }); }
-      catch (e) { log('Garage picture: could not draw the grid - ' + ((e && e.message) || e), 'warn'); return null; }
-      if (!out) return null;
-      if (!out.loaded) {
-        log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') - writing the text list instead' +
-            (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
+    const GT_ANIM_MAX_BYTES = 9_800_000;
+    const GT_ANIM_MIN_CARDS = 18;
+    if (G.NEON && G.FLICKER && !_gtFlickerRefused) {
+      let maxCards = null;
+      for (let trim = 0; trim < 4; trim++) {
+        let out;
+        try { out = await renderGarageImage(vehicles, maxCards ? { animate: true, maxCards } : { animate: true }); }
+        catch (e) { log('Garage picture: could not draw the grid - ' + ((e && e.message) || e), 'warn'); return null; }
+        if (!out) return null;
+        if (!out.loaded) {
+          log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') - writing the text list instead' +
+              (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
+          return null;
+        }
+        const curCards = out.drawn ?? out.cards;
+        const nextMax = Math.min(curCards - 4, Math.floor(curCards * (9_200_000 / Math.max(out.blob.size, 1))));
+        if (out.animated && out.blob.size > GT_ANIM_MAX_BYTES && curCards > GT_ANIM_MIN_CARDS && nextMax >= GT_ANIM_MIN_CARDS && trim < 3) {
+          maxCards = nextMax;
+          log(`Garage picture: animated GIF is ${Math.round(out.blob.size / 1024)} KB (over ~9.6 MB) - trimming to ${maxCards} cars (Vinny dropped first) to keep the animation`, 'warn');
+          continue;
+        }
+        log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}x${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
+            (out.loaded < out.cards ? ` - ${out.cards - out.loaded} without a photo` : '') + ' - uploading.', 'info');
+        const up = await uploadGarageImage(out.blob);
+        if (!up.error) return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
+        if (out.animated && /413|too large/i.test(up.error) && curCards > GT_ANIM_MIN_CARDS && trim < 3) {
+          maxCards = Math.max(GT_ANIM_MIN_CARDS, curCards - Math.max(6, Math.ceil(curCards * 0.15)));
+          log(`Garage picture: server rejected ${Math.round(out.blob.size / 1024)} KB GIF (too large) - trimming to ${maxCards} cars and retrying`, 'warn');
+          continue;
+        }
+        if (out.animated) {
+          _gtFlickerRefused = true;
+          log('Garage picture: the server refused the flickering picture (' + up.error + ') - uploading it as a still picture instead', 'warn');
+          break;
+        }
+        log('Garage picture: upload failed (' + up.error + ') - writing the text list instead', 'warn');
         return null;
       }
-      log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}x${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB${out.animated ? ' (flicker)' : ''}` +
-          (out.loaded < out.cards ? ` - ${out.cards - out.loaded} without a photo` : '') + ' - uploading.', 'info');
-      const up = await uploadGarageImage(out.blob);
-      if (!up.error) return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
-      if (out.animated) {
-        _gtFlickerRefused = true;
-        log('Garage picture: the server refused the flickering picture (' + up.error + ') - uploading it as a still picture instead', 'warn');
-        continue;
-      }
-      log('Garage picture: upload failed (' + up.error + ') - writing the text list instead', 'warn');
+    }
+    let out;
+    try { out = await renderGarageImage(vehicles, { animate: false }); }
+    catch (e) { log('Garage picture: could not draw the grid - ' + ((e && e.message) || e), 'warn'); return null; }
+    if (!out) return null;
+    if (!out.loaded) {
+      log('Garage picture: no car photos could be loaded (' + (out.errors[0] || 'unknown reason') + ') - writing the text list instead' +
+          (typeof window.__gnFetchImage === 'function' ? '' : '. Install the GN Image Bridge userscript to enable photos'), 'warn');
       return null;
     }
+    log(`Garage picture: ${out.cards} cars, ${Math.round(out.w)}x${Math.round(out.h)}px, ${Math.round(out.blob.size / 1024)} KB` +
+        (out.loaded < out.cards ? ` - ${out.cards - out.loaded} without a photo` : '') + ' - uploading.', 'info');
+    const up = await uploadGarageImage(out.blob);
+    if (!up.error) return `${header}\n[center][imgupload]${up.ref}[/imgupload][/center]`;
+    log('Garage picture: upload failed (' + up.error + ') - writing the text list instead', 'warn');
     return null;
   }
 
