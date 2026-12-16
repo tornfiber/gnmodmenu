@@ -1033,6 +1033,23 @@ select option{background:#161616;color:var(--text)}
             </div>
           </details>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">🏢 Property Takeover</span>
+            <div class="feat-right">
+              <span class="timer" id="take-timer"></span>
+              <span class="status" id="take-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="take-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">watches property strength; when it hits 0 (takeover phase), checks every 15s and takes over immediately when available</div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;width:66px;flex-shrink:0">Property</span>
+            <select id="take-prop" style="flex:1;min-width:0;background:#060b14;border:1px solid #1e2d4a;color:#cdd9e5;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+              <option value="__auto">Any (0 strength / pending)</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       <!-- ── CASINO TAB ── -->
@@ -1236,6 +1253,7 @@ select option{background:#161616;color:var(--text)}
   const auctPeriod = ref('auct-period'), auctRepeat = ref('auct-repeat'), auctPreview = ref('auct-preview');
   const modsStat = ref('mods-stat'), modsTimer = ref('mods-timer'), modsTog = ref('mods-tog');
   const modsCap = ref('mods-cap'), modsKeep = ref('mods-keep'), modsPreview = ref('mods-preview');
+  const takeStat = ref('take-stat'), takeTimer = ref('take-timer'), takeTog = ref('take-tog'), takeProp = ref('take-prop');
   const roulStat  = ref('roul-stat'),  roulTimer = ref('roul-timer'),  roulTog  = ref('roul-tog');
   const slotStat  = ref('slot-stat'),  slotTimer = ref('slot-timer'),  slotTog  = ref('slot-tog');
   const missList  = ref('miss-list');
@@ -1421,7 +1439,7 @@ select option{background:#161616;color:var(--text)}
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false, roul: false, slot: false, auct: false, mods: false,
+    vtft: false, exch: false, roul: false, slot: false, auct: false, mods: false, take: false,
   };
   let paused = false;
   const _running = {}; // per-module: true while its run*() promise is still alive
@@ -5161,6 +5179,134 @@ select option{background:#161616;color:var(--text)}
     setStat(gtrkStat, 'OFF');
   }
 
+  // <takeover-pure>
+  function pickTakeoverTarget(properties, selectedId, myCharId) {
+    const candidates = (properties ?? []).filter(p => p && p.id != null && !(myCharId != null && p.character?.id === myCharId));
+    if (!candidates.length) return null;
+    if (selectedId && selectedId !== '__auto') {
+      const exact = candidates.find(p => String(p.id) === String(selectedId));
+      if (exact) return exact;
+    }
+    return candidates.find(p => p.takeover_available && p.last_check_id)
+      ?? candidates.find(p => p.takeover_pending || Number(p.units_remaining) === 0)
+      ?? [...candidates].sort((a, b) => (Number(a.units_remaining) || 0) - (Number(b.units_remaining) || 0))[0];
+  }
+
+  function nextTakeoverAction(prop, nowMs = Date.now()) {
+    if (!prop) return { action: 'wait', ms: 15000, reason: 'no target property' };
+    if (prop.takeover_available && prop.last_check_id) {
+      return { action: 'takeover', checkId: prop.last_check_id };
+    }
+    if (prop.takeover_pending || Number(prop.units_remaining) === 0) {
+      const waitEnd = prop.check_wait_until ? Date.parse(prop.check_wait_until) : NaN;
+      if (Number.isFinite(waitEnd) && waitEnd > nowMs) {
+        return { action: 'wait', ms: Math.max(1000, waitEnd - nowMs), reason: 'check cooldown' };
+      }
+      return { action: 'check' };
+    }
+    const rem = Math.max(0, Number(prop.units_remaining) || 0);
+    return { action: 'wait', ms: Math.min(30000, Math.max(5000, rem * 1000)), reason: `strength ${rem}` };
+  }
+  // </takeover-pure>
+
+  let _takePropsPopulated = false;
+  async function runTakeover() {
+    log('Property Takeover started', 'info');
+    while (!stop.take) {
+      setStat(takeStat, 'RUNNING');
+      const data = await GET('property');
+      if (data.type === 'error') {
+        const msg = data.context?.message ?? '';
+        if (isPrisonError(msg)) { await waitOutPrison(takeStat, takeTimer); continue; }
+        const wait = parseWait(msg);
+        if (wait !== null) {
+          setStat(takeStat, 'WAITING');
+          const cancel = startCountdown(takeTimer, wait); await sleep(wait); cancel();
+          continue;
+        }
+        if (isRetryableError(msg)) {
+          log('Property Takeover: ' + msg + ' — retry in 10s', 'warn');
+          setStat(takeStat, 'WAITING');
+          const cancel = startCountdown(takeTimer, 10000); await sleep(10000); cancel();
+          continue;
+        }
+        log('Property Takeover ERR: ' + (msg || 'failed to load properties'), 'err');
+        takeTog.checked = false; setStat(takeStat, 'ERROR'); return;
+      }
+
+      const props = data.payload?.properties ?? [];
+      const myCharId = data.state?.character?.id ?? null;
+
+      if (!_takePropsPopulated && props.length) {
+        _takePropsPopulated = true;
+        const prev = takeProp.value;
+        while (takeProp.options.length > 1) takeProp.remove(1);
+        for (const p of props) {
+          const opt = document.createElement('option');
+          opt.value = String(p.id);
+          const loc = p.location_name ? ` (${p.location_name})` : '';
+          opt.textContent = `${p.name ?? '#' + p.id}${loc} — ${p.units_remaining ?? 0} str`;
+          takeProp.appendChild(opt);
+        }
+        if ([...takeProp.options].some(o => o.value === prev)) takeProp.value = prev;
+      }
+
+      const prop = pickTakeoverTarget(props, takeProp.value, myCharId);
+      const act = nextTakeoverAction(prop, Date.now());
+
+      if (act.action === 'check') {
+        log(`Property Takeover: checking ${prop.name ?? '#' + prop.id}...`, 'info');
+        const chk = await POST(`property/${prop.id}/check`, {});
+        if (chk.type === 'error') {
+          const msg = chk.context?.message ?? '';
+          if (isPrisonError(msg)) { await waitOutPrison(takeStat, takeTimer); continue; }
+          const wait = parseWait(msg);
+          if (wait !== null) {
+            setStat(takeStat, 'WAITING');
+            const cancel = startCountdown(takeTimer, Math.max(wait, 1000)); await sleep(Math.max(wait, 1000)); cancel();
+            continue;
+          }
+          log('Property Takeover check ERR: ' + (msg || 'failed'), 'warn');
+          setStat(takeStat, 'WAITING');
+          const cancel = startCountdown(takeTimer, 15000); await sleep(15000); cancel();
+          continue;
+        }
+        const cp = chk.payload ?? {};
+        if (cp.takeover_available && cp.check_id) {
+          log(`Property Takeover: ${prop.name ?? '#' + prop.id} is available — taking over!`, 'good');
+          const tk = await POST(`property/${prop.id}/takeover`, { check_id: cp.check_id });
+          if (tk.type === 'error') {
+            log('Property Takeover ERR: ' + (tk.context?.message ?? 'takeover failed'), 'warn');
+          } else {
+            log(`Property Takeover: took over ${prop.name ?? '#' + prop.id}!`, 'good');
+            takeTog.checked = false; setStat(takeStat, 'OFF'); return;
+          }
+        }
+        const waitEnd = cp.wait_until ? Date.parse(cp.wait_until) : NaN;
+        const ms = Number.isFinite(waitEnd) && waitEnd > Date.now() ? Math.max(1000, waitEnd - Date.now()) : 15000;
+        setStat(takeStat, 'WAITING');
+        const cancel = startCountdown(takeTimer, ms); await sleep(ms); cancel();
+        continue;
+      }
+
+      if (act.action === 'takeover') {
+        log(`Property Takeover: taking over ${prop.name ?? '#' + prop.id}...`, 'good');
+        const tk = await POST(`property/${prop.id}/takeover`, { check_id: act.checkId });
+        if (tk.type === 'error') {
+          log('Property Takeover ERR: ' + (tk.context?.message ?? 'takeover failed'), 'warn');
+        } else {
+          log(`Property Takeover: took over ${prop.name ?? '#' + prop.id}!`, 'good');
+          takeTog.checked = false; setStat(takeStat, 'OFF'); return;
+        }
+      }
+
+      setStat(takeStat, 'WAITING');
+      const cancel = startCountdown(takeTimer, act.ms); await sleep(act.ms); cancel();
+    }
+    log('Property Takeover stopped', 'info');
+    setStat(takeStat, 'OFF');
+  }
+
   async function runExchange() {
     log('BM Exchange started', 'info');
     while (!stop.exch) {
@@ -5555,6 +5701,7 @@ select option{background:#161616;color:var(--text)}
   wire(slotTog, slotStat, 'slot', runSlots);
   wire(auctTog, auctStat, 'auct', runAuctionAll);
   wire(modsTog, modsStat, 'mods', runMods);
+  wire(takeTog, takeStat, 'take', runTakeover);
   // Load the Slots bet amounts the first time the casino tab is opened
   shadow.querySelector('.tab[data-tab="casino"]').addEventListener('click', () => { if (!_slotAmtsLoaded) loadSlotAmounts(); });
   wire(gtrkTog, gtrkStat, 'gtrk', runGarageTracker);
@@ -6684,8 +6831,8 @@ select option{background:#161616;color:var(--text)}
   // (staggered, so they don't all fire requests at the same moment).
   const _SET_KEY = 'gn-mod-settings';
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
-    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct', 'mods'].map(k => k + '-tog');
-  const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'rob-weapon', 'auct-period']; // options arrive after load, so a saved value needs a temporary option
+    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct', 'mods', 'take'].map(k => k + '-tog');
+  const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'rob-weapon', 'auct-period', 'take-prop']; // options arrive after load, so a saved value needs a temporary option
   const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
