@@ -1467,7 +1467,6 @@ select option{background:#161616;color:var(--text)}
     if (_alertPopupsCleanup) { try { _alertPopupsCleanup(); } catch (e) { /* ignore */ } }
     try { advTeardown(); } catch (e) { /* ignore */ }
     document.getElementById('gn-bw-site-style')?.remove();
-    document.getElementById('gn-bw-logo')?.remove();
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
@@ -1480,23 +1479,14 @@ select option{background:#161616;color:var(--text)}
   _bwStyle.id = 'gn-bw-site-style';
   _bwStyle.textContent = [
     '.game-container, .game, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }',
-    '.desktop-menu--root { background-color: #262626 !important; background-blend-mode: luminosity !important; }',
+    '.desktop-menu--root { background: #262626 !important; background-image: none !important; }',
     'img.logo { display: none !important; }',
-    '#gn-bw-logo { display: flex; align-items: center; justify-content: center; height: 68px; font-size: 16px; font-weight: 700; letter-spacing: 0.2em; color: #e5e5e5; text-transform: uppercase; user-select: none; }',
   ].join('\n');
   function applyBwBg() {
     if (bwBgTog?.checked) {
       if (!_bwStyle.parentNode) document.head.appendChild(_bwStyle);
-      const logo = document.querySelector('img.logo');
-      if (logo && !document.getElementById('gn-bw-logo')) {
-        const rep = document.createElement('div');
-        rep.id = 'gn-bw-logo';
-        rep.textContent = 'GANGSTER NATION';
-        logo.parentNode?.insertBefore(rep, logo);
-      }
     } else {
       _bwStyle.remove();
-      document.getElementById('gn-bw-logo')?.remove();
     }
   }
   bwBgTog?.addEventListener('change', applyBwBg);
