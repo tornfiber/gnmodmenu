@@ -15,10 +15,12 @@ check('targets outer .game-container (not .game) and sets .desktop-menu--root to
   src.includes('.game-container, .actionbar, .no-focus-character') &&
   !src.includes('.game-container, .game,') &&
   src.includes('.desktop-menu--root { background: #262626 !important; background-image: none !important; }'));
-check('hides img.logo without inserting a replacement element',
-  src.includes('img.logo { display: none !important; }') &&
+check('hides logo unconditionally via #gn-hide-logo-style',
+  src.includes("_logoStyle.id = 'gn-hide-logo-style'") &&
+  src.includes('img.logo, .logo, img[src*="logo"] { display: none !important; }') &&
   !src.includes('gn-bw-logo'));
-check('removes #gn-bw-site-style on teardown',
-  src.includes("document.getElementById('gn-bw-site-style')?.remove()"));
+check('removes #gn-bw-site-style and #gn-hide-logo-style on teardown',
+  src.includes("document.getElementById('gn-bw-site-style')?.remove()") &&
+  src.includes("document.getElementById('gn-hide-logo-style')?.remove()"));
 
 process.exit(ok ? 0 : 1);

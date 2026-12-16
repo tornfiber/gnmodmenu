@@ -1467,20 +1467,25 @@ select option{background:#161616;color:var(--text)}
     if (_alertPopupsCleanup) { try { _alertPopupsCleanup(); } catch (e) { /* ignore */ } }
     try { advTeardown(); } catch (e) { /* ignore */ }
     document.getElementById('gn-bw-site-style')?.remove();
+    document.getElementById('gn-hide-logo-style')?.remove();
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
   }
   window.__gnModTeardown = teardown;
 
-  // ── Client-side black site background ───────────────────────────────────────
+  // ── Client-side black site background & logo removal ─────────────────────────
+  const _logoStyle = document.createElement('style');
+  _logoStyle.id = 'gn-hide-logo-style';
+  _logoStyle.textContent = 'img.logo, .logo, img[src*="logo"] { display: none !important; }';
+  document.head.appendChild(_logoStyle);
+
   const bwBgTog = ref('bw-bg-tog');
   const _bwStyle = document.createElement('style');
   _bwStyle.id = 'gn-bw-site-style';
   _bwStyle.textContent = [
     '.game-container, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }',
     '.desktop-menu--root { background: #262626 !important; background-image: none !important; }',
-    'img.logo { display: none !important; }',
   ].join('\n');
   function applyBwBg() {
     if (bwBgTog?.checked) {
