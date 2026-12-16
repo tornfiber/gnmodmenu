@@ -9,8 +9,12 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), '
 
 check('injects #gn-bw-site-style into document.head',
   src.includes("_bwStyle.id = 'gn-bw-site-style'") && src.includes('document.head.appendChild(_bwStyle)'));
-check('applies grayscale(100%) to body > #app',
-  /body > #app\s*\{\s*filter:\s*grayscale\(100%\)/.test(src));
+check('does not use a grayscale() filter on the page',
+  !src.includes('grayscale(100%)'));
+check('styles #app surfaces and cards in clean black & white without overriding fonts',
+  src.includes('html, body, #app { background: #0a0a0a !important;') &&
+  src.includes('#app .content-box, #app .box-outline') &&
+  !/_bwStyle\.textContent[\s\S]*?font-family/.test(src));
 check('hides img.logo / .logo',
   /img\.logo,\s*\.logo\s*\{\s*display:\s*none\s*!important;\s*\}/.test(src));
 check('removes #gn-bw-site-style on teardown',
