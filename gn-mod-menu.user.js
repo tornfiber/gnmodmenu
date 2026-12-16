@@ -1478,7 +1478,7 @@ select option{background:#161616;color:var(--text)}
   const _bwStyle = document.createElement('style');
   _bwStyle.id = 'gn-bw-site-style';
   _bwStyle.textContent = [
-    '.game-container, .game, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }',
+    '.game-container, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }',
     '.desktop-menu--root { background: #262626 !important; background-image: none !important; }',
     'img.logo { display: none !important; }',
   ].join('\n');

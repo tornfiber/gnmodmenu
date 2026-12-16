@@ -11,7 +11,9 @@ check('injects #gn-bw-site-style via applyBwBg() and wires #bw-bg-tog',
   /id="bw-bg-tog"/.test(src) &&
   src.includes("const bwBgTog = ref('bw-bg-tog')") &&
   src.includes("bwBgTog?.addEventListener('change', applyBwBg)"));
-check('sets .desktop-menu--root to solid gray (#262626) without blue background-image',
+check('targets outer .game-container (not .game) and sets .desktop-menu--root to solid gray (#262626)',
+  src.includes('.game-container, .actionbar, .no-focus-character') &&
+  !src.includes('.game-container, .game,') &&
   src.includes('.desktop-menu--root { background: #262626 !important; background-image: none !important; }'));
 check('hides img.logo without inserting a replacement element',
   src.includes('img.logo { display: none !important; }') &&
