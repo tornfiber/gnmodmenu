@@ -918,6 +918,15 @@ select option{background:#161616;color:var(--text)}
             <div id="cveh-list"></div>
           </details>
         </div>
+        <div class="feature">
+          <div class="feat-row">
+            <span class="feat-name">Black Background</span>
+            <div class="feat-right">
+              <label class="toggle"><input type="checkbox" id="bw-bg-tog" checked><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">turns the blue torn-paper site background and sidebar black</div>
+        </div>
       </div>
 
       <!-- ── MARKET TAB ── -->
@@ -1465,10 +1474,19 @@ select option{background:#161616;color:var(--text)}
   window.__gnModTeardown = teardown;
 
   // ── Client-side black site background ───────────────────────────────────────
+  const bwBgTog = ref('bw-bg-tog');
   const _bwStyle = document.createElement('style');
   _bwStyle.id = 'gn-bw-site-style';
-  _bwStyle.textContent = 'html, body, #app, .app-inner, .game-container, .game, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }';
-  document.head.appendChild(_bwStyle);
+  _bwStyle.textContent = 'html, body, #app, .app-inner, .game-container, .game, .desktop-menu--root, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }';
+  function applyBwBg() {
+    if (bwBgTog?.checked) {
+      if (!_bwStyle.parentNode) document.head.appendChild(_bwStyle);
+    } else {
+      _bwStyle.remove();
+    }
+  }
+  bwBgTog?.addEventListener('change', applyBwBg);
+  applyBwBg();
 
   // ── Chat car colours ────────────────────────────────────────────────────────
   // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
