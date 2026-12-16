@@ -735,7 +735,7 @@ select option{background:#161616;color:var(--text)}
           <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
             <span style="font-size:10px;color:#4a607a;white-space:nowrap">weapon:</span>
             <select id="rob-weapon" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
-              <option value="__auto">Auto (best owned)</option>
+              <option value="__auto">Auto (up to Hammer)</option>
             </select>
           </div>
           <div id="rob-buy" style="display:none" class="buy-panel">
@@ -2938,17 +2938,25 @@ select option{background:#161616;color:var(--text)}
   // <armed-mask-pure>
   function isWeaponOwned(w) { return !!w && (w.count === null || Number(w.count) > 0); }
 
+  // Auto mode never reaches past this weapon (matched by name, case-insensitive) even if a stronger one is owned —
+  // anything past it has to be picked by hand from the dropdown. If it's missing from a reply, Auto considers everything.
+  const ROB_AUTO_CAP = 'hammer';
+
   // Picks the weapon chosen in the dropdown (even if unowned, so the caller can trigger a buy flow for it), or
-  // in Auto mode the player's preselected (or first) owned weapon. Returns null only when nothing matches at all.
+  // in Auto mode the player's preselected (or first) owned weapon at or before the ROB_AUTO_CAP tier.
+  // Returns null only when nothing matches at all.
   function pickRobWeapon(weapons, selectedId) {
     const list = weapons ?? [];
     if (selectedId && selectedId !== '__auto') {
       const chosen = list.find(w => String(w.id) === selectedId);
       if (chosen) return chosen;
     }
-    const owned = list.filter(isWeaponOwned);
+    const capIdx = list.findIndex(w => w.name?.toLowerCase().includes(ROB_AUTO_CAP));
+    const autoList = capIdx === -1 ? list : list.slice(0, capIdx + 1);
+    const owned = autoList.filter(isWeaponOwned);
     if (!owned.length) return null;
-    return owned.find(w => w.preselected) ?? owned[0];
+    // The list runs weakest to strongest, so the last owned one at/under the cap is the "best" pick.
+    return owned.find(w => w.preselected) ?? owned[owned.length - 1];
   }
 
   // Locate any array property whose name contains "mask" at top level or one level down.

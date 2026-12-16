@@ -93,6 +93,33 @@ const { isWeaponOwned, pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMa
     pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Shotgun', count: 2 }], '2')?.id === 2);
   check('pickRobWeapon falls back to Auto when the selected id is not in the list',
     pickRobWeapon([{ id: 1, name: 'Knife', count: 1 }], '999')?.id === 1);
+
+  check('pickRobWeapon Auto mode never reaches past Hammer, even if something stronger is owned',
+    pickRobWeapon([
+      { id: 1, name: 'Knife', count: 1 },
+      { id: 2, name: 'Hammer', count: 1 },
+      { id: 3, name: 'Shotgun', count: 5 },
+    ], '__auto')?.id === 2);
+  check('pickRobWeapon Auto mode prefers the preselected weapon at or before Hammer, ignoring one past it',
+    pickRobWeapon([
+      { id: 1, name: 'Knife', count: 1 },
+      { id: 2, name: 'Hammer', count: 1 },
+      { id: 3, name: 'Shotgun', count: 5, preselected: true },
+    ], '__auto')?.id === 2);
+  check('pickRobWeapon Auto mode still picks a weapon below Hammer when Hammer itself is unowned',
+    pickRobWeapon([
+      { id: 1, name: 'Knife', count: 1 },
+      { id: 2, name: 'Hammer', count: 0 },
+      { id: 3, name: 'Shotgun', count: 5 },
+    ], '__auto')?.id === 1);
+  check('pickRobWeapon Auto mode considers everything when Hammer is not in the list at all',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Shotgun', count: 3 }], '__auto')?.id === 2);
+  check('pickRobWeapon: an explicitly selected weapon past Hammer still works (the cap only limits Auto)',
+    pickRobWeapon([
+      { id: 1, name: 'Knife', count: 1 },
+      { id: 2, name: 'Hammer', count: 1 },
+      { id: 3, name: 'Shotgun', count: 5 },
+    ], '3')?.id === 3);
 }
 
 // ---- wiring in runRobbery ----
