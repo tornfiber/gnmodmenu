@@ -1464,18 +1464,10 @@ select option{background:#161616;color:var(--text)}
   }
   window.__gnModTeardown = teardown;
 
-  // ── Client-side B&W site theme & logo removal ───────────────────────────────
+  // ── Client-side black site background ───────────────────────────────────────
   const _bwStyle = document.createElement('style');
   _bwStyle.id = 'gn-bw-site-style';
-  _bwStyle.textContent = [
-    'html, body, #app { background: #0a0a0a !important; background-image: none !important; color: #ececec !important; }',
-    'img.logo, .logo { display: none !important; }',
-    '#app .content-box, #app .box-outline, #app .vehicle, #app .product { background: rgba(18, 18, 18, 0.92) !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 10px !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important; }',
-    '#app .content-general-header, #app header, #app nav { background: rgba(14, 14, 14, 0.94) !important; border-color: rgba(255, 255, 255, 0.08) !important; }',
-    '#app input, #app select, #app textarea { background: #121212 !important; color: #f2f2f2 !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; border-radius: 6px !important; }',
-    '#app button.secondary, #app .button.secondary { background: #1c1c1c !important; color: #f0f0f0 !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; }',
-    '#app button.primary, #app .button.primary { background: #f2f2f2 !important; color: #0a0a0a !important; border: 1px solid #ffffff !important; }',
-  ].join('\n');
+  _bwStyle.textContent = 'html, body, #app { background: #000 !important; background-image: none !important; }';
   document.head.appendChild(_bwStyle);
 
   // ── Chat car colours ────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-// Client-side black-and-white site theme and Gangster Nation logo removal.
+// Client-side black site background (background only, no card/logo/font overrides).
 const fs = require('fs');
 const path = require('path');
 
@@ -9,14 +9,10 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), '
 
 check('injects #gn-bw-site-style into document.head',
   src.includes("_bwStyle.id = 'gn-bw-site-style'") && src.includes('document.head.appendChild(_bwStyle)'));
-check('does not use a grayscale() filter on the page',
-  !src.includes('grayscale(100%)'));
-check('styles #app surfaces and cards in clean black & white without overriding fonts',
-  src.includes('html, body, #app { background: #0a0a0a !important;') &&
-  src.includes('#app .content-box, #app .box-outline') &&
-  !/_bwStyle\.textContent[\s\S]*?font-family/.test(src));
-check('hides img.logo / .logo',
-  /img\.logo,\s*\.logo\s*\{\s*display:\s*none\s*!important;\s*\}/.test(src));
+check('sets html, body, #app background to black (#000)',
+  src.includes("html, body, #app { background: #000 !important; background-image: none !important; }"));
+check('does not hide logo or override cards/buttons',
+  !src.includes('#app .content-box') && !src.includes('img.logo, .logo'));
 check('removes #gn-bw-site-style on teardown',
   src.includes("document.getElementById('gn-bw-site-style')?.remove()"));
 
