@@ -1,4 +1,4 @@
-// Client-side black site background (background only, no card/logo/font overrides).
+// Client-side black site background (desaturates torn-paper background image without touching children).
 const fs = require('fs');
 const path = require('path');
 
@@ -9,8 +9,8 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), '
 
 check('injects #gn-bw-site-style into document.head',
   src.includes("_bwStyle.id = 'gn-bw-site-style'") && src.includes('document.head.appendChild(_bwStyle)'));
-check('sets html, body, #app background to black (#000)',
-  src.includes("html, body, #app { background: #000 !important; background-image: none !important; }"));
+check('uses background-color: #000 and background-blend-mode: luminosity on background containers',
+  src.includes('background-color: #000 !important; background-blend-mode: luminosity !important;'));
 check('does not hide logo or override cards/buttons',
   !src.includes('#app .content-box') && !src.includes('img.logo, .logo'));
 check('removes #gn-bw-site-style on teardown',

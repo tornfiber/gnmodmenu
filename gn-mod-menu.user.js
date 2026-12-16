@@ -1467,7 +1467,7 @@ select option{background:#161616;color:var(--text)}
   // ── Client-side black site background ───────────────────────────────────────
   const _bwStyle = document.createElement('style');
   _bwStyle.id = 'gn-bw-site-style';
-  _bwStyle.textContent = 'html, body, #app { background: #000 !important; background-image: none !important; }';
+  _bwStyle.textContent = 'html, body, #app, .app-inner, .actionbar, .no-focus-character { background-color: #000 !important; background-blend-mode: luminosity !important; }';
   document.head.appendChild(_bwStyle);
 
   // ── Chat car colours ────────────────────────────────────────────────────────
