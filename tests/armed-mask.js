@@ -10,10 +10,9 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'gn-mod-menu.user.js'), '
 const a = src.indexOf('// <armed-mask-pure>'), b = src.indexOf('// </armed-mask-pure>');
 if (a < 0 || b < a) { console.log('FAIL pure block not found'); process.exit(1); }
 
-const { pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMask } = new Function(
-  'const ROB_WEAPON_PRIORITY = ["knife"];\n' +
+const { isWeaponOwned, pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMask } = new Function(
   src.slice(a, b) +
-  '\n;return { pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMask };'
+  '\n;return { isWeaponOwned, pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMask };'
 )();
 
 // ---- findRobMaskList ----
@@ -67,10 +66,33 @@ const { pickRobWeapon, findRobMaskList, isRobMaskOwned, pickRobMask } = new Func
     pickRobMask([{ id: 1, count: 0 }]) === null);
 }
 
-// ---- pickRobWeapon regression ----
+// ---- isWeaponOwned / pickRobWeapon (weapon select dropdown) ----
 {
-  check('pickRobWeapon still picks owned knife',
+  check('isWeaponOwned: count null (free/unlimited) counts as owned',
+    isWeaponOwned({ id: 1, count: null }) === true);
+  check('isWeaponOwned: count > 0 is owned, count 0 is not',
+    isWeaponOwned({ id: 1, count: 3 }) === true && isWeaponOwned({ id: 1, count: 0 }) === false);
+  check('isWeaponOwned: null/undefined weapon is not owned',
+    isWeaponOwned(null) === false && isWeaponOwned(undefined) === false);
+
+  check('pickRobWeapon in Auto mode picks the owned weapon (ignores unowned ones)',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Combat Knife', count: 1 }], '__auto')?.id === 2);
+  check('pickRobWeapon with no selectedId behaves like Auto (back-compat)',
     pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Combat Knife', count: 1 }])?.id === 2);
+  check('pickRobWeapon in Auto mode prefers the preselected owned weapon',
+    pickRobWeapon([
+      { id: 1, name: 'First', count: 1 },
+      { id: 2, name: 'Preferred', count: 2, preselected: true },
+    ], '__auto')?.id === 2);
+  check('pickRobWeapon returns null in Auto mode when nothing is owned',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }], '__auto') === null);
+
+  check('pickRobWeapon returns the user-selected weapon even when unowned (so the caller can trigger a buy)',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Shotgun', count: 2 }], '1')?.id === 1);
+  check('pickRobWeapon returns the user-selected weapon when it is owned',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 0 }, { id: 2, name: 'Shotgun', count: 2 }], '2')?.id === 2);
+  check('pickRobWeapon falls back to Auto when the selected id is not in the list',
+    pickRobWeapon([{ id: 1, name: 'Knife', count: 1 }], '999')?.id === 1);
 }
 
 // ---- wiring in runRobbery ----

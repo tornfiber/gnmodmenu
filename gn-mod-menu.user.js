@@ -725,18 +725,24 @@ select option{background:#161616;color:var(--text)}
               <label class="toggle"><input type="checkbox" id="rob-tog"><span class="slider"></span></label>
             </div>
           </div>
-          <div class="feat-desc">uses knife — pick robbery tier below</div>
+          <div class="feat-desc">pick target &amp; weapon below (mask picked automatically)</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
             <span style="font-size:10px;color:#4a607a;white-space:nowrap">target:</span>
             <select id="rob-tier" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
               <option value="__auto">Auto (highest)</option>
             </select>
           </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+            <span style="font-size:10px;color:#4a607a;white-space:nowrap">weapon:</span>
+            <select id="rob-weapon" style="flex:1;background:#060b14;border:1px solid #1e2d4a;color:#8899aa;font-size:10px;padding:3px 5px;border-radius:4px;outline:none">
+              <option value="__auto">Auto (best owned)</option>
+            </select>
+          </div>
           <div id="rob-buy" style="display:none" class="buy-panel">
 
-            <div class="buy-panel-label">no knife — buy from BM:</div>
+            <div class="buy-panel-label" id="rob-buy-label">buy from BM:</div>
             <div class="buy-btns">
-              <button class="buy-btn" data-weapon="knife">Knife</button>
+              <button class="buy-btn" id="rob-buy-btn">Weapon</button>
             </div>
           </div>
         </div>
@@ -1200,6 +1206,8 @@ select option{background:#161616;color:var(--text)}
   const robTierSel = ref('rob-tier');
   let _robTiersPopulated = false;
   robTierSel.addEventListener('change', () => { _robTiersPopulated && (robTierSel._userPicked = true); });
+  const robWeaponSel = ref('rob-weapon');
+  let _robWeaponsPopulated = false;
   const vtftStat  = ref('vtft-stat'),  vtftTimer = ref('vtft-timer'),  vtftTog  = ref('vtft-tog');
   // Disposal mode for low-value stolen cars: 'sell' | 'repair-scrap' | 'keep'
   let vtftMode = 'sell';
@@ -2927,21 +2935,20 @@ select option{background:#161616;color:var(--text)}
     setStat(lootStat, 'OFF');
   }
 
-  const ROB_WEAPON_PRIORITY = ['knife'];
-  // Black market buy option
-  const BM_WEAPONS = [
-    { slug: 'knife', label: 'Knife' },
-  ];
-
   // <armed-mask-pure>
-  // Pick highest-priority weapon the player actually owns (count > 0, or null = free)
-  function pickRobWeapon(weapons) {
-    const available = (weapons ?? []).filter(w => w.count === null || w.count > 0);
-    for (const priority of ROB_WEAPON_PRIORITY) {
-      const match = available.find(w => w.name?.toLowerCase().includes(priority));
-      if (match) return match;
+  function isWeaponOwned(w) { return !!w && (w.count === null || Number(w.count) > 0); }
+
+  // Picks the weapon chosen in the dropdown (even if unowned, so the caller can trigger a buy flow for it), or
+  // in Auto mode the player's preselected (or first) owned weapon. Returns null only when nothing matches at all.
+  function pickRobWeapon(weapons, selectedId) {
+    const list = weapons ?? [];
+    if (selectedId && selectedId !== '__auto') {
+      const chosen = list.find(w => String(w.id) === selectedId);
+      if (chosen) return chosen;
     }
-    return null;
+    const owned = list.filter(isWeaponOwned);
+    if (!owned.length) return null;
+    return owned.find(w => w.preselected) ?? owned[0];
   }
 
   // Locate any array property whose name contains "mask" at top level or one level down.
@@ -2981,84 +2988,87 @@ select option{background:#161616;color:var(--text)}
   }
   // </armed-mask-pure>
 
-  // Wire up buy buttons once (idempotent — only runs when first needed)
+  // Shows the buy panel for a specific weapon name (called from runRobbery when the wanted weapon is out of stock).
+  function showRobBuyPanel(label) {
+    ref('rob-buy-label').textContent = `no ${label.toLowerCase()} — buy from BM:`;
+    const btn = ref('rob-buy-btn');
+    btn.textContent = label; btn.dataset.weaponLabel = label; btn.disabled = false;
+    ref('rob-buy').style.display = '';
+  }
+
+  // Wire the buy button once (idempotent — only runs when first needed). Buys whatever weapon name
+  // showRobBuyPanel() last set, fuzzy-matched against the black market's deal names (any weapon, not just knife).
   let _buyBtnsWired = false;
   function wireRobBuyButtons() {
     if (_buyBtnsWired) return;
     _buyBtnsWired = true;
-    ref('rob-buy').querySelectorAll('.buy-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const slug = btn.dataset.weapon;
-        const weapon = BM_WEAPONS.find(w => w.slug === slug);
-        if (!weapon || btn.disabled) return;
-        ref('rob-buy').querySelectorAll('.buy-btn').forEach(b => { b.disabled = true; });
-        btn.textContent = 'Buying…';
-        log(`Black market: looking up ${weapon.label}...`, 'info');
+    const btn = ref('rob-buy-btn');
+    btn.addEventListener('click', async () => {
+      const label = btn.dataset.weaponLabel;
+      if (!label || btn.disabled) return;
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = 'Buying…';
+      log(`Black market: looking up ${label}...`, 'info');
 
-        // 1. Find deal in black market (GET returns payload.stores[].deals[])
-        const bm = await GET('blackmarket');
-        if (bm.type === 'error') {
-          log('ERR (blackmarket): ' + (bm.context?.message ?? 'failed'), 'err');
-          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-          return;
+      // 1. Find deal in black market (GET returns payload.stores[].deals[])
+      const bm = await GET('blackmarket');
+      if (bm.type === 'error') {
+        log('ERR (blackmarket): ' + (bm.context?.message ?? 'failed'), 'err');
+        btn.disabled = false; btn.textContent = origText;
+        return;
+      }
+      const stores = bm.payload?.stores ?? [];
+      const labelLower = label.toLowerCase();
+      let foundStore = null, foundDeal = null;
+      for (const st of stores) {
+        for (const deal of (st.deals ?? [])) {
+          const dname = (deal.name ?? '').toLowerCase();
+          if (labelLower.split(' ').every(w => dname.includes(w))) { foundStore = st; foundDeal = deal; break; }
         }
-        const stores = bm.payload?.stores ?? [];
-        const slugHyphen = slug.replace(/_/g, '-');           // 'submachine_gun' → 'submachine-gun'
-        const labelLower = weapon.label.toLowerCase();
-        let foundStore = null, foundDeal = null;
-        for (const st of stores) {
-          for (const deal of (st.deals ?? [])) {
-            const did = (deal.id ?? '').toLowerCase();
-            const dname = (deal.name ?? '').toLowerCase();
-            if (did.startsWith(slugHyphen) || labelLower.split(' ').every(w => dname.includes(w))) {
-              foundStore = st; foundDeal = deal; break;
-            }
-          }
-          if (foundDeal) break;
-        }
-        log(`Black market: ${stores.length} stores — ${stores.map(s => s.id).join(', ')}`, 'info');
-        if (!foundDeal) {
-          log(`${weapon.label} not found in black market (slug="${slug}", looked for deal id starting with "${slugHyphen}")`, 'warn');
-          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-          return;
-        }
-        const price = foundDeal.price ?? foundDeal.cost ?? 0;
-        log(`${weapon.label} found — store="${foundStore.id}" deal="${foundDeal.id}" costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
+        if (foundDeal) break;
+      }
+      log(`Black market: ${stores.length} stores — ${stores.map(s => s.id).join(', ')}`, 'info');
+      if (!foundDeal) {
+        log(`${label} not found in black market`, 'warn');
+        btn.disabled = false; btn.textContent = origText;
+        return;
+      }
+      const price = foundDeal.price ?? foundDeal.cost ?? 0;
+      log(`${label} found — store="${foundStore.id}" deal="${foundDeal.id}" costs $${Number(price).toLocaleString()} — withdrawing...`, 'info');
 
-        // 2. Withdraw funds
-        if (price > 0) {
-          const wRes = await POST('bank/withdraw', { amount: price });
-          if (wRes.type === 'error') {
-            const wMsg = wRes.context?.message ?? 'failed';
-            if (isMoneyError(wMsg)) {
-              log('Not enough in bank — trying anyway with cash on hand...', 'warn');
-            } else {
-              log('ERR (withdraw): ' + wMsg, 'err');
-              ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-              return;
-            }
+      // 2. Withdraw funds
+      if (price > 0) {
+        const wRes = await POST('bank/withdraw', { amount: price });
+        if (wRes.type === 'error') {
+          const wMsg = wRes.context?.message ?? 'failed';
+          if (isMoneyError(wMsg)) {
+            log('Not enough in bank — trying anyway with cash on hand...', 'warn');
           } else {
-            log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
-          }
-        }
-
-        // 3. Buy the weapon — real API: {store_id, deal_id, hash}
-        const buyRes = await POST('blackmarket', { store_id: foundStore.id, deal_id: foundDeal.id, hash: foundDeal.hash });
-        if (buyRes.type === 'error') {
-          const buyMsg = buyRes.context?.message ?? 'failed';
-          if (isMoneyError(buyMsg)) {
-            log('Not enough money to buy — withdraw more funds and try again', 'warn');
-            ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
+            log('ERR (withdraw): ' + wMsg, 'err');
+            btn.disabled = false; btn.textContent = origText;
             return;
           }
-          log('ERR (buy): ' + buyMsg, 'err');
-          ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-          return;
+        } else {
+          log(`Withdrew $${Number(price).toLocaleString()}`, 'good');
         }
-        log(`Bought ${weapon.label}!`, 'good');
-        ref('rob-buy').style.display = 'none';
-        ref('rob-buy').querySelectorAll('.buy-btn').forEach((b, i) => { b.disabled = false; b.textContent = BM_WEAPONS[i].label; });
-      });
+      }
+
+      // 3. Buy the weapon — real API: {store_id, deal_id, hash}
+      const buyRes = await POST('blackmarket', { store_id: foundStore.id, deal_id: foundDeal.id, hash: foundDeal.hash });
+      if (buyRes.type === 'error') {
+        const buyMsg = buyRes.context?.message ?? 'failed';
+        if (isMoneyError(buyMsg)) {
+          log('Not enough money to buy — withdraw more funds and try again', 'warn');
+        } else {
+          log('ERR (buy): ' + buyMsg, 'err');
+        }
+        btn.disabled = false; btn.textContent = origText;
+        return;
+      }
+      log(`Bought ${label}!`, 'good');
+      ref('rob-buy').style.display = 'none';
+      btn.disabled = false; btn.textContent = origText;
     });
   }
 
@@ -3090,18 +3100,34 @@ select option{background:#161616;color:var(--text)}
       const weapons = p.weapons ?? [];
       const targets = p.targets ?? p.victims ?? p.characters ?? [];
 
-      // Pick highest-priority weapon the player owns
-      const weapon = pickRobWeapon(weapons);
-      if (!weapon) {
-        log('No knife found — check buy panel', 'warn');
-        ref('rob-buy').style.display = '';
+      // Populate the weapon dropdown once with every weapon returned, owned or not (mirrors the target dropdown below).
+      if (!_robWeaponsPopulated && weapons.length) {
+        _robWeaponsPopulated = true;
+        const prevW = robWeaponSel.value;
+        while (robWeaponSel.options.length > 1) robWeaponSel.remove(1);
+        weapons.forEach((w, i) => {
+          const tag = isWeaponOwned(w) ? '' : ' (not owned)';
+          const opt = document.createElement('option');
+          opt.value = String(w.id ?? i);
+          opt.textContent = `${w.name ?? ('#' + w.id)}${tag}`;
+          robWeaponSel.appendChild(opt);
+        });
+        if ([...robWeaponSel.options].some(o => o.value === prevW)) robWeaponSel.value = prevW;
+      }
+
+      // Pick the selected weapon (or, in Auto, the best owned one); buy it from the black market if it's out of stock.
+      const weapon = pickRobWeapon(weapons, robWeaponSel.value);
+      if (!weapon || !isWeaponOwned(weapon)) {
+        const label = weapon?.name ?? 'a weapon';
+        log(`No ${label} available — check buy panel`, 'warn');
+        showRobBuyPanel(label);
         setStat(robStat, 'WAITING');
         while (!stop.rob) {
           await sleep(5000);
           const rechk = await GET('armed');
           if (rechk.type !== 'error') {
-            const w = pickRobWeapon(rechk.payload?.weapons ?? []);
-            if (w) { log(`Found ${w.name} — resuming`, 'good'); ref('rob-buy').style.display = 'none'; break; }
+            const w = pickRobWeapon(rechk.payload?.weapons ?? [], robWeaponSel.value);
+            if (w && isWeaponOwned(w)) { log(`Found ${w.name} — resuming`, 'good'); ref('rob-buy').style.display = 'none'; break; }
           }
         }
         setStat(robStat, 'RUNNING'); continue;
@@ -6651,7 +6677,7 @@ select option{background:#161616;color:var(--text)}
   const _SET_KEY = 'gn-mod-settings';
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
     'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct', 'mods'].map(k => k + '-tog');
-  const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'auct-period']; // options arrive after load, so a saved value needs a temporary option
+  const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'rob-weapon', 'auct-period']; // options arrive after load, so a saved value needs a temporary option
   const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
