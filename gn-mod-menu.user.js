@@ -2320,6 +2320,7 @@ select option{background:#161616;color:var(--text)}
     setStat(poliStat, 'OFF');
   }
 
+  // <bomb-pure>
   const WIRES = ['blue', 'red', 'yellow', 'green'];
   function wirePerms(arr) {
     if (arr.length <= 1) return [arr.slice()];
@@ -2327,27 +2328,39 @@ select option{background:#161616;color:var(--text)}
       wirePerms([...arr.slice(0, i), ...arr.slice(i + 1)]).map(p => [v, ...p])
     );
   }
-  const ORDINAL_IDX = { '1st':0,'first':0,'2nd':1,'second':1,'3rd':2,'third':2,'4th':3,'fourth':3 };
+  const ORDINAL_IDX = { '1st':0,'first':0,'2nd':1,'second':1,'3rd':2,'third':2,'4th':3,'fourth':3,'last':3 };
+  const ORD_RE = '(1st|2nd|3rd|4th|first|second|third|fourth|last)';
   function parseClues(clues) {
     const fns = [];
+    const warn = msg => { if (typeof log === 'function') log(msg, 'warn'); };
     for (const raw of clues) {
-      const c = raw.toLowerCase().replace(/\.$/, '');
+      const c = raw.toLowerCase().trim().replace(/\.$/, '');
       let m;
       if      ((m = c.match(/the (\w+) wire must be cut immediately after the (\w+) wire/)))  { const [,a,b]=m; fns.push(p=>p.indexOf(a)===p.indexOf(b)+1); }
       else if ((m = c.match(/the (\w+) wire must be cut immediately before the (\w+) wire/))) { const [,a,b]=m; fns.push(p=>p.indexOf(b)===p.indexOf(a)+1); }
       else if ((m = c.match(/the (\w+) wire must be cut before the (\w+) wire/)))             { const [,a,b]=m; fns.push(p=>p.indexOf(a)<p.indexOf(b)); }
       else if ((m = c.match(/the (\w+) wire must be cut after the (\w+) wire/)))              { const [,a,b]=m; fns.push(p=>p.indexOf(a)>p.indexOf(b)); }
-      else if ((m = c.match(/the (\w+) wire must be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/)))     { const [,a,ord]=m; const pos=ord==='last'?WIRES.length-1:ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)===pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else if ((m = c.match(/the (\w+) wire must not be cut (1st|2nd|3rd|4th|first|second|third|fourth|last)$/))) { const [,a,ord]=m; const pos=ord==='last'?WIRES.length-1:ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)!==pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else if ((m = c.match(/the (1st|2nd|3rd|4th|first|second|third|fourth) wire is never (\w+)$/)))             { const [,ord,a]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p[pos]!==a); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else if ((m = c.match(/the (\w+) wire must be cut first/)))     { const [,a]=m; fns.push(p=>p.indexOf(a)===0); }
-      else if ((m = c.match(/the (\w+) wire must be cut last/)))      { const [,a]=m; fns.push(p=>p.indexOf(a)===WIRES.length-1); }
-      else if ((m = c.match(/the (\w+) wire must not be cut first/))) { const [,a]=m; fns.push(p=>p.indexOf(a)!==0); }
-      else if ((m = c.match(/the (\w+) wire must not be cut last/)))  { const [,a]=m; fns.push(p=>p.indexOf(a)!==WIRES.length-1); }
-      else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth) or (1st|2nd|3rd|4th|first|second|third|fourth)$/))) { const [,a,o1,o2]=m; const p1=ORDINAL_IDX[o1],p2=ORDINAL_IDX[o2]; if(p1!==undefined&&p2!==undefined) fns.push(p=>p.indexOf(a)===p1||p.indexOf(a)===p2); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else if ((m = c.match(/the (\w+) wire is never (1st|2nd|3rd|4th|first|second|third|fourth)$/)))   { const [,a,ord]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)!==pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else if ((m = c.match(/the (\w+) wire is always (1st|2nd|3rd|4th|first|second|third|fourth)$/)))  { const [,a,ord]=m; const pos=ORDINAL_IDX[ord]; if(pos!==undefined) fns.push(p=>p.indexOf(a)===pos); else log(`Unrecognized ordinal: "${raw}"`, 'warn'); }
-      else { log(`Unrecognized clue: "${raw}"`, 'warn'); }
+      else if ((m = c.match(new RegExp(`the (\\w+) wire (?:is (?:always|either)|must be cut) ${ORD_RE} or ${ORD_RE}$`)))) {
+        const [,a,o1,o2]=m; const p1=ORDINAL_IDX[o1], p2=ORDINAL_IDX[o2];
+        if (p1 !== undefined && p2 !== undefined) fns.push(p => p.indexOf(a) === p1 || p.indexOf(a) === p2);
+        else warn(`Unrecognized ordinal: "${raw}"`);
+      }
+      else if ((m = c.match(new RegExp(`the (\\w+) wire (?:must be cut|is always) ${ORD_RE}$`)))) {
+        const [,a,ord]=m; const pos=ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) === pos);
+        else warn(`Unrecognized ordinal: "${raw}"`);
+      }
+      else if ((m = c.match(new RegExp(`the (\\w+) wire (?:must not be cut|is never|is not|isn't|cannot be|can't be) ${ORD_RE}$`)))) {
+        const [,a,ord]=m; const pos=ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p.indexOf(a) !== pos);
+        else warn(`Unrecognized ordinal: "${raw}"`);
+      }
+      else if ((m = c.match(new RegExp(`the ${ORD_RE} wire is (?:never|not) (\\w+)$`)))) {
+        const [,ord,a]=m; const pos=ORDINAL_IDX[ord];
+        if (pos !== undefined) fns.push(p => p[pos] !== a);
+        else warn(`Unrecognized ordinal: "${raw}"`);
+      }
+      else { warn(`Unrecognized clue: "${raw}"`); }
     }
     return fns;
   }
@@ -2360,6 +2373,20 @@ select option{background:#161616;color:var(--text)}
       return sp.every(s => up.every(u => s < u));
     });
   }
+  function pickNextBombWire(solutions, snipped) {
+    const idx = snipped.length;
+    const counts = new Map();
+    for (const p of solutions) {
+      const w = p[idx];
+      if (w && !snipped.includes(w)) counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+    let best = null, bestN = -1;
+    for (const [w, n] of counts) {
+      if (n > bestN) { best = w; bestN = n; }
+    }
+    return best ?? WIRES.find(w => !snipped.includes(w)) ?? null;
+  }
+  // </bomb-pure>
   async function bombCut(wire, snippedRef, cluesRef) {
     while (!stop.bomb) {
       await preflight('bomb', bombStat, bombTimer, 'bomb'); if (stop.bomb) break;
@@ -2428,20 +2455,16 @@ select option{background:#161616;color:var(--text)}
           log('No valid wire order found — falling back to random: ' + fallback.join(' → '), 'warn');
           solutions.push(fallback);
         }
-        if (solutions.length > 1) log(`${solutions.length} possible orders — using first: ${solutions[0].join(' → ')}`, 'warn');
+        if (solutions.length > 1) log(`${solutions.length} possible orders — picking best next wire`, 'warn');
         else log(`Order: ${solutions[0].join(' → ')}`, 'info');
-        let exploded = false;
-        for (const wire of solutions[0]) {
-          if (stop.bomb) { outerDone = true; break; }
-          if (snippedRef.v.includes(wire)) continue;
-          log(`Cutting ${wire}...`);
-          const outcome = await bombCut(wire, snippedRef, cluesRef);
-          if (outcome === 'defused') { outerDone = true; break; }
-          if (outcome === 'stop')    { bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
-          if (outcome === 'exploded') { exploded = true; break; }
-          await sleep(400);
-        }
-        if (!exploded) outerDone = true;
+        const wire = pickNextBombWire(solutions, snippedRef.v);
+        if (!wire) { outerDone = true; break; }
+        log(`Cutting ${wire}...`);
+        const outcome = await bombCut(wire, snippedRef, cluesRef);
+        if (outcome === 'defused') { outerDone = true; break; }
+        if (outcome === 'stop')    { bombTog.checked = false; setStat(bombStat, 'ERROR'); return; }
+        if (outcome === 'ok' && !snippedRef.v.includes(wire)) snippedRef.v = [...snippedRef.v, wire];
+        await sleep(400);
       }
       if (!stop.bomb) await sleep(1000);
     }
