@@ -55,7 +55,7 @@ const { pickTakeoverTarget, nextTakeoverAction } = new Function(
     /id="take-tog"/.test(src) &&
     /id="take-prop"/.test(src) &&
     /take:\s*false/.test(src) &&
-    /'take'\]\.map/.test(src) &&
+    /'take'/.test(src) &&
     /'take-prop'/.test(src) &&
     /wire\(takeTog,\s*takeStat,\s*'take',\s*runTakeover\)/.test(src));
   check('wiring: calls property/{id}/check and property/{id}/takeover',

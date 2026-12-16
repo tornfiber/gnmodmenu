@@ -6831,7 +6831,7 @@ select option{background:#161616;color:var(--text)}
   // (staggered, so they don't all fire requests at the same moment).
   const _SET_KEY = 'gn-mod-settings';
   const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
-    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'auct', 'mods', 'take'].map(k => k + '-tog');
+    'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'take', 'auct', 'mods'].map(k => k + '-tog');
   const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'rob-weapon', 'auct-period', 'take-prop']; // options arrive after load, so a saved value needs a temporary option
   const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
   let _setReady = false;   // nothing is saved until the previous state has been restored
