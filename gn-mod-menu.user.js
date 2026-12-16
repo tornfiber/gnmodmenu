@@ -1457,11 +1457,21 @@ select option{background:#161616;color:var(--text)}
     if (_chatVehCleanup) { try { _chatVehCleanup(); } catch (e) { /* ignore */ } }
     if (_alertPopupsCleanup) { try { _alertPopupsCleanup(); } catch (e) { /* ignore */ } }
     try { advTeardown(); } catch (e) { /* ignore */ }
+    document.getElementById('gn-bw-site-style')?.remove();
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
   }
   window.__gnModTeardown = teardown;
+
+  // ── Client-side B&W site theme & logo removal ───────────────────────────────
+  const _bwStyle = document.createElement('style');
+  _bwStyle.id = 'gn-bw-site-style';
+  _bwStyle.textContent = [
+    'body > #app { filter: grayscale(100%) contrast(1.06) !important; }',
+    'img.logo, .logo { display: none !important; }',
+  ].join('\n');
+  document.head.appendChild(_bwStyle);
 
   // ── Chat car colours ────────────────────────────────────────────────────────
   // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
