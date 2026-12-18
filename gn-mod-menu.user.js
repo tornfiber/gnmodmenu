@@ -18,10 +18,22 @@
  * Tabs:  General | Crime | Prison | Fraud | Loot | Market
  */
 const __gnBoot = () => {
-  // Re-running the script toggles it: fully tear down the previous instance and stop.
-  if (typeof window.__gnModTeardown === 'function') {
-    try { window.__gnModTeardown(); } catch (e) { /* ignore */ }
-    window.__gnModTeardown = null;
+  // A copy is already running. Two copies that auto-load together (the installed userscript AND the Vercel loader, or two
+  // installed copies) must not fight, so a load within 30 s of the running copy starting is a duplicate and is ignored.
+  // A later re-run (pasting the script into the console) still switches the running copy off, as before.
+  const _gnRunning = typeof window.__gnModTeardown === 'function';
+  const _gnHost = document.getElementById('gn-mod-host');
+  if (_gnRunning || _gnHost) {
+    const started = Number(window.__gnModStartedAt || (_gnHost && _gnHost.dataset.startedAt) || 0);
+    if (Date.now() - started < 30000) { console.info('GN Mod: already running - ignoring the duplicate load'); return; }
+    if (_gnRunning) {
+      try { window.__gnModTeardown(); } catch (e) { /* ignore */ }
+      window.__gnModTeardown = null;
+    } else {
+      // The panel is on the page but this script cannot see its handle: another copy lives in a different JavaScript context
+      // (for example Tampermonkey's sandbox versus the page). Do not start a second panel on top of it.
+      console.info('GN Mod: a copy in another context is already running - not starting a second one (use its X button to stop it)');
+    }
     return;
   }
 
@@ -357,6 +369,7 @@ const __gnBoot = () => {
   }
   const host = document.createElement('div');
   host.id = 'gn-mod-host';
+  host.dataset.startedAt = String(Date.now());   // lets another copy (even in another JS context) tell this one just started
   host.style.cssText = 'position:fixed;top:0;right:16px;z-index:2147483647;font-family:sans-serif;';
   document.body.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
@@ -1473,6 +1486,7 @@ select option{background:#161616;color:var(--text)}
     console.info('GN Mod: stopped and removed.');
   }
   window.__gnModTeardown = teardown;
+  window.__gnModStartedAt = Number(host.dataset.startedAt) || Date.now();
 
   // ── Client-side black site background & logo removal ─────────────────────────
   const _logoStyle = document.createElement('style');
