@@ -12,7 +12,7 @@
 (() => {
   'use strict';
   // Replace this with your own Vercel deployment URL:
-  const SCRIPT_URL = 'https://YOUR-PROJECT.vercel.app/gn-mod-menu.user.js';
+  const SCRIPT_URL = 'https://gnmodmenu.vercel.app/gn-mod-menu.user.js';
 
   if (SCRIPT_URL.includes('YOUR-PROJECT')) {
     console.warn('GN Mod Loader: set SCRIPT_URL to your Vercel URL first.');
