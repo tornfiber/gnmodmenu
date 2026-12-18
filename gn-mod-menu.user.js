@@ -2065,6 +2065,22 @@ select option{background:#161616;color:var(--text)}
     setStat(horsStat, 'OFF');
   }
 
+  // <small-crimes-pure>
+  // If all unlocked crimes are 100%, pick the highest (last); otherwise start at the lowest (first) unlocked crime.
+  function pickSmallCrime(tasks) {
+    if (!Array.isArray(tasks)) return -1;
+    let first = -1, last = -1, all100 = true;
+    for (let i = 0; i < tasks.length; i++) {
+      if (tasks[i]?.locked) continue;
+      if (first === -1) first = i;
+      last = i;
+      if (Number(tasks[i].chance) < 100) all100 = false;
+    }
+    if (first === -1) return -1;
+    return all100 ? last : first;
+  }
+  // </small-crimes-pure>
+
   async function runCrimes() {
     log('Small Crimes started', 'info');
     while (!stop.crim) {
@@ -2077,10 +2093,7 @@ select option{background:#161616;color:var(--text)}
       }
       const tasks = data.payload;
       if (!Array.isArray(tasks)) { log('ERR: unexpected /small response', 'err'); break; }
-      let idx = -1;
-      for (let i = tasks.length - 1; i >= 0; i--) {
-        if (!tasks[i].locked) { idx = i; break; }
-      }
+      const idx = pickSmallCrime(tasks);
       if (idx === -1) { log('No unlocked crimes found', 'warn'); break; }
       const task = tasks[idx];
       log(`Attempting: ${task.name} (${task.chance}%)`, 'info');
