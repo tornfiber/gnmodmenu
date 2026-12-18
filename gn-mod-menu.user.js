@@ -1932,7 +1932,7 @@ select option{background:#161616;color:var(--text)}
         } else {
           // clue:null, success:false — toggle 70↔50 so we go 70/30 → 50/50 → 70/30 on repeated nulls.
           // Any real directional clue resets back to 70/30.
-          log(`No clue for ${guess} (raw: ${JSON.stringify(res.payload).slice(0, 160)}) — noted, trying adjacent`, 'warn');
+          log(`No clue for ${guess} (raw: ${String(JSON.stringify(res.payload ?? {})).slice(0, 160)}) — noted, trying adjacent`, 'warn');
           nullGuesses.add(guess);
           use70 = !use70;
         }
