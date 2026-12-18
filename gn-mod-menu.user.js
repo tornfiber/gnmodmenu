@@ -2066,18 +2066,16 @@ select option{background:#161616;color:var(--text)}
   }
 
   // <small-crimes-pure>
-  // If all unlocked crimes are 100%, pick the highest (last); otherwise start at the lowest (first) unlocked crime.
+  // If any unlocked crime is below 100%, pick the lowest (first) one below 100%; once all are 100%, pick the highest (last).
   function pickSmallCrime(tasks) {
     if (!Array.isArray(tasks)) return -1;
-    let first = -1, last = -1, all100 = true;
+    let firstBelow100 = -1, last = -1;
     for (let i = 0; i < tasks.length; i++) {
       if (tasks[i]?.locked) continue;
-      if (first === -1) first = i;
       last = i;
-      if (Number(tasks[i].chance) < 100) all100 = false;
+      if (firstBelow100 === -1 && Number(tasks[i].chance) < 100) firstBelow100 = i;
     }
-    if (first === -1) return -1;
-    return all100 ? last : first;
+    return firstBelow100 !== -1 ? firstBelow100 : last;
   }
   // </small-crimes-pure>
 

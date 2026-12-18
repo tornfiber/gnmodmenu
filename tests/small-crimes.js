@@ -18,12 +18,12 @@ check('all unlocked at 100% -> picks highest unlocked (last)',
     { name: 'C', chance: 100, locked: false },
   ]) === 2);
 
-check('not all 100% -> picks lowest unlocked (first)',
+check('not all 100% -> skips 100% crimes and picks lowest unlocked below 100%',
   pickSmallCrime([
     { name: 'A', chance: 100, locked: false },
     { name: 'B', chance: 50, locked: false },
     { name: 'C', chance: 50, locked: false },
-  ]) === 0);
+  ]) === 1);
 
 check('skips locked crimes at start and picks first unlocked when not all 100%',
   pickSmallCrime([
