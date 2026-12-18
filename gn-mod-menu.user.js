@@ -1859,8 +1859,8 @@ select option{background:#161616;color:var(--text)}
       if (safe_id !== safeRange.id) {
         // New safe — reset search bounds from server range + history
         safeRange.id = safe_id;
-        safeRange.lo = range?.[0] ?? 0;
-        safeRange.hi = range?.[1] ?? 9999;
+        safeRange.lo = Number(range?.[0] ?? 0);
+        safeRange.hi = Number(range?.[1] ?? 9999);
         nullGuesses.clear();
         for (const a of last_attempts) {
           const g = Number(a.guess);
@@ -1873,7 +1873,7 @@ select option{background:#161616;color:var(--text)}
         log(`New safe #${safe_id} | $${holding?.toLocaleString()} | range ${safeRange.lo}-${safeRange.hi}`, 'info');
       } else {
         // Same safe — only NARROW our bounds from server range, never widen
-        if (range) { safeRange.lo = Math.max(safeRange.lo, range[0]); safeRange.hi = Math.min(safeRange.hi, range[1]); }
+        if (range) { safeRange.lo = Math.max(safeRange.lo, Number(range[0])); safeRange.hi = Math.min(safeRange.hi, Number(range[1])); }
         log(`Same safe #${safe_id} | $${holding?.toLocaleString()} | keeping ${safeRange.lo}-${safeRange.hi}`, 'info');
       }
 
