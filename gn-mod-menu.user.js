@@ -1481,6 +1481,7 @@ select option{background:#161616;color:var(--text)}
     try { advTeardown(); } catch (e) { /* ignore */ }
     document.getElementById('gn-bw-site-style')?.remove();
     document.getElementById('gn-hide-logo-style')?.remove();
+    document.getElementById('gn-mention-ac')?.remove();
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
@@ -1510,6 +1511,128 @@ select option{background:#161616;color:var(--text)}
   }
   bwBgTog?.addEventListener('change', applyBwBg);
   applyBwBg();
+
+  // ── @mention autocomplete (online gangsters) ────────────────────────────────
+  // <mention-ac-pure>
+  function findMentionQuery(text, cursorPos) {
+    if (typeof text !== 'string' || cursorPos == null) return null;
+    const before = text.slice(0, cursorPos);
+    const m = before.match(/(^|\s)@([a-z0-9_.-]*)$/i);
+    if (!m) return null;
+    return { start: before.length - m[2].length - 1, end: cursorPos, query: m[2] };
+  }
+
+  function filterOnlineMentions(names, query, limit = 8) {
+    const q = String(query || '').toLowerCase();
+    const list = (names ?? []).filter(Boolean);
+    if (!q) return list.slice(0, limit);
+    const starts = [], contains = [];
+    for (const n of list) {
+      const nl = n.toLowerCase();
+      if (nl.startsWith(q)) starts.push(n);
+      else if (nl.includes(q)) contains.push(n);
+    }
+    return [...starts, ...contains].slice(0, limit);
+  }
+
+  function applyMentionCompletion(text, match, username) {
+    const before = text.slice(0, match.start);
+    const after = text.slice(match.end);
+    const insert = `@${username}` + (after.startsWith(' ') ? '' : ' ');
+    return { value: before + insert + after, cursor: before.length + insert.length };
+  }
+  // </mention-ac-pure>
+
+  let _onlineUsers = [];
+  let _onlineFetchedAt = 0;
+  let _onlineBusy = false;
+  async function refreshOnlineUsers(force = false) {
+    if (_dead || _onlineBusy) return;
+    if (!force && Date.now() - _onlineFetchedAt < 45_000 && _onlineUsers.length) return;
+    _onlineBusy = true;
+    try {
+      const r = await GET('characters?round_id=current&active_now=true&dead=false');
+      if (r.type !== 'error' && Array.isArray(r.payload)) {
+        _onlineUsers = [...new Set(r.payload.map(c => c?.username).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        _onlineFetchedAt = Date.now();
+      }
+    } finally { _onlineBusy = false; }
+  }
+  setIv(() => refreshOnlineUsers(), 60_000);
+  refreshOnlineUsers();
+
+  const _acBox = document.createElement('div');
+  _acBox.id = 'gn-mention-ac';
+  _acBox.style.cssText = 'position:fixed;z-index:2147483646;display:none;min-width:170px;max-width:260px;max-height:200px;overflow-y:auto;background:rgba(16,16,18,0.96);border:1px solid rgba(255,255,255,0.16);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.6);padding:4px;font-family:inherit;font-size:12px;color:#eee;';
+  document.body.appendChild(_acBox);
+
+  let _acTarget = null, _acMatch = null, _acItems = [], _acIdx = 0;
+  function hideMentionAc() { _acBox.style.display = 'none'; _acTarget = null; _acMatch = null; _acItems = []; }
+  function renderMentionAc() {
+    if (!_acItems.length || !_acTarget) { hideMentionAc(); return; }
+    _acBox.innerHTML = '';
+    _acItems.forEach((name, i) => {
+      const row = document.createElement('div');
+      row.textContent = '@' + name;
+      row.style.cssText = 'padding:5px 8px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+        (i === _acIdx ? 'background:rgba(255,255,255,0.16);color:#fff;font-weight:600;' : 'color:#ccc;');
+      row.addEventListener('mousedown', e => {
+        e.preventDefault();
+        commitMentionAc(name);
+      });
+      _acBox.appendChild(row);
+    });
+    const rect = _acTarget.getBoundingClientRect();
+    _acBox.style.left = Math.max(6, Math.min(window.innerWidth - 220, rect.left)) + 'px';
+    const above = rect.top > 220;
+    _acBox.style.top = above ? 'auto' : (rect.bottom + 4) + 'px';
+    _acBox.style.bottom = above ? (window.innerHeight - rect.top + 4) + 'px' : 'auto';
+    _acBox.style.display = 'block';
+  }
+  function commitMentionAc(name) {
+    if (!_acTarget || !_acMatch || !name) return;
+    const res = applyMentionCompletion(_acTarget.value, _acMatch, name);
+    _acTarget.value = res.value;
+    _acTarget.setSelectionRange(res.cursor, res.cursor);
+    _acTarget.dispatchEvent(new Event('input', { bubbles: true }));
+    hideMentionAc();
+  }
+  function isMentionInput(el) {
+    if (!el || el.closest?.('#gn-mod-host')) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return t === 'text' || t === 'search' || t === '';
+    }
+    return false;
+  }
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!isMentionInput(el)) return;
+    const match = findMentionQuery(el.value, el.selectionStart);
+    if (!match) { hideMentionAc(); return; }
+    refreshOnlineUsers();
+    const items = filterOnlineMentions(_onlineUsers, match.query);
+    if (!items.length) { hideMentionAc(); return; }
+    _acTarget = el; _acMatch = match; _acItems = items; _acIdx = 0;
+    renderMentionAc();
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (_acBox.style.display === 'none' || !_acItems.length) return;
+    if (e.key === 'Tab') {
+      e.preventDefault(); e.stopPropagation();
+      commitMentionAc(_acItems[_acIdx]);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault(); _acIdx = (_acIdx + 1) % _acItems.length; renderMentionAc();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault(); _acIdx = (_acIdx - 1 + _acItems.length) % _acItems.length; renderMentionAc();
+    } else if (e.key === 'Escape') {
+      hideMentionAc();
+    }
+  }, true);
+  document.addEventListener('click', e => {
+    if (e.target !== _acTarget && !_acBox.contains(e.target)) hideMentionAc();
+  }, true);
 
   // ── Chat car colours ────────────────────────────────────────────────────────
   // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
