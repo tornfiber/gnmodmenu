@@ -7143,7 +7143,7 @@ select option{background:#161616;color:var(--text)}
     if (wasOn.length) log('Restoring ' + wasOn.length + ' saved module(s): ' + wasOn.map(id => id.replace('-tog', '')).join(', '), 'info');
     for (const id of wasOn) {
       if (_dead) return;
-      await new Promise(r => setTimeout(r, 2000 + Math.random() * 1500));
+      await new Promise(r => setTimeout(r, 400 + Math.random() * 300));
       if (_dead) return;
       const tog = ref(id);
       if (tog.checked) continue;
