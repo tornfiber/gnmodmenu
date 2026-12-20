@@ -2323,6 +2323,7 @@ select option{background:#161616;color:var(--text)}
             await doDeposit(); moneyRetries++;
             continue; // retry this batch: withdraw → buy
           }
+          if (isRetryableError(wMsg)) { log('ERR (withdraw): ' + wMsg + ' — retry in 10s', 'warn'); setStat(bullStat, 'WAITING'); const cancel = startCountdown(bullTimer, 10000); await sleep(10000); cancel(); setStat(bullStat, 'RUNNING'); continue; }
           log('ERR (withdraw): ' + wMsg, 'err'); bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
         }
         moneyRetries = 0; // successful withdraw resets the counter

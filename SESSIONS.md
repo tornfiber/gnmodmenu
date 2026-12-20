@@ -69,3 +69,4 @@ Several Claude sessions work on this repo. This file is how they avoid stepping 
 | Error handling: add `isRetryableError` to Exchange, Bomb, Bullets, and Garage Tracker | `claude/error-inventory` / `wt-error-inventory` | shipped | `runExchange`, `runBomb`, `runBullets`, `runGarageTracker`, `tests/error-handling.js` |
 | Events: stop logging hourly bullet stock restock as an event | `claude/event-cleanup` / `wt-event-cleanup` | shipped | `startStatePoll` |
 | Vehicle Theft: add `#vtft-dups` toggle to sell/scrap duplicate non-Millis/Heist cars | `claude/vtft-dups` / `wt-vtft-dups` | shipped | `#vtft-dups`, `findVtftDuplicates`, `disposeVtftDuplicates`, `tests/vtft-dups.js` |
+| Bullets: retry `isRetryableError` on `bank/withdraw` instead of stopping | `claude/bull-withdraw-retry` / `wt-bull-withdraw-retry` | shipped | `runBullets` |
