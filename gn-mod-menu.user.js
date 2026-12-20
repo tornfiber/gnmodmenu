@@ -6497,7 +6497,6 @@ select option{background:#161616;color:var(--text)}
             if (stock >= 100) {
               log(`[Poll] Bullets restocked (${stock.toLocaleString()} in stock) — resuming early`, 'good');
               fireWake('bull');
-              addEvtNotif('bull', '🔫', 'Bullet Restock', null, { window: false, dedupeMs: 30 * 60_000 });
             }
           }
         } catch (e) { /* network blip — try again next tick */ }
