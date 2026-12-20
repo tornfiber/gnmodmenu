@@ -775,6 +775,10 @@ select option{background:#161616;color:var(--text)}
             <button class="seg-btn" data-mode="keep">keep</button>
           </div>
           <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
+            <label class="toggle"><input type="checkbox" id="vtft-dups"><span class="slider"></span></label>
+            <span style="font-size:10px;color:#4a607a">dispose duplicate cars (keeps 1, skips Millis/Heist)</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
             <label class="toggle"><input type="checkbox" id="vtft-filter" checked><span class="slider"></span></label>
             <span style="font-size:10px;color:#4a607a" id="vtft-filter-label">filter on — only dispose junk</span>
           </div>
@@ -3763,6 +3767,57 @@ select option{background:#161616;color:var(--text)}
     return vehicles.reduce((best, v) => val(v) > val(best) ? v : best);
   }
 
+  // <vtft-dups-pure>
+  // Returns duplicate non-Millis, non-Heist vehicle objects to dispose (keeps 1 copy of each model).
+  function findVtftDuplicates(vehicles, millisNames, isHeistFn) {
+    const groups = new Map();
+    for (const v of (vehicles ?? [])) {
+      if (!v || v.id == null || v.locked || v.in_use || v.auction_id) continue;
+      const name = (v.name ?? v.vehicle_name ?? v.model ?? '').trim();
+      if (!name) continue;
+      const nl = name.toLowerCase();
+      if (millisNames?.has(nl) || isHeistFn?.(nl)) continue;
+      if (!groups.has(nl)) groups.set(nl, []);
+      groups.get(nl).push(v);
+    }
+    const dups = [];
+    for (const list of groups.values()) {
+      if (list.length <= 1) continue;
+      // Keep the highest-value copy, dispose the rest
+      list.sort((a, b) => (Number(b.value ?? b.price ?? 0) - Number(a.value ?? a.price ?? 0)));
+      dups.push(...list.slice(1));
+    }
+    return dups;
+  }
+  // </vtft-dups-pure>
+
+  const vtftDups = ref('vtft-dups');
+  let _vtftDupsBusy = false;
+  async function disposeVtftDuplicates() {
+    if (!vtftDups?.checked || _vtftDupsBusy || _dead) return;
+    _vtftDupsBusy = true;
+    try {
+      const r = await GET('garage');
+      if (r.type === 'error') return;
+      const vehicles = r.payload?.vehicles ?? r.payload ?? [];
+      const dups = findVtftDuplicates(vehicles, garageMillisNames(vehicles), isHeist);
+      if (!dups.length) return;
+      const mode = vtftMode === 'repair-scrap' ? 'scrap' : 'sell';
+      const ids = dups.map(v => v.id);
+      log(`Vehicle Theft: disposing ${ids.length} duplicate car(s) (${mode})...`, 'info');
+      if (vtftMode === 'repair-scrap') {
+        await POST('garage/action', { action: 'repair', vehicle_ids: ids });
+      }
+      const res = await POST('garage/action', { action: mode, vehicle_ids: ids });
+      if (res.type === 'error') {
+        log(`Duplicate ${mode} ERR: ${res.context?.message ?? 'failed'}`, 'warn');
+      } else {
+        log(`Disposed ${ids.length} duplicate car(s) (${mode})`, 'good');
+      }
+    } finally { _vtftDupsBusy = false; }
+  }
+  vtftDups?.addEventListener('change', () => { if (vtftDups.checked) disposeVtftDuplicates(); });
+
   async function runVehicleTheft() {
     log('Vehicle Theft started', 'info');
     while (!stop.vtft) {
@@ -3880,6 +3935,7 @@ select option{background:#161616;color:var(--text)}
           }
         }
       }
+      await disposeVtftDuplicates();
       await sleep(500);
     }
     log('Vehicle Theft stopped', 'info');
