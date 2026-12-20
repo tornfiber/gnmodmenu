@@ -2599,7 +2599,7 @@ select option{background:#161616;color:var(--text)}
       }
       const p = res.payload ?? {};
       if (p.success === true)  { log(`DEFUSED! +$${p.money?.toLocaleString() ?? '?'}`, 'good'); return 'defused'; }
-      if (p.success === false) { log(`Wrong wire (${wire})! Bomb exploded`, 'warn'); if (p.clues?.length) cluesRef.v=p.clues; if (p.wires_snipped) snippedRef.v=p.wires_snipped; return 'exploded'; }
+      if (p.success === false) { log(`Wrong wire (${wire})! Bomb exploded`, 'warn'); if (p.clues?.length) { cluesRef.v = p.clues; log(`Clues: ${cluesRef.v.map((c, i) => `${i+1}) ${c}`).join(' | ')}`, 'info'); } if (p.wires_snipped) snippedRef.v=p.wires_snipped; return 'exploded'; }
       log(`Unexpected bomb response for ${wire}`, 'warn'); return 'ok';
     }
     return 'stop';
