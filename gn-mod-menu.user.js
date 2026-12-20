@@ -2268,6 +2268,7 @@ select option{background:#161616;color:var(--text)}
       if (info.type === 'error') {
         const bullMsg = info.context?.message ?? '';
         if (isPrisonError(bullMsg)) { await waitOutPrison(bullStat, bullTimer); continue; }
+        if (isRetryableError(bullMsg)) { log('ERR: ' + bullMsg + ' — retry in 10s', 'warn'); setStat(bullStat, 'WAITING'); const cancel = startCountdown(bullTimer, 10000); await sleep(10000); cancel(); setStat(bullStat, 'RUNNING'); continue; }
         log('ERR: ' + (bullMsg || 'failed to load store'), 'err');
         bullTog.checked = false; setStat(bullStat, 'ERROR'); return;
       }
@@ -2621,6 +2622,7 @@ select option{background:#161616;color:var(--text)}
           setStat(bombStat, 'RUNNING'); continue;
         }
         if (isPrisonError(initMsg)) { await waitOutPrison(bombStat, bombTimer); continue; }
+        if (isRetryableError(initMsg)) { log('ERR: ' + initMsg + ' — retry in 10s', 'warn'); setStat(bombStat, 'WAITING'); const cancel = startCountdown(bombTimer, 10000); await sleep(10000); cancel(); setStat(bombStat, 'RUNNING'); continue; }
         log('ERR: ' + (initMsg || 'failed to load bomb'), 'err');
         bombTog.checked = false; setStat(bombStat, 'ERROR'); return;
       }
@@ -5289,7 +5291,7 @@ select option{background:#161616;color:var(--text)}
           const cancel = startCountdown(gtrkTimer, wait); await sleep(wait); cancel();
           continue;
         }
-        if (fetched.soft) {
+        if (fetched.soft || isRetryableError(msg)) {
           log(`Garage Tracker: ${msg} — retrying next poll`, 'warn');
           setStat(gtrkStat, 'WAITING');
           const cancel = startCountdown(gtrkTimer, POLL_MS); await sleep(POLL_MS); cancel();
@@ -5528,6 +5530,7 @@ select option{background:#161616;color:var(--text)}
           setStat(exchStat, 'RUNNING'); continue;
         }
         if (isPrisonError(msg)) { await waitOutPrison(exchStat, exchTimer); continue; }
+        if (isRetryableError(msg)) { log('ERR: ' + msg + ' — retry in 10s', 'warn'); setStat(exchStat, 'WAITING'); const cancel = startCountdown(exchTimer, 10000); await sleep(10000); cancel(); setStat(exchStat, 'RUNNING'); continue; }
         log('ERR: ' + (msg || 'failed to load exchange'), 'err');
         exchTog.checked = false; setStat(exchStat, 'ERROR'); return;
       }
