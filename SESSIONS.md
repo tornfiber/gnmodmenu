@@ -68,3 +68,4 @@ Several Claude sessions work on this repo. This file is how they avoid stepping 
 | Restore: speed up module restore stagger from 2–3.5s to 400–700ms | `claude/fast-restore` / `wt-fast-restore` | shipped | `restoreSettings` |
 | Error handling: add `isRetryableError` to Exchange, Bomb, Bullets, and Garage Tracker | `claude/error-inventory` / `wt-error-inventory` | shipped | `runExchange`, `runBomb`, `runBullets`, `runGarageTracker`, `tests/error-handling.js` |
 | Events: stop logging hourly bullet stock restock as an event | `claude/event-cleanup` / `wt-event-cleanup` | shipped | `startStatePoll` |
+| Vehicle Theft: add `#vtft-dups` toggle to sell/scrap duplicate non-Millis/Heist cars | `claude/vtft-dups` / `wt-vtft-dups` | shipped | `#vtft-dups`, `findVtftDuplicates`, `disposeVtftDuplicates`, `tests/vtft-dups.js` |
