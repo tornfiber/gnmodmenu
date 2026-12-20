@@ -66,3 +66,4 @@ Several Claude sessions work on this repo. This file is how they avoid stepping 
 | @mention autocomplete: fetch online gangsters and autocomplete `@` on Tab/click in chat, DMs, trade, and family | `claude/mention-ac` / `wt-mention-ac` | shipped | `mention-ac` pure helpers + DOM listener, `tests/mention-autocomplete.js` |
 | Bomb Defusal: log updated clues when bomb explodes | `claude/bomb-log-clues` / `wt-bomb-log-clues` | shipped | `bombCut` |
 | Restore: speed up module restore stagger from 2–3.5s to 400–700ms | `claude/fast-restore` / `wt-fast-restore` | shipped | `restoreSettings` |
+| Error handling: add `isRetryableError` to Exchange, Bomb, Bullets, and Garage Tracker | `claude/error-inventory` / `wt-error-inventory` | shipped | `runExchange`, `runBomb`, `runBullets`, `runGarageTracker`, `tests/error-handling.js` |
