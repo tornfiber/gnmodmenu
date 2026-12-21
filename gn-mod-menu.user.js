@@ -1754,7 +1754,9 @@ select option{background:#161616;color:var(--text)}
       const input = form.querySelector('input[type="text"], input:not([type]), textarea');
       const submit = form.querySelector('button[type="submit"], button:not([type])');
       if (!input || !submit) return;
-      if (!form.closest('.chat, .conversation, [class*="chat"], [class*="message"]')) return;
+      const ph = (input.getAttribute('placeholder') || '').toLowerCase();
+      const inChat = form.closest('.chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || /message|chat|type|say/.test(ph);
+      if (!inChat) return;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'gn-gif-btn';
