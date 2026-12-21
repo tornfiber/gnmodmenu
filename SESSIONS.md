@@ -70,3 +70,4 @@ Several Claude sessions work on this repo. This file is how they avoid stepping 
 | Events: stop logging hourly bullet stock restock as an event | `claude/event-cleanup` / `wt-event-cleanup` | shipped | `startStatePoll` |
 | Vehicle Theft: add `#vtft-dups` toggle to sell/scrap duplicate non-Millis/Heist cars | `claude/vtft-dups` / `wt-vtft-dups` | shipped | `#vtft-dups`, `findVtftDuplicates`, `disposeVtftDuplicates`, `tests/vtft-dups.js` |
 | Bullets: retry `isRetryableError` on `bank/withdraw` instead of stopping | `claude/bull-withdraw-retry` / `wt-bull-withdraw-retry` | shipped | `runBullets` |
+| Chat GIF Pool: add GIF button beside chatbar to upload/pick & auto-send `[imgupload]` GIFs | `claude/chat-gif-pool` / `wt-chat-gif-pool` | shipped | `parseGifRef`, `gn-chat-gifs` pool, `#gn-gif-pool-pop`, `tests/chat-gif-pool.js` |

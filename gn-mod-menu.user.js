@@ -1486,6 +1486,8 @@ select option{background:#161616;color:var(--text)}
     document.getElementById('gn-bw-site-style')?.remove();
     document.getElementById('gn-hide-logo-style')?.remove();
     document.getElementById('gn-mention-ac')?.remove();
+    document.getElementById('gn-gif-pool-pop')?.remove();
+    document.querySelectorAll('.gn-gif-btn').forEach(b => b.remove());
     host.remove();
     if (window.__gnModTeardown === teardown) window.__gnModTeardown = null;
     console.info('GN Mod: stopped and removed.');
@@ -1636,6 +1638,151 @@ select option{background:#161616;color:var(--text)}
   }, true);
   document.addEventListener('click', e => {
     if (e.target !== _acTarget && !_acBox.contains(e.target)) hideMentionAc();
+  }, true);
+
+  // ── Chat GIF Pool (quick-send [imgupload] GIFs beside chatbar) ──────────────
+  // <chat-gif-pure>
+  const GIF_POOL_KEY = 'gn-chat-gifs';
+  function parseGifRef(raw) {
+    const s = String(raw ?? '').trim();
+    const m = s.match(/\[imgupload\]([a-z0-9.-]+)\[\/imgupload\]/i);
+    const ref = m ? m[1] : s;
+    return /^[a-z0-9.-]+$/i.test(ref) ? ref : null;
+  }
+  function loadGifPool(storage = localStorage) {
+    try {
+      const arr = JSON.parse(storage.getItem(GIF_POOL_KEY) || '[]');
+      return Array.isArray(arr) ? arr.filter(r => typeof r === 'string' && /^[a-z0-9.-]+$/i.test(r)) : [];
+    } catch { return []; }
+  }
+  function saveGifPool(list, storage = localStorage) {
+    try { storage.setItem(GIF_POOL_KEY, JSON.stringify([...new Set(list)])); } catch {}
+  }
+  // </chat-gif-pure>
+
+  let _gifPool = loadGifPool();
+  let _gifChatTarget = null;
+  const _gifPop = document.createElement('div');
+  _gifPop.id = 'gn-gif-pool-pop';
+  _gifPop.style.cssText = 'position:fixed;z-index:2147483646;display:none;width:290px;max-height:320px;overflow-y:auto;background:rgba(16,16,18,0.97);border:1px solid rgba(255,255,255,0.16);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,0.65);padding:8px;font-family:inherit;font-size:11px;color:#eee;';
+  document.body.appendChild(_gifPop);
+
+  function sendGifToChat(ref) {
+    if (!_gifChatTarget) return;
+    const input = _gifChatTarget;
+    const bb = `[imgupload]${ref}[/imgupload]`;
+    input.value = (input.value ? input.value.trimEnd() + ' ' : '') + bb;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const form = input.closest('form');
+    if (form) {
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.querySelector('button[type="submit"], button:not([type])')?.click();
+    }
+    _gifPop.style.display = 'none';
+  }
+
+  function renderGifPop() {
+    _gifPop.innerHTML = '';
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;gap:5px;align-items:center;margin-bottom:7px;';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button'; upBtn.textContent = '+ Upload GIF';
+    upBtn.style.cssText = 'background:#252528;color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:5px;padding:4px 8px;font-size:11px;cursor:pointer;';
+    upBtn.addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/gif,image/png,image/webp,image/jpeg';
+      inp.addEventListener('change', async () => {
+        const file = inp.files?.[0]; if (!file) return;
+        upBtn.disabled = true; upBtn.textContent = 'Uploading…';
+        try {
+          const up = await uploadGarageImage(file);
+          if (up.error) { log('Chat GIF upload failed: ' + up.error, 'warn'); }
+          else { _gifPool = [...new Set([up.ref, ..._gifPool])]; saveGifPool(_gifPool); renderGifPop(); }
+        } finally { upBtn.disabled = false; upBtn.textContent = '+ Upload GIF'; }
+      });
+      inp.click();
+    });
+    const refIn = document.createElement('input');
+    refIn.type = 'text'; refIn.placeholder = 'paste ref or [imgupload]';
+    refIn.style.cssText = 'flex:1;min-width:0;background:#111;color:#eee;border:1px solid rgba(255,255,255,0.16);border-radius:5px;padding:4px 6px;font-size:10px;outline:none;';
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button'; addBtn.textContent = 'Add';
+    addBtn.style.cssText = 'background:#252528;color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:5px;padding:4px 7px;font-size:10px;cursor:pointer;';
+    addBtn.addEventListener('click', () => {
+      const r = parseGifRef(refIn.value);
+      if (!r) return;
+      _gifPool = [...new Set([r, ..._gifPool])]; saveGifPool(_gifPool); refIn.value = ''; renderGifPop();
+    });
+    hdr.append(upBtn, refIn, addBtn);
+    _gifPop.appendChild(hdr);
+
+    if (!_gifPool.length) {
+      const empty = document.createElement('div');
+      empty.textContent = 'No GIFs in pool yet — upload one or paste a reference.';
+      empty.style.cssText = 'color:#888;text-align:center;padding:12px 4px;';
+      _gifPop.appendChild(empty);
+      return;
+    }
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
+    for (const ref of _gifPool) {
+      const cell = document.createElement('div');
+      cell.style.cssText = 'position:relative;background:#18181b;border:1px solid rgba(255,255,255,0.12);border-radius:6px;overflow:hidden;cursor:pointer;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;';
+      const img = document.createElement('img');
+      img.src = `https://www.gangsternation.net/images/${ref}`;
+      img.alt = ref;
+      img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      img.addEventListener('click', () => sendGifToChat(ref));
+      const del = document.createElement('button');
+      del.type = 'button'; del.textContent = '×';
+      del.title = 'Remove from pool';
+      del.style.cssText = 'position:absolute;top:2px;right:2px;width:16px;height:16px;line-height:14px;text-align:center;background:rgba(0,0,0,0.75);color:#fff;border:none;border-radius:50%;font-size:11px;cursor:pointer;padding:0;';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        _gifPool = _gifPool.filter(x => x !== ref); saveGifPool(_gifPool); renderGifPop();
+      });
+      cell.append(img, del);
+      grid.appendChild(cell);
+    }
+    _gifPop.appendChild(grid);
+  }
+
+  function injectChatGifButtons() {
+    if (_dead) return;
+    document.querySelectorAll('form').forEach(form => {
+      if (form.closest('#gn-mod-host') || form.querySelector('.gn-gif-btn')) return;
+      const input = form.querySelector('input[type="text"], input:not([type]), textarea');
+      const submit = form.querySelector('button[type="submit"], button:not([type])');
+      if (!input || !submit) return;
+      if (!form.closest('.chat, .conversation, [class*="chat"], [class*="message"]')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gn-gif-btn';
+      btn.textContent = 'GIF';
+      btn.title = 'Send GIF from pool';
+      btn.style.cssText = 'margin-left:4px;padding:4px 8px;background:#1e1e22;color:#eee;border:1px solid rgba(255,255,255,0.2);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;';
+      btn.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (_gifPop.style.display === 'block' && _gifChatTarget === input) {
+          _gifPop.style.display = 'none';
+          return;
+        }
+        _gifChatTarget = input;
+        renderGifPop();
+        const r = btn.getBoundingClientRect();
+        _gifPop.style.left = Math.max(6, Math.min(window.innerWidth - 300, r.right - 290)) + 'px';
+        _gifPop.style.bottom = Math.max(6, window.innerHeight - r.top + 6) + 'px';
+        _gifPop.style.display = 'block';
+      });
+      submit.parentNode?.insertBefore(btn, submit);
+    });
+  }
+  setIv(injectChatGifButtons, 2000);
+  injectChatGifButtons();
+  document.addEventListener('click', e => {
+    if (_gifPop.style.display === 'block' && !_gifPop.contains(e.target) && !e.target.closest?.('.gn-gif-btn')) {
+      _gifPop.style.display = 'none';
+    }
   }, true);
 
   // ── Chat car colours ────────────────────────────────────────────────────────
