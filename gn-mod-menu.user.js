@@ -1672,7 +1672,18 @@ select option{background:#161616;color:var(--text)}
     const input = _gifChatTarget;
     _gifPop.style.display = 'none';
     const scope = input.closest('form, .chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || document;
-    const fileInput = scope.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
+    let fileInput = scope.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
+    if (!fileInput) {
+      const imgBtn = scope.querySelector('button[title*="image" i], button[aria-label*="image" i], button:not(.gn-gif-btn):not([type="submit"])');
+      if (imgBtn) {
+        const origClick = HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click = function () {
+          if (this.type === 'file') { fileInput = this; return; }
+          return origClick.apply(this, arguments);
+        };
+        try { imgBtn.click(); } finally { HTMLInputElement.prototype.click = origClick; }
+      }
+    }
     if (!fileInput) {
       log('Chat GIF: no image upload input found in chatbar', 'warn');
       return;
