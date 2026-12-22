@@ -1672,7 +1672,7 @@ select option{background:#161616;color:var(--text)}
     const input = _gifChatTarget;
     _gifPop.style.display = 'none';
     const scope = input.closest('form, .chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || document;
-    const fileInput = scope.querySelector('input[type="file"]');
+    const fileInput = scope.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
     if (!fileInput) {
       log('Chat GIF: no image upload input found in chatbar', 'warn');
       return;
