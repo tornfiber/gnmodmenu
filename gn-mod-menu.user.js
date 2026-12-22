@@ -1749,14 +1749,14 @@ select option{background:#161616;color:var(--text)}
 
   function injectChatGifButtons() {
     if (_dead) return;
-    document.querySelectorAll('form').forEach(form => {
-      if (form.closest('#gn-mod-host') || form.querySelector('.gn-gif-btn')) return;
-      const input = form.querySelector('input[type="text"], input:not([type]), textarea');
-      const submit = form.querySelector('button[type="submit"], button:not([type])');
-      if (!input || !submit) return;
+    document.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(input => {
+      if (input.closest('#gn-mod-host')) return;
+      const container = input.closest('form') || input.parentElement;
+      if (!container || container.querySelector('.gn-gif-btn')) return;
       const ph = (input.getAttribute('placeholder') || '').toLowerCase();
-      const inChat = form.closest('.chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || /message|chat|type|say/.test(ph);
+      const inChat = input.closest('.chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || /message|chat|type|say/.test(ph);
       if (!inChat) return;
+      const submit = container.querySelector('button[type="submit"], button:not([type]), input[type="submit"], button');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'gn-gif-btn';
@@ -1776,7 +1776,8 @@ select option{background:#161616;color:var(--text)}
         _gifPop.style.bottom = Math.max(6, window.innerHeight - r.top + 6) + 'px';
         _gifPop.style.display = 'block';
       });
-      submit.parentNode?.insertBefore(btn, submit);
+      if (submit && submit.parentNode) submit.parentNode.insertBefore(btn, submit);
+      else input.insertAdjacentElement('afterend', btn);
     });
   }
   setIv(injectChatGifButtons, 2000);
