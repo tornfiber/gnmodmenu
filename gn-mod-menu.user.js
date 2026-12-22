@@ -1667,18 +1667,30 @@ select option{background:#161616;color:var(--text)}
   _gifPop.style.cssText = 'position:fixed;z-index:2147483646;display:none;width:290px;max-height:320px;overflow-y:auto;background:rgba(16,16,18,0.97);border:1px solid rgba(255,255,255,0.16);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,0.65);padding:8px;font-family:inherit;font-size:11px;color:#eee;';
   document.body.appendChild(_gifPop);
 
-  function sendGifToChat(ref) {
+  async function sendGifToChat(ref) {
     if (!_gifChatTarget) return;
     const input = _gifChatTarget;
-    const bb = `[imgupload]${ref}[/imgupload]`;
-    input.value = (input.value ? input.value.trimEnd() + ' ' : '') + bb;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    const form = input.closest('form');
-    if (form) {
-      if (typeof form.requestSubmit === 'function') form.requestSubmit();
-      else form.querySelector('button[type="submit"], button:not([type])')?.click();
-    }
     _gifPop.style.display = 'none';
+    const scope = input.closest('form, .chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]') || document;
+    const fileInput = scope.querySelector('input[type="file"]');
+    if (!fileInput) {
+      log('Chat GIF: no image upload input found in chatbar', 'warn');
+      return;
+    }
+    try {
+      const url = `https://imagedelivery.net/3H8lBEGwf1pK0J4t2MnADw/${ref}/full`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const ext = (blob.type || '').includes('png') ? 'png' : (blob.type || '').includes('jpeg') ? 'jpg' : (blob.type || '').includes('webp') ? 'webp' : 'gif';
+      const file = new File([blob], `chat.${ext}`, { type: blob.type || 'image/gif' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) {
+      log('Chat GIF send failed: ' + (e?.message || e), 'err');
+    }
   }
 
   function renderGifPop() {
