@@ -1741,7 +1741,7 @@ select option{background:#161616;color:var(--text)}
       const cell = document.createElement('div');
       cell.style.cssText = 'position:relative;background:#18181b;border:1px solid rgba(255,255,255,0.12);border-radius:6px;overflow:hidden;cursor:pointer;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;';
       const img = document.createElement('img');
-      img.src = `https://www.gangsternation.net/images/${ref}`;
+      img.src = `https://imagedelivery.net/3H8lBEGwf1pK0J4t2MnADw/${ref}/chatthumb`;
       img.alt = ref;
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
       img.addEventListener('click', () => sendGifToChat(ref));
