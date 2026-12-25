@@ -982,6 +982,21 @@ select option{background:#161616;color:var(--text)}
         </div>
         <div class="feature">
           <div class="feat-row">
+            <span class="feat-name">Auto crush</span>
+            <div class="feat-right">
+              <span class="timer" id="crsh-timer"></span>
+              <span class="status" id="crsh-stat">OFF</span>
+              <label class="toggle"><input type="checkbox" id="crsh-tog"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="feat-desc">repairs, then crushes your most valuable cars for bullets, only as many as the game allows each hour, then waits for the hour to turn. Locked cars are never touched (lock the ones you want to keep). Crushing can't be undone: press preview first</div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:6px">
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#8a9bb5"><input type="checkbox" id="crsh-heist" checked> keep heist cars</label>
+            <button class="miss-action-btn" id="crsh-preview" title="show what would be repaired and crushed, without doing anything">preview</button>
+          </div>
+        </div>
+        <div class="feature">
+          <div class="feat-row">
             <span class="feat-name">Auto-buy mods</span>
             <div class="feat-right">
               <span class="timer" id="mods-timer"></span>
@@ -1277,6 +1292,7 @@ select option{background:#161616;color:var(--text)}
   const exchStat  = ref('exch-stat'),  exchTimer = ref('exch-timer'),  exchTog  = ref('exch-tog');
   const auctStat  = ref('auct-stat'),  auctTimer = ref('auct-timer'),  auctTog  = ref('auct-tog');
   const auctPeriod = ref('auct-period'), auctRepeat = ref('auct-repeat'), auctPreview = ref('auct-preview');
+  const crshStat = ref('crsh-stat'), crshTimer = ref('crsh-timer'), crshTog = ref('crsh-tog'), crshHeist = ref('crsh-heist'), crshPreview = ref('crsh-preview');
   const modsStat = ref('mods-stat'), modsTimer = ref('mods-timer'), modsTog = ref('mods-tog');
   const modsCap = ref('mods-cap'), modsKeep = ref('mods-keep'), modsPreview = ref('mods-preview');
   const takeStat = ref('take-stat'), takeTimer = ref('take-timer'), takeTog = ref('take-tog'), takeProp = ref('take-prop');
@@ -1465,7 +1481,7 @@ select option{background:#161616;color:var(--text)}
     safe: false, hors: false, crim: false, bull: false, bomb: false,
     exto: false, poli: false, depo: false, scra: false,
     pris: false, frau: false, loot: false, rob: false,
-    vtft: false, exch: false, roul: false, slot: false, auct: false, mods: false, take: false,
+    vtft: false, exch: false, roul: false, slot: false, auct: false, mods: false, take: false, crsh: false,
   };
   let paused = false;
   const _running = {}; // per-module: true while its run*() promise is still alive
@@ -5927,6 +5943,155 @@ select option{background:#161616;color:var(--text)}
   }
   // ─────────────────────────────────────────────────────────────────────────
 
+  // ── Auto crush ──────────────────────────────────────────────────────────────
+  // Repairs and then crushes your cars for bullets, most valuable first, but only as many as the game lets you crush this
+  // hour. The game reports that allowance itself (GET garage -> crusher_remaining), so nothing is counted here: when it
+  // reads 0 the module waits and looks again at the top of the hour (and at least every 5 minutes, in case the game's
+  // hour is a rolling one). Crushing cannot be undone (the game's Recover only works for 15 minutes), so:
+  //   - locked cars and cars in use or listed in an auction are never touched (lock a car in the garage to keep it),
+  //   - heist cars are kept unless you untick the box,
+  //   - "preview" shows exactly what the next pass would do,
+  //   - it never starts by itself after a page reload.
+  // Uses the garage's own bulk actions: POST garage/action { action: 'repair' | 'crush', vehicle_ids }.
+  const CRSH_BATCH = 10;                 // cars per repair / crush request
+  const CRSH_RECHECK_MS = 5 * 60_000;    // while the allowance is used up: look again at least this often
+
+  // The cars a pass would crush: most valuable first, judged on the UNDAMAGED value because they are repaired before they go.
+  function crushPlan(vehicles, remaining, keepHeist) {
+    const plan = { picks: [], pool: 0, locked: 0, inUse: 0, heist: 0, remaining: Math.max(0, Number(remaining) || 0) };
+    const list = [];
+    for (const v of vehicles) {
+      if (!v || v.id == null || v.discarded_at) continue;
+      if (v.locked) { plan.locked++; continue; }
+      if (v.in_use || /auction/i.test(String(v.status_text ?? ''))) { plan.inUse++; continue; }
+      if (keepHeist && isHeist(String(v.name ?? '').trim().toLowerCase())) { plan.heist++; continue; }
+      list.push(v);
+    }
+    list.sort((a, b) => garageBaseValue(b) - garageBaseValue(a) || Number(b.bullets ?? 0) - Number(a.bullets ?? 0) || Number(a.id) - Number(b.id));
+    plan.pool = list.length;
+    plan.picks = list.slice(0, plan.remaining);
+    return plan;
+  }
+
+  // How long to wait while the allowance is used up: until just after the next full hour, but never more than 5 minutes.
+  function crushWaitMs(nowMs) {
+    const toTopOfHour = 3_600_000 - (nowMs % 3_600_000) + 5_000;
+    return Math.min(toTopOfHour, CRSH_RECHECK_MS);
+  }
+
+  async function crushSleep(ms) {
+    setStat(crshStat, 'WAITING');
+    const cancel = startCountdown(crshTimer, ms);
+    try { for (let t = 0; t < ms && !stop.crsh && !_dead; t += 5000) await sleep(Math.min(5000, ms - t)); } finally { cancel(); }
+    if (!stop.crsh && !_dead) setStat(crshStat, 'RUNNING');
+  }
+
+  // Repairs the damaged cars in `batch` (a repaired car is worth more and yields more bullets), taking the money out of the
+  // bank when the cash on hand is short. -> { ok: true, cost } or { error }.
+  async function crushRepair(batch) {
+    const damaged = batch.filter(v => Number(v.damage) > 0);
+    if (!damaged.length) return { ok: true, cost: 0 };
+    const need = damaged.reduce((s, v) => s + Number(v.repair_cost ?? 0), 0);
+    for (let attempt = 0; attempt < 3 && !stop.crsh && !_dead; attempt++) {
+      const r = await POST('garage/action', { action: 'repair', vehicle_ids: damaged.map(v => v.id) });
+      if (r.type !== 'error') return { ok: true, cost: Number(r.payload?.cost ?? need) };
+      const msg = r.context?.message ?? '';
+      if (isPrisonError(msg)) { await waitOutPrison(crshStat, crshTimer); continue; }
+      if (isMoneyError(msg)) {
+        const w = await POST('bank/withdraw', { amount: Math.max(need, 1) });
+        if (w.type === 'error') return { error: `cannot pay the $${need.toLocaleString()} repair bill (${w.context?.message ?? 'the bank refused'})` };
+        continue;
+      }
+      const wait = parseWait(msg);
+      if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
+      if (isRetryableError(msg)) { await sleep(10_000); continue; }
+      return { error: msg || 'the repair was refused' };
+    }
+    return { error: 'the repair kept failing' };
+  }
+
+  // Crushes `batch`. -> { crushed, bullets } | { limit: true } (this hour's allowance is gone) | { error }.
+  async function crushSend(batch) {
+    const ids = batch.map(v => v.id);
+    for (let attempt = 0; attempt < 3 && !stop.crsh && !_dead; attempt++) {
+      const r = await POST('garage/action', { action: 'crush', vehicle_ids: ids });
+      if (r.type !== 'error') return { crushed: r.payload?.vehicles?.length ?? ids.length, bullets: Number(r.payload?.bullets ?? 0) };
+      const msg = r.context?.message ?? '';
+      if (isPrisonError(msg)) { await waitOutPrison(crshStat, crshTimer); continue; }
+      if (/this hour|crush(?:er|ed|ing)?\b.*\b(?:limit|anymore|any more|no more|allowed)|\b(?:limit|allowed)\b.*\bcrush/i.test(msg)) return { limit: true, msg };
+      const wait = parseWait(msg);
+      if (wait !== null) { await sleep(Math.max(wait, 2000)); continue; }
+      if (isRetryableError(msg)) { await sleep(10_000); continue; }
+      return { error: msg || 'the crush was refused' };
+    }
+    return { error: 'the crush kept failing' };
+  }
+
+  async function runAutoCrush() {
+    log('Auto crush: started', 'info');
+    while (!stop.crsh && !_dead) {
+      const g = await GET('garage');
+      if (g.type === 'error') {
+        const msg = g.context?.message ?? '';
+        if (isPrisonError(msg)) { await waitOutPrison(crshStat, crshTimer); continue; }
+        log('Auto crush: could not load the garage - ' + (msg || 'unknown error'), 'warn');
+        await crushSleep(60_000);
+        continue;
+      }
+      const vehicles = g.payload?.vehicles ?? (Array.isArray(g.payload) ? g.payload : []);
+      const remaining = Number(g.payload?.crusher_remaining ?? 0);
+      if (!(remaining > 0)) { await crushSleep(crushWaitMs(Date.now() + _skew)); continue; }   // used up: wait for the hour to turn
+
+      const plan = crushPlan(vehicles, remaining, crshHeist.checked);
+      if (!plan.picks.length) {
+        log(`Auto crush: ${remaining} crush(es) available but nothing to crush (${plan.locked} locked, ${plan.inUse} in use or listed${crshHeist.checked ? `, ${plan.heist} heist car(s) kept` : ''}), checking again in 5 min`, 'info');
+        await crushSleep(CRSH_RECHECK_MS);
+        continue;
+      }
+      log(`Auto crush: ${plan.picks.length} car(s) this pass (${remaining} allowed this hour), most valuable first`, 'info');
+
+      let done = 0, bullets = 0, halted = false;
+      for (let i = 0; i < plan.picks.length && !stop.crsh && !_dead; i += CRSH_BATCH) {
+        const batch = plan.picks.slice(i, i + CRSH_BATCH);
+        const rep = await crushRepair(batch);
+        if (rep.error) { log(`Auto crush: ${rep.error} - leaving these uncrushed for now`, 'warn'); halted = true; break; }
+        if (rep.cost) log(`  repaired for $${rep.cost.toLocaleString()}`, 'info');
+        const res = await crushSend(batch);
+        if (res.limit) { log("Auto crush: the game says this hour's crushes are used up", 'info'); break; }
+        if (res.error) { log(`Auto crush: ${res.error}`, 'err'); halted = true; break; }
+        done += res.crushed; bullets += res.bullets;
+        const names = batch.map(v => v.name).join(', ');
+        log(`  crushed ${res.crushed} for ${res.bullets.toLocaleString()} bullets: ${names.length > 140 ? names.slice(0, 137) + '...' : names}`, 'good');
+      }
+      log(`Auto crush: ${done} crushed this pass for ${bullets.toLocaleString()} bullets`, done ? 'good' : 'info');
+      if (halted) await crushSleep(CRSH_RECHECK_MS);   // something went wrong (money, a refusal): don't retry at once
+    }
+    crshTog.checked = false;
+    setStat(crshStat, 'OFF');
+  }
+
+  // "Preview" shows exactly what the next pass would do, without repairing or crushing anything.
+  crshPreview.addEventListener('click', async () => {
+    crshPreview.disabled = true;
+    try {
+      const g = await GET('garage');
+      if (g.type === 'error') { log('Auto crush preview: ' + (g.context?.message ?? 'could not load the garage'), 'warn'); return; }
+      const vehicles = g.payload?.vehicles ?? (Array.isArray(g.payload) ? g.payload : []);
+      const remaining = Number(g.payload?.crusher_remaining ?? 0);
+      const plan = crushPlan(vehicles, remaining, crshHeist.checked);
+      log(`Auto crush preview: ${remaining} crush(es) left this hour, ${plan.picks.length} car(s) would be crushed now (most valuable first); skipping ${plan.locked} locked, ${plan.inUse} in use or listed${crshHeist.checked ? `, ${plan.heist} heist car(s) kept` : ''}; ${plan.pool} car(s) are eligible`, 'info');
+      let repair = 0, yieldNow = 0;
+      plan.picks.forEach((v, i) => {
+        repair += Number(v.repair_cost ?? 0); yieldNow += Number(v.bullets ?? 0);
+        if (i < 12) log(`  ${i + 1}. ${v.name}  worth $${Math.round(garageBaseValue(v)).toLocaleString()}${Number(v.damage) > 0 ? `  damage ${v.damage}%  repair $${Number(v.repair_cost ?? 0).toLocaleString()}` : ''}  ~${Number(v.bullets ?? 0).toLocaleString()} bullets`, 'info');
+      });
+      if (plan.picks.length > 12) log(`  ... and ${plan.picks.length - 12} more`, 'info');
+      if (plan.picks.length) log(`  repairs would cost about $${repair.toLocaleString()}, crush yield about ${yieldNow.toLocaleString()} bullets before repairs`, 'info');
+      if (remaining <= 0) log('  nothing would be crushed until the allowance comes back (it resets every hour)', 'info');
+    } finally { crshPreview.disabled = false; }
+  });
+  // (end of auto crush)
+
   function wire(tog, stat, key, fn0) {
     // fn0 runs after any wait that was still pending when the page was reloaded
     const fn = async () => {
@@ -5968,6 +6133,7 @@ select option{background:#161616;color:var(--text)}
   wire(slotTog, slotStat, 'slot', runSlots);
   wire(auctTog, auctStat, 'auct', runAuctionAll);
   wire(modsTog, modsStat, 'mods', runMods);
+  wire(crshTog, crshStat, 'crsh', runAutoCrush);
   wire(takeTog, takeStat, 'take', runTakeover);
   // Load the Slots bet amounts the first time the casino tab is opened
   shadow.querySelector('.tab[data-tab="casino"]').addEventListener('click', () => { if (!_slotAmtsLoaded) loadSlotAmounts(); });
@@ -7096,10 +7262,10 @@ select option{background:#161616;color:var(--text)}
   // fields are restored and modules that were on are switched back on one by one
   // (staggered, so they don't all fire requests at the same moment).
   const _SET_KEY = 'gn-mod-settings';
-  const _MODULE_TOGS = ['safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
+  const _MODULE_TOGS = ['crsh', 'safe', 'hors', 'crim', 'bull', 'bomb', 'exto', 'poli', 'depo', 'scra', 'pris',
     'frau', 'loot', 'rob', 'vtft', 'exch', 'roul', 'slot', 'gtrk', 'sync', 'take', 'auct', 'mods'].map(k => k + '-tog');
   const _LATE_SELECTS = ['slot-amount', 'rob-tier', 'rob-weapon', 'auct-period', 'take-prop']; // options arrive after load, so a saved value needs a temporary option
-  const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
+  const _NO_AUTOSTART = ['roul-tog', 'hors-tog', 'auct-tog', 'mods-tog', 'crsh-tog']; // Roulette and Horses: settings are remembered, but they never start by themselves (Slots does resume); Auction all cars and Auto-buy mods never start by themselves either
   let _setReady = false;   // nothing is saved until the previous state has been restored
   let _setLast = '';
   const _resumeWait = {};  // module key -> epoch ms its on-screen wait was due to end before the reload
