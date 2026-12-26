@@ -1657,6 +1657,12 @@ select option{background:#161616;color:var(--text)}
   }, true);
 
   // ── Click chat timestamp to @mention sender ─────────────────────────────────
+  if (!document.getElementById('gn-ts-mention-css')) {
+    const tsStyle = document.createElement('style');
+    tsStyle.id = 'gn-ts-mention-css';
+    tsStyle.textContent = '[class*="chat"] [class*="time" i], [class*="message"] [class*="time" i], [class*="conversation"] [class*="time" i], [class*="chat"] time, [class*="message"] time, [class*="conversation"] time { color: #60a5fa !important; cursor: pointer !important; }';
+    document.head.appendChild(tsStyle);
+  }
   document.addEventListener('click', e => {
     if (_dead) return;
     const t = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
@@ -1688,9 +1694,13 @@ select option{background:#161616;color:var(--text)}
     const cur = input.value || '';
     input.value = cur ? (cur.endsWith(' ') ? cur + mention : cur + ' ' + mention) : mention;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.focus();
-    const len = input.value.length;
-    try { input.setSelectionRange(len, len); } catch {}
+    const form = input.closest('form');
+    if (form) {
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.querySelector('button[type="submit"], button:not([type])')?.click();
+    } else {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+    }
   }, true);
 
   // ── Chat car colours ────────────────────────────────────────────────────────
