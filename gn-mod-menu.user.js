@@ -1656,6 +1656,43 @@ select option{background:#161616;color:var(--text)}
     if (e.target !== _acTarget && !_acBox.contains(e.target)) hideMentionAc();
   }, true);
 
+  // ── Click chat timestamp to @mention sender ─────────────────────────────────
+  document.addEventListener('click', e => {
+    if (_dead) return;
+    const t = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (!t || t.closest('#gn-mod-host')) return;
+    const chatScope = t.closest('.chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]');
+    if (!chatScope) return;
+    const tsEl = t.closest('time, [class*="time" i], span, small, a, div');
+    if (!tsEl) return;
+    const tsText = (tsEl.textContent || '').trim();
+    if (!/^\d{1,2}:\d{2}(:\d{2})?(\s*(AM|PM))?$/i.test(tsText) && !tsEl.matches('time, [class*="time" i]')) return;
+    const msgRow = tsEl.closest('[class*="message" i], [class*="msg" i], li, .row, .item') || tsEl.parentElement;
+    if (!msgRow) return;
+    let user = '';
+    const charLink = msgRow.querySelector('a[href*="/character/"]');
+    if (charLink) {
+      user = (charLink.textContent || '').trim();
+    } else {
+      const nameEl = msgRow.querySelector('[class*="user" i], [class*="author" i], [class*="sender" i], [class*="name" i], strong, b');
+      if (nameEl && nameEl !== tsEl && !nameEl.contains(tsEl)) {
+        user = (nameEl.textContent || '').trim().replace(/:$/, '');
+      }
+    }
+    if (!user || user.length > 40) return;
+    const input = chatScope.querySelector('input[type="text"], input:not([type]), textarea')
+      || document.querySelector('.desktop-chat input, .chat input, .conversation textarea, .conversation input');
+    if (!input) return;
+    e.preventDefault();
+    const mention = '@' + user + ' ';
+    const cur = input.value || '';
+    input.value = cur ? (cur.endsWith(' ') ? cur + mention : cur + ' ' + mention) : mention;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+    const len = input.value.length;
+    try { input.setSelectionRange(len, len); } catch {}
+  }, true);
+
   // ── Chat car colours ────────────────────────────────────────────────────────
   // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
   // one colour for "you own it", one for "you don't" - so a car someone's trading or bragging about stands out
