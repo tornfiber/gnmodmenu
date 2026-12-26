@@ -1660,9 +1660,22 @@ select option{background:#161616;color:var(--text)}
   if (!document.getElementById('gn-ts-mention-css')) {
     const tsStyle = document.createElement('style');
     tsStyle.id = 'gn-ts-mention-css';
-    tsStyle.textContent = '[class*="chat"] [class*="time" i], [class*="message"] [class*="time" i], [class*="conversation"] [class*="time" i], [class*="chat"] time, [class*="message"] time, [class*="conversation"] time { color: #60a5fa !important; cursor: pointer !important; }';
+    tsStyle.textContent = '.gn-ts-link { color: #60a5fa !important; cursor: pointer !important; }';
     document.head.appendChild(tsStyle);
   }
+  function tagChatTimestamps() {
+    if (_dead) return;
+    document.querySelectorAll('.chat, .conversation, .messages, .desktop-chat, [class*="chat"], [class*="message"], [class*="conversation"]').forEach(box => {
+      if (box.closest('#gn-mod-host')) return;
+      box.querySelectorAll('span, small, time, a').forEach(el => {
+        if (el.classList.contains('gn-ts-link') || el.children.length > 0) return;
+        const txt = (el.textContent || '').trim();
+        if (/^\d{1,2}:\d{2}(:\d{2})?(\s*(AM|PM))?$/i.test(txt)) el.classList.add('gn-ts-link');
+      });
+    });
+  }
+  setIv(tagChatTimestamps, 1500);
+  tagChatTimestamps();
   document.addEventListener('click', e => {
     if (_dead) return;
     const t = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
