@@ -1716,6 +1716,119 @@ select option{background:#161616;color:var(--text)}
     }
   }, true);
 
+  // ── Quick Trade Popup (click profile garage image → pick car + user) ─────
+  let _qtPop = null;
+  function closeQuickTradePop() {
+    if (_qtPop) { _qtPop.remove(); _qtPop = null; }
+  }
+  async function openQuickTradePop() {
+    closeQuickTradePop();
+    refreshOnlineUsers();
+    const pop = document.createElement('div');
+    pop.id = 'gn-quick-trade-pop';
+    pop.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483647;width:320px;max-width:92vw;background:#141418;color:#eee;border:1px solid rgba(255,255,255,0.2);border-radius:10px;padding:12px;box-shadow:0 12px 36px rgba(0,0,0,0.7);font:12px/1.4 system-ui,sans-serif;';
+    pop.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;"><span>Quick Trade Car</span><button type="button" id="gn-qt-close" style="background:none;border:none;color:#aaa;font-size:16px;cursor:pointer;padding:0 4px;">✕</button></div>'
+      + '<input id="gn-qt-user" type="text" placeholder="Target username..." autocomplete="off" style="width:100%;box-sizing:border-box;background:#1e1e24;color:#eee;border:1px solid rgba(255,255,255,0.18);border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px;outline:none;">'
+      + '<div id="gn-qt-user-ac" style="display:none;max-height:110px;overflow-y:auto;background:#1b1b20;border:1px solid rgba(255,255,255,0.15);border-radius:6px;margin-bottom:6px;"></div>'
+      + '<input id="gn-qt-search" type="text" placeholder="Filter your cars..." style="width:100%;box-sizing:border-box;background:#1e1e24;color:#eee;border:1px solid rgba(255,255,255,0.18);border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px;outline:none;">'
+      + '<div id="gn-qt-cars" style="max-height:180px;overflow-y:auto;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px;margin-bottom:8px;background:#0f0f13;">Loading garage...</div>'
+      + '<button id="gn-qt-go" type="button" disabled style="width:100%;padding:7px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;opacity:0.5;">Open Trade & Add Car</button>';
+    document.body.appendChild(pop);
+    _qtPop = pop;
+
+    const closeBtn = pop.querySelector('#gn-qt-close');
+    const userIn = pop.querySelector('#gn-qt-user');
+    const userAc = pop.querySelector('#gn-qt-user-ac');
+    const searchIn = pop.querySelector('#gn-qt-search');
+    const carsBox = pop.querySelector('#gn-qt-cars');
+    const goBtn = pop.querySelector('#gn-qt-go');
+    let selectedCar = null;
+    let cars = [];
+
+    closeBtn.onclick = closeQuickTradePop;
+    const updateGo = () => {
+      const ok = !!(userIn.value.trim() && selectedCar);
+      goBtn.disabled = !ok;
+      goBtn.style.opacity = ok ? '1' : '0.5';
+    };
+
+    userIn.addEventListener('input', () => {
+      updateGo();
+      const q = userIn.value.trim().toLowerCase();
+      if (!q) { userAc.style.display = 'none'; return; }
+      const matches = (_onlineUsers || []).filter(u => u.toLowerCase().includes(q)).slice(0, 8);
+      if (!matches.length) { userAc.style.display = 'none'; return; }
+      userAc.innerHTML = '';
+      matches.forEach(u => {
+        const row = document.createElement('div');
+        row.textContent = u;
+        row.style.cssText = 'padding:5px 8px;cursor:pointer;font-size:12px;';
+        row.onmouseenter = () => row.style.background = '#2a2a32';
+        row.onmouseleave = () => row.style.background = 'none';
+        row.onclick = () => { userIn.value = u; userAc.style.display = 'none'; updateGo(); };
+        userAc.appendChild(row);
+      });
+      userAc.style.display = 'block';
+    });
+
+    function renderCars() {
+      const q = searchIn.value.trim().toLowerCase();
+      const list = q ? cars.filter(c => (c.name || '').toLowerCase().includes(q)) : cars;
+      carsBox.innerHTML = '';
+      if (!list.length) { carsBox.textContent = 'No matching cars'; return; }
+      list.slice(0, 80).forEach(c => {
+        const row = document.createElement('div');
+        const active = selectedCar && selectedCar.id === c.id;
+        row.textContent = `${c.name} ($${Number(c.value || 0).toLocaleString()}, ${c.damage ?? 0}% dmg)`;
+        row.style.cssText = `padding:5px 7px;border-radius:4px;cursor:pointer;font-size:11px;${active ? 'background:#2563eb;color:#fff;' : ''}`;
+        row.onclick = () => { selectedCar = c; renderCars(); updateGo(); };
+        carsBox.appendChild(row);
+      });
+    }
+    searchIn.addEventListener('input', renderCars);
+
+    goBtn.onclick = async () => {
+      const username = userIn.value.trim();
+      if (!username || !selectedCar) return;
+      goBtn.disabled = true;
+      goBtn.textContent = 'Opening trade...';
+      try {
+        const tRes = await apiRequest('POST', 'trade', { username });
+        const tradeId = tRes?.payload?.id;
+        if (!tradeId) throw new Error(tRes?.context?.message || 'Failed to create trade');
+        goBtn.textContent = 'Adding car...';
+        await apiRequest('POST', `trade/${tradeId}/assets`, { type: 'vehicle', vehicle_id: selectedCar.id });
+        log(`Quick Trade: opened #${tradeId} with ${username} + ${selectedCar.name}`, 'ok');
+        closeQuickTradePop();
+        location.hash = `#/main/trade/${tradeId}`;
+      } catch (err) {
+        log('Quick Trade failed: ' + (err?.message || err), 'err');
+        goBtn.textContent = 'Open Trade & Add Car';
+        updateGo();
+      }
+    };
+
+    try {
+      const gRes = await apiRequest('GET', 'garage');
+      cars = (gRes?.payload || gRes?.vehicles || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      renderCars();
+    } catch (err) {
+      carsBox.textContent = 'Failed to load garage: ' + (err?.message || err);
+    }
+  }
+
+  document.addEventListener('click', e => {
+    if (_dead) return;
+    if (!location.hash.includes('/character/')) return;
+    const img = e.target?.closest?.('img');
+    if (!img || img.closest('#gn-mod-host') || img.closest('#gn-quick-trade-pop')) return;
+    if (!img.closest('.page-content')) return;
+    if (!String(img.src || '').includes('imagedelivery.net')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openQuickTradePop();
+  }, true);
+
   // ── Chat car colours ────────────────────────────────────────────────────────
   // Colours car names in chat (local / global / trade / family) by whether that car is CURRENTLY in your garage -
   // one colour for "you own it", one for "you don't" - so a car someone's trading or bragging about stands out
