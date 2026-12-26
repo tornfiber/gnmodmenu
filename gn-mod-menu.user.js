@@ -870,6 +870,7 @@ select option{background:#161616;color:var(--text)}
             <label class="toggle"><input type="checkbox" id="gtrk-img" checked><span class="slider"></span></label>
             <span style="font-size:10px;color:#4a607a">picture grid on profile (needs GN Image Bridge)</span>
             <button class="miss-refresh-btn" id="gtrk-prev" style="margin-left:auto">Preview</button>
+            <button class="miss-refresh-btn" id="gtrk-qt">Quick Trade</button>
           </div>
           <div style="display:flex;align-items:center;gap:7px;margin-top:5px">
             <label class="toggle"><input type="checkbox" id="gtrk-fam"><span class="slider"></span></label>
@@ -1652,6 +1653,7 @@ select option{background:#161616;color:var(--text)}
       hideMentionAc();
     }
   }, true);
+  ref('gtrk-qt')?.addEventListener('click', openQuickTradePop);
   document.addEventListener('click', e => {
     if (e.target !== _acTarget && !_acBox.contains(e.target)) hideMentionAc();
   }, true);
@@ -1676,6 +1678,7 @@ select option{background:#161616;color:var(--text)}
   }
   setIv(tagChatTimestamps, 1500);
   tagChatTimestamps();
+  ref('gtrk-qt')?.addEventListener('click', openQuickTradePop);
   document.addEventListener('click', e => {
     if (_dead) return;
     const t = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
@@ -1817,6 +1820,7 @@ select option{background:#161616;color:var(--text)}
     }
   }
 
+  ref('gtrk-qt')?.addEventListener('click', openQuickTradePop);
   document.addEventListener('click', e => {
     if (_dead) return;
     if (!location.hash.includes('/character/')) return;
