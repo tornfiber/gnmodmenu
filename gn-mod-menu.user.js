@@ -1667,7 +1667,7 @@ select option{background:#161616;color:var(--text)}
     if (!tsEl) return;
     const tsText = (tsEl.textContent || '').trim();
     if (!/^\d{1,2}:\d{2}(:\d{2})?(\s*(AM|PM))?$/i.test(tsText) && !tsEl.matches('time, [class*="time" i]')) return;
-    const msgRow = tsEl.closest('[class*="message" i], [class*="msg" i], li, .row, .item') || tsEl.parentElement;
+    const msgRow = tsEl.parentElement?.closest('[class*="message" i], [class*="msg" i], li, .row, .item') || tsEl.parentElement;
     if (!msgRow) return;
     let user = '';
     const charLink = msgRow.querySelector('a[href*="/character/"]');
@@ -1681,7 +1681,7 @@ select option{background:#161616;color:var(--text)}
     }
     if (!user || user.length > 40) return;
     const input = chatScope.querySelector('input[type="text"], input:not([type]), textarea')
-      || document.querySelector('.desktop-chat input, .chat input, .conversation textarea, .conversation input');
+      || document.querySelector('.desktop-chat input, .chat input, .conversation textarea, .conversation input, input[placeholder*="message" i], input[placeholder*="chat" i]');
     if (!input) return;
     e.preventDefault();
     const mention = '@' + user + ' ';
